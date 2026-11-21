@@ -50,11 +50,12 @@ test.describe('Grille', () => {
     await expect(page.locator('#grid .cell.on')).toHaveCount(12);
   });
 
-  test('pas plus de huit mesures', async ({ page }) => {
+  // depuis les rythmes enregistrés du casque, une grille peut avoir jusqu'à MAXBARS (999) mesures
+  test('plus de huit mesures', async ({ page }) => {
     const ajouter = page.locator('#barBar').getByRole('button', { name: 'Ajouter une mesure vide' });
-    for (let i = 0; i < 7; i++) await ajouter.click();
-    await expect(ajouter).toBeDisabled();
-    await expect(page.locator('#barBar').getByRole('button', { name: 'Mesure 8 sur 8' })).toBeVisible();
+    for (let i = 0; i < 9; i++) await ajouter.click();
+    await expect(ajouter).toBeEnabled();
+    await expect(page.locator('#barBar').getByRole('button', { name: 'Mesure 10 sur 10' })).toBeVisible();
   });
 
   test('le focus clavier reste sur la barre des mesures', async ({ page }) => {
