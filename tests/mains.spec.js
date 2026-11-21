@@ -32,8 +32,8 @@ async function taper(page, h, n, decal = 0, rater = 0) {
 test.describe('Mains', () => {
   test('un tableau à deux colonnes : fraction, note, solfège et compte', async ({ page }) => {
     await ouvrir(page);
-    await expect(page.locator('#mnColL .mn-opt')).toHaveCount(5);
-    await expect(page.locator('#mnColR .mn-opt')).toHaveCount(5);
+    await expect(page.locator('#mnColL .mn-opt')).toHaveCount(6); // 5 cases + « Plus de coups »
+    await expect(page.locator('#mnColR .mn-opt')).toHaveCount(6);
     const croches = choix(page, 'g', 2);
     await expect(croches).toContainText('½ temps');
     await expect(croches).toContainText('croches');
@@ -54,6 +54,23 @@ test.describe('Mains', () => {
     await expect(page.locator('#mnMsg')).toContainText('Gauche : 3 coups par temps · droite : 1, 2, 3 puis 4 coups');
     await choix(page, 'd', 0).press('ArrowDown');
     await expect(choix(page, 'd', 1)).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('plus de 4 coups par temps : jusqu\'à 11 et au-delà', async ({ page }) => {
+    await ouvrir(page);
+    await page.locator('#mnColR .mn-mv').click();
+    await expect(page.locator('#mnR .mn-dot')).toHaveCount(20);
+    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Un coup de plus, main droite' }).click();
+    await expect(page.locator('#mnColR .mn-mv')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('#mnColR .mn-mv')).toContainText('11 coups par temps');
+    await expect(page.locator('#mnR .mn-dot')).toHaveCount(44);
+    await expect(page.locator('#mnMsg')).toContainText('droite : 11 coups par temps');
+    await page.reload();
+    await ouvrir(page);
+    await expect(page.locator('#mnColR .mn-mv')).toContainText('11 coups par temps');
+    // on redescend sous 5 : retour aux cases habituelles
+    for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Un coup de moins, main droite' }).click();
+    await expect(choix(page, 'd', 4)).toHaveAttribute('aria-checked', 'true');
   });
 
   test('le solfège suit le réglage Takadimi', async ({ page }) => {

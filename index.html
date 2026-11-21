@@ -600,6 +600,10 @@ textarea.src{resize:none;overflow:hidden;min-height:38px;line-height:1.3;field-s
 .mn-opt .s{display:block;font:500 12.5px var(--f-mono);margin-top:2px;overflow-wrap:normal}
 .mn-opt .c{display:block;font:500 12px var(--f-mono);color:var(--muted);overflow-wrap:normal}
 .mn-opt[aria-checked="true"]{border-color:var(--c);box-shadow:inset 0 0 0 2px var(--c);background:color-mix(in srgb,var(--c) 10%,var(--surface))}
+.mn-more{display:flex;gap:6px;align-items:stretch}
+.mn-more .mn-mv{flex:1}
+.mn-more .mn-step{display:flex;flex-direction:column;gap:4px}
+.mn-more .mn-step .ib{min-width:34px;min-height:30px;flex:1;font:800 17px var(--f-display);border:1px solid var(--edge);border-radius:8px;background:var(--surface);color:var(--ink)}
 .mn-opt:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 #mnColL{--c:var(--c-doum)}#mnColR{--c:var(--c-tchak)}
 .mn-time{margin-top:14px}
@@ -3732,13 +3736,15 @@ const MN_OPTS=[
   {v:0,frac:'1 → ¼',note:'change à chaque temps',kod:'ta · ti-ti · tri-o-let · ti-ri-ti-ri',tak:'ta · ta-di · ta-ki-da · ta-ka-di-mi',cnt:'1 · 2 et · 3 et a · 4 é et a'}
 ];
 const mn={on:false,view:'couloirs',sel:{l:2,r:1},sound:'tout',mode:'ensemble',pg:null,bs:{},barT:[],shown:null,mute:false,walk:false,midi:false,bar:0,beat:0,nextT:0,timer:0,raf:0,q:[],cur:-1,exp:{l:[],r:[]},st:null};
+/* Au-delà de 4 coups par temps : « Plus de coups », sans plafond musical (garde-fou : MN_MAX). */
+const MN_MAX=64;
 const mnArr=v=>v===-1?[0,0,0,0]:v===0?[1,2,3,4]:[v,v,v,v];
 const mnHand=h=>h==='l'?'gauche':'droite';
 function mnSave(){try{localStorage.setItem(MN_KEY,JSON.stringify({sel:mn.sel,sound:mn.sound,mode:mn.mode,view:mn.view}));}catch(e){}}
 function mnLoad(){
   try{
     const o=JSON.parse(localStorage.getItem(MN_KEY)||'null');
-    const ok=v=>[0,1,2,3,4].includes(v);
+    const ok=v=>Number.isInteger(v)&&v>=-1&&v<=MN_MAX;
     if(o&&o.sel&&ok(o.sel.l)&&ok(o.sel.r))mn.sel={l:o.sel.l,r:o.sel.r};
     if(o&&['ensemble','empiler','ancre'].includes(o.mode))mn.mode=o.mode;
     if(o&&['couloirs','orbites'].includes(o.view))mn.view=o.view;
@@ -3754,7 +3760,7 @@ function mnOptHTML(o){
 function mnBuildCols(){
   ['l','r'].forEach(h=>{
     const col=$(h==='l'?'#mnColL':'#mnColR');
-    col.querySelectorAll('.mn-opt').forEach(e=>e.remove());
+    col.querySelectorAll('.mn-opt,.mn-more').forEach(e=>e.remove());
     MN_OPTS.forEach(o=>{
       const b=document.createElement('button');b.type='button';b.className='mn-opt';b.setAttribute('role','radio');b.dataset.v=o.v;
       b.setAttribute('aria-label','Main '+mnHand(h)+' : '+(o.v?o.v+(o.v>1?' coups':' coup')+' par temps, '+o.note+', '+o.frac:'1, 2, 3 puis 4 coups, '+o.note));
@@ -3769,6 +3775,14 @@ function mnBuildCols(){
       });
       col.appendChild(b);
     });
+    /* plus de 4 coups : 5, 6, 7… 11… au pas de 1 */
+    const more=document.createElement('div');more.className='mn-more';more.dataset.h=h;
+    more.innerHTML='<button type="button" class="mn-opt mn-mv" role="radio" aria-label="Main '+mnHand(h)+' : plus de 4 coups par temps"><span class="f"><b>Plus de coups</b><span class="mn-mn"></span></span></button>'
+      +'<span class="mn-step"><button type="button" class="ib" data-d="-1" aria-label="Un coup de moins, main '+mnHand(h)+'">−</button><button type="button" class="ib" data-d="1" aria-label="Un coup de plus, main '+mnHand(h)+'">+</button></span>';
+    const set=v=>{mn.walk=false;$('#mnWalk').checked=false;mn.sel[h]=Math.max(1,Math.min(MN_MAX,v));mnSave();mnRender();};
+    more.querySelector('.mn-mv').addEventListener('click',()=>set(mn.sel[h]>4?mn.sel[h]:5));
+    more.querySelectorAll('[data-d]').forEach(b=>b.addEventListener('click',()=>{const c=mn.sel[h];set((c>4?c:4)+ +b.dataset.d);}));
+    col.appendChild(more);
   });
 }
 function mnRow(h){
@@ -3787,8 +3801,12 @@ function mnText(){
 function mnRender(){
   ['l','r'].forEach(h=>{
     $(h==='l'?'#mnColL':'#mnColR').querySelectorAll('.mn-opt').forEach(b=>{
+      if(b.classList.contains('mn-mv'))return;
       const on=+b.dataset.v===mn.sel[h];b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1;
     });
+    const mv=$(h==='l'?'#mnColL':'#mnColR').querySelector('.mn-mv'),big=mn.sel[h]>4;
+    mv.setAttribute('aria-checked',String(big));mv.tabIndex=big?0:-1;
+    mv.querySelector('.mn-mn').textContent=big?mn.sel[h]+' coups par temps':'5, 6, 7… 11…';
   });
   mnRow('l');mnRow('r');mnDo();
   [...$('#mnModel').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===mn.sound)));
@@ -4113,7 +4131,7 @@ function mnSlow(k){
   return true;
 }
 /* Ce que fait chaque main maintenant, et le compte dit à voix haute, affiché. */
-const MN_SYL=(n,b)=>n===1?[String(b)]:n===2?[String(b),'et']:n===3?[String(b),'et','a']:[String(b),'é','et','a'];
+const MN_SYL=(n,b)=>n===1?[String(b)]:n===2?[String(b),'et']:n===3?[String(b),'et','a']:n===4?[String(b),'é','et','a']:[String(b)].concat(Array.from({length:n-1},(_,i)=>String(i+2)));
 function mnSolf(v){const o=MN_OPTS.find(x=>x.v===v);return o?(state.solf==='kodaly'?o.kod:o.tak):'';}
 function mnDo(){
   const plan=mn.on&&mn.shown?mn.shown:mn.sel;
