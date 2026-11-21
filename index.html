@@ -7378,7 +7378,7 @@ function pcLevelOpen(){
     +PC_CH.map((c,i)=>'<button type="button" class="btn ghost" data-ch="'+i+'">Jusqu\'à : '+(i+1)+'. '+c.t+'</button>').join('')+'</div></div>';
   sheetOpen(h);
   $('#lvX').addEventListener('click',sheetClose);
-  document.querySelectorAll('.lv-list [data-ch]').forEach(b=>b.addEventListener('click',()=>{sheetClose();pcSkipTo(+b.dataset.ch);}));
+  document.querySelectorAll('.lv-list [data-ch]').forEach(b=>b.addEventListener('click',()=>{sheetClose();pcSkipTo(+b.dataset.ch);pc.lv=+b.dataset.ch;}));
 }
 /* Tchaki, la petite caisse claire qui donne les conseils */
 const PC_TCHAKI='<svg viewBox="0 0 48 48" width="44" height="44"><ellipse cx="24" cy="16" rx="17" ry="6" fill="#fff" stroke="#140F2A" stroke-width="2"/><path d="M7 16v16c0 3.3 7.6 6 17 6s17-2.7 17-6V16" fill="#E8453C" stroke="#140F2A" stroke-width="2"/><circle cx="18" cy="25" r="2.4" fill="#140F2A"/><circle cx="30" cy="25" r="2.4" fill="#140F2A"/><path d="M19 30q5 4 10 0" fill="none" stroke="#140F2A" stroke-width="2" stroke-linecap="round"/><path d="M38 4l-8 9M44 8l-10 7" stroke="#8A5A2B" stroke-width="2.6" stroke-linecap="round"/></svg>';
@@ -7483,7 +7483,7 @@ function pcQuit(){
 }
 const pcQuitBtn=['Quitter l\'étape',()=>{pcQuit();showTab('parcours');},true];
 function pcStart(id,bpm){
-  pc.skip=null;pc.win=null;
+  pc.skip=null;pc.lv=null;pc.win=null;
   const st=pcStep(id),i=pcIdx(id);
   pc.cur=id;pc.active=id;pcSave();
   const head='<b>Étape '+(i+1)+'/'+PC_STEPS.length+'</b> · '+pcTitle(st)+'. ';
@@ -7534,7 +7534,7 @@ function pcSucceed(st,bpm,cr){
     PC_STEPS.forEach(x=>{if(x.ch<=pc.skip&&!pc.done[x.id]){pc.done[x.id]=x.type==='trad'?1:x.bpm;pc.cr[x.id]=1;}});
     const nx=PC_STEPS.find(x=>!pc.done[x.id]);pc.cur=nx?nx.id:st.id;gain=30;pc.skipped=pc.skip;
   }else{pc.cur=pcNextId(st.id);pc.skipped=null;}
-  pc.skip=null;
+  pc.skip=null;pc.lv=null;
   pc.win=serAdd(gain);
   pcSave();pcRender();
 }
@@ -7556,6 +7556,7 @@ function pcMainsDone(st,r,x){
       ['Plus vite (+5)',()=>pcStart(st.id,Math.min(220,state.bpm+5)),true],
       ['Refaire',()=>pcStart(st.id,state.bpm),true],pcQuitBtn]);
   }else{
+    if(pcLvFail(head,hands.length?Math.min(...hands.map(h=>r[h])):0))return pcShowBar();
     const weak=hands.filter(h=>r[h]<PC_OK).map(h=>h==='l'?'gauche':'droite');
     const slow=Math.max(40,state.bpm-5);
     const need=x&&x.prog?'':'Il faut '+PC_OK+' % '+(weak.length>1?'aux deux mains':'à la main '+(weak[0]||''))+'. ';
@@ -7564,6 +7565,24 @@ function pcMainsDone(st,r,x){
       ...(state.bpm>slow?[['Plus lent (−5)',()=>pcStart(st.id,slow),true]]:[]),pcQuitBtn]);
   }
   pcShowBar();
+}
+/* Test de niveau raté : l'app estime le bon niveau. Plus le score est bas, plus on descend
+   (60 % et plus : un chapitre, 30 % : deux, moins : trois), et on propose l'épreuve de ce chapitre.
+   Réussie, tout ce qui est avant est validé : c'est le niveau trouvé. */
+function pcLvFail(head,p){
+  if(pc.lv==null)return false;
+  const ci=pc.lv,ch=ci-(p>=60?1:p>=30?2:3);
+  pc.lv=null;pc.skip=null;
+  const at=c=>{const f=PC_STEPS.find(x=>x.ch===c&&!pc.done[x.id])||PC_STEPS.find(x=>x.ch===c);pcQuit();pc.cur=f.id;pcSave();pcRender();showTab('parcours');};
+  if(ch<0){
+    const f=PC_STEPS.find(x=>!pc.done[x.id])||PC_STEPS[0];
+    pcBar(head+'Test de niveau : '+p+' %. Le plus sûr, c\'est de partir du début : avec les raccourcis, tu iras vite.','ko',[['Commencer : '+pcTitle(f),()=>pcStart(f.id)],pcQuitBtn]);
+    return true;
+  }
+  pcBar(head+'Test de niveau : '+p+' %. Ton niveau est sans doute autour du chapitre '+(ch+1)+' « '+PC_CH[ch].t+' ». Essaie son épreuve : réussie, tout ce qui est avant est validé.','ko',[
+    ['Épreuve du chapitre '+(ch+1),()=>{pcSkipTo(ch);pc.lv=ch;}],
+    ['Commencer au chapitre '+(ch+1),()=>at(ch),true],pcQuitBtn]);
+  return true;
 }
 function pcGameDone(st,stars,p,fell){
   pcRestoreGm();
@@ -7576,6 +7595,7 @@ function pcGameDone(st,stars,p,fell){
       ...(last?[]:[['Étape suivante : '+pcTitle(nx),()=>pcStart(nx.id)]]),
       ...(stars<3?[['Viser 3 étoiles',()=>pcStart(st.id,bpm),true]]:[['Plus vite (+5)',()=>pcStart(st.id,Math.min(220,bpm+5)),true]]),pcQuitBtn]);
   }else{
+    if(pcLvFail(head,fell?0:p))return pcShowBar();
     const slow=Math.max(40,bpm-5);pc.skip=null;
     pcBar(head+(fell?'La jauge s\'est vidée. ':sts+' '+p+' %. ')+'Il faut 2 étoiles (80 %). '+(bpm>slow?'Essaie un peu plus lent.':''),'ko',[
       ['Recommencer',()=>pcStart(st.id,bpm)],...(bpm>slow?[['Plus lent (−5)',()=>pcStart(st.id,slow),true]]:[]),pcQuitBtn]);
@@ -7590,7 +7610,7 @@ function pcTradDone(st){
     ...(last?[]:[['Étape suivante : '+pcTitle(nx),()=>pcStart(nx.id)]]),pcQuitBtn]);
 }
 pcRender();prRender();
-if(navigator.webdriver)window.__pc={ok:(id,bpm,cr)=>{pcRestoreGm();pcSucceed(pcStep(id||pc.active),bpm,cr);},game:(stars,p)=>pcGameDone(pcStep(pc.active),stars,p,false),gm:()=>({game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,on:gm.on}),skip:()=>pc.skip,active:()=>pc.active,xp:()=>ser.xp};
+if(navigator.webdriver)window.__pc={ok:(id,bpm,cr)=>{pcRestoreGm();pcSucceed(pcStep(id||pc.active),bpm,cr);},game:(stars,p)=>pcGameDone(pcStep(pc.active),stars,p,false),gm:()=>({game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,on:gm.on}),skip:()=>pc.skip,lv:()=>pc.lv,active:()=>pc.active,xp:()=>ser.xp};
 
 /* ---------- Dictionnaire éditable ---------- */
 let lastD=null,refocus=null;

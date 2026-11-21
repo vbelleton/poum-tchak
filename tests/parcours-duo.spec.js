@@ -92,6 +92,30 @@ test.describe('Parcours en chemin', () => {
     await expect(page.locator('#pcNext h3')).toHaveText('Gauche 1 coup, droite 1 coup');
   });
 
+  test('test de niveau raté : l\'app estime le bon chapitre et propose son épreuve', async ({ page }) => {
+    await rubrique(page, 'Accueil');
+    await page.locator('#acLevel').click();
+    await page.locator('.lv-list .btn').nth(3).click(); // jusqu'au chapitre 4
+    expect(await page.evaluate(() => [window.__pc.active(), window.__pc.lv()])).toEqual(['c3b', 3]);
+    await page.evaluate(() => window.__pc.game(1, 40)); // 40 % : on descend de deux chapitres
+    await expect(page.locator('#pcBar')).toContainText('autour du chapitre 2');
+    await page.locator('#pcSheetBtns').getByRole('button', { name: 'Épreuve du chapitre 2' }).click();
+    expect(await page.evaluate(() => [window.__pc.active(), window.__pc.skip(), window.__pc.lv()])).toEqual(['c1b', 1, 1]);
+    await page.evaluate(() => window.__pc.ok(null, 90));
+    await page.evaluate(() => { location.hash = '#parcours'; });
+    await expect(page.locator('.pc-st.done')).toHaveCount(9);
+    expect(await page.evaluate(() => window.__pc.lv())).toBe(null);
+  });
+
+  test('test de niveau très raté au premier chapitre : on part du début', async ({ page }) => {
+    await rubrique(page, 'Accueil');
+    await page.locator('#acLevel').click();
+    await page.locator('.lv-list .btn').first().click();
+    await page.evaluate(() => window.__pc.game(0, 10));
+    await expect(page.locator('#pcBar')).toContainText('partir du début');
+    await expect(page.locator('#pcBarBtns')).toContainText('Commencer : Main droite seule');
+  });
+
   test('l\'accueil propose le test de niveau', async ({ page }) => {
     await rubrique(page, 'Accueil');
     await page.locator('#acLevel').click();
