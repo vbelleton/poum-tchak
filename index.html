@@ -895,6 +895,8 @@ body:has(#kitView:not([hidden])) .dock,body.mn-live .dock{bottom:0;padding-botto
 .gm-more>summary::-webkit-details-marker{display:none}
 .gm-more>summary::after{content:"›";font-size:22px;line-height:1;transition:transform .15s;color:var(--muted)}
 .gm-more[open]>summary::after{transform:rotate(90deg)}
+.wl-steps{margin:8px 0 0;padding-left:20px;font-size:15px;line-height:1.45}
+.wl-steps li{margin:2px 0}
 .gm-mine{margin:14px 0 4px}
 .gm-mine>summary{cursor:pointer;font-weight:800;padding:8px 0}
 .gm-mine>div{margin-top:10px}
@@ -1029,7 +1031,8 @@ body:has(#kitView:not([hidden])) .dock,body.mn-live .dock{bottom:0;padding-botto
   <section class="panel" role="tabpanel" id="p-accueil" aria-labelledby="t-accueil" hidden>
     <h2 class="ac-h">Bonjour ! Que veux-tu faire ?</h2>
     <div class="card welcome" id="welcome" hidden>
-      <div><b>Salut, bienvenue sur Poum Tchak !</b><span>Ici, on apprend la batterie en s'amusant : tu dis « poum tchak », tu tapes, et ça groove. Pas besoin de batterie, ton téléphone suffit.</span></div>
+      <div><b>Salut, bienvenue sur Poum Tchak !</b><span>Ici, on apprend la batterie en s'amusant : tu dis « poum tchak », tu tapes, et ça groove. Pas besoin de batterie, ton téléphone suffit.</span>
+        <ol class="wl-steps"><li>Choisis <b>Apprendre pas à pas</b> pour une petite leçon à la fois.</li><li>Les notes descendent : <b>tape quand elles touchent la ligne</b>.</li><li>Dès 50 % de réussite, la leçon est validée et tu gagnes des étoiles.</li></ol></div>
       <div class="row"><button type="button" class="btn" id="welcomeGo">C'est parti !</button><button type="button" class="btn ghost" id="welcomeNo">Je préfère explorer</button></div>
     </div>
     <div class="ser-bar" data-ser></div>
