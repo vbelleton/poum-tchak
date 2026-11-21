@@ -6235,7 +6235,7 @@ function gmFinish(fell){
   const before=gmBest(key);
   const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined});
   prToast(rec.up);
-  {const ps=pc.active&&pcStep(pc.active);if(ps&&ps.type==='jeu'&&!gm.vr){pcGameDone(ps,fell?0:gmStars(p),p,fell);return;}}
+  {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)):ps.type==='jeu')){pcGameDone(ps,fell?0:gmStars(p),p,fell);return;}}
   gmRender();
   const stars=fell?0:gmStars(p),offs=sc.offs.slice().sort((a,b)=>a-b),med=offs.length?offs[offs.length>>1]:0;
   const next=gm.song?gm.bpm:fell||p<60?Math.max(40,gm.bpm-5):p>=90?Math.min(220,gm.bpm+5):gm.bpm;
@@ -6437,7 +6437,7 @@ const vrApi={
   pct:()=>gmPct(gm.sc),
   stars:p=>gmStars(p),
   noFail:()=>gmNoFail(),
-  title(){if(vrExo)return 'Exercice : '+vrExo.label;if(vrMains)return vrMains.chain?'Mains : les 16 duos':'Mains : gauche '+vrMains.l+', droite '+vrMains.r;const s=gmCurSong(),p=PATTERNS.find(x=>x.id===gm.rh);return [s?s.title:gmRhLabel(gm.rh),GM_LV_TXT[gm.lvl]].filter(Boolean).join(' · ');},
+  title(){if(vrExo)return 'Exercice : '+vrExo.label;if(pcVrSave&&pc.active)return 'Parcours · '+pcTitle(pcStep(pc.active));if(vrMains)return vrMains.chain?'Mains : les 16 duos':'Mains : gauche '+vrMains.l+', droite '+vrMains.r;const s=gmCurSong(),p=PATTERNS.find(x=>x.id===gm.rh);return [s?s.title:gmRhLabel(gm.rh),GM_LV_TXT[gm.lvl]].filter(Boolean).join(' · ');},
   midiText(){
     if(!gm.midi)return 'Batterie MIDI : coupée (à allumer dans Jeux, avant d\'entrer)';
     const ins=midiInputs();return ins.length?'Batterie MIDI : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓':'Batterie MIDI : allumée, aucune batterie branchée';
@@ -6508,7 +6508,7 @@ const vrApi={
   setVR(on){
     if(!on&&vrRec)recStop();
     if(on){if(!gm.vr){gm.vrPrev=gm.game;gm.vr=true;}gm.game='vr';}
-    else if(gm.vr){gm.vr=false;gm.game=gm.vrPrev;gmRender();}
+    else if(gm.vr){gm.vr=false;gm.game=gm.vrPrev;if(pcVrSave)pcVrRestore();gmRender();}
   }
 };
 /* Écrire un rythme en le jouant dans le casque : un clic par temps (une mesure pour compter),
@@ -6565,7 +6565,7 @@ async function vrLaunch(){
   }else gmStart(null,null,{});
   return gm.on?'':($('#gmMsg').textContent||'Rien à jouer à ce niveau : essaie « Beaucoup ».');
 }
-function vrShow(){$('#gmVR').hidden=false;$('#gmVRHint').hidden=false;}
+function vrShow(){$('#gmVR').hidden=false;$('#gmVRHint').hidden=false;try{pcRender();}catch(e){}}
 async function vrLoad(){if(!vrMod)vrMod=await import('./vr/vr.js');return vrMod;}
 /* ?vr=simulateur : un Meta Quest 2 simulé sur l'ordinateur (IWER, de Meta), avec ses manettes qu'on
    bouge à la souris et au clavier. Chargé seulement à la demande, depuis le CDN. */
@@ -7433,13 +7433,14 @@ function pcRender(){
   const st=pcStep(pc.cur),i=pcIdx(pc.cur);
   const box=$('#pcNext');
   box.innerHTML='<div class="ch">Étape '+(i+1)+' · '+PC_CH[st.ch].t+(pc.done[st.id]?' · réussie à '+pc.done[st.id]+' BPM':'')+'</div>'
-    +'<h3></h3><div class="pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><p class="tip"></p></div><p class="goal"></p><div class="row"><button type="button" class="btn" id="pcGo">Commencer</button><button type="button" class="btn ghost" id="pcSkills">Mes compétences</button></div>';
+    +'<h3></h3><div class="pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><p class="tip"></p></div><p class="goal"></p><div class="row"><button type="button" class="btn" id="pcGo">Commencer</button>'+(!$('#gmVR').hidden&&pcVrOk(st)?'<button type="button" class="btn ghost" id="pcVr">Jouer en VR 🥽</button>':'')+'<button type="button" class="btn ghost" id="pcSkills">Mes compétences</button></div>';
   box.querySelector('h3').textContent=pcTitle(st);
   box.querySelector('.tip').textContent=st.tip;
   box.querySelector('.goal').textContent=pcGoal(st);
   if(pcLocked(st))box.querySelector('.goal').insertAdjacentHTML('afterend','<p class="lockmsg">🔒 Pas encore débloquée : tu peux l\'essayer quand même.</p>');
   $('#pcGo').addEventListener('click',()=>pcStart(st.id));
   $('#pcSkills').addEventListener('click',pcSkillsOpen);
+  if($('#pcVr'))$('#pcVr').addEventListener('click',()=>pcVr(st));
   const list=$('#pcList');list.innerHTML='';
   PC_CH.forEach((c,ci)=>{
     const ban=document.createElement('div');ban.className='pc-chb';ban.style.setProperty('--chc','var('+PC_COL[ci%PC_COL.length]+')');
@@ -7602,13 +7603,34 @@ function pcLvFail(head,p){
     ['Commencer au chapitre '+(ch+1),()=>at(ch),true],pcQuitBtn]);
   return true;
 }
+/* Le parcours dans le casque : les leçons de jeu et de mains (pas « 1 → 4 », ni les traductions).
+   Les réglages des Jeux et de la VR sont empruntés le temps de la séance, puis rendus en sortant. */
+const pcVrOk=st=>st.type==='jeu'||(st.type==='mains'&&st.l!==0&&st.r!==0);
+let pcVrSave=null;
+function pcVrPrep(st){
+  if(!pc.gmPrev)pc.gmPrev={game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl};
+  if(!pcVrSave)pcVrSave={echo:vrEcho,mains:{...vrMainsCfg}};
+  pc.cur=st.id;pc.active=st.id;pc.skip=null;pc.lv=null;pc.win=null;pcSave();
+  gm.pl=null;gm.bpm=st.bpm;
+  if(st.type==='jeu'){gm.rh=st.rh;gm.lvl=st.lvl;vrEcho=st.game==='ecoute';pc.vrKind='jeu';}
+  else{vrMainsCfg={l:st.l,r:st.r,chain:false};vrEcho=false;pc.vrKind='mains';}
+}
+function pcVrRestore(){if(pcVrSave){vrEcho=pcVrSave.echo;vrMainsCfg=pcVrSave.mains;pcVrSave=null;}pcRestoreGm();}
+async function pcVr(st){
+  pcVrPrep(st);ensureAudio();
+  const head='<b>Étape '+(pcIdx(st.id)+1)+'/'+PC_STEPS.length+'</b> · '+pcTitle(st)+'. ';
+  pcBar(head+'Mets le casque : la leçon démarre dès que la batterie est placée.','',[pcQuitBtn]);
+  try{const m=vrMod||await vrLoad();await m.enter(vrApi,{preview:vrPreview,autostart:pc.vrKind});}
+  catch(e){pcVrRestore();pcBar(head+'Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.','',[pcQuitBtn]);}
+}
 function pcGameDone(st,stars,p,fell){
-  pcRestoreGm();
+  if(!gm.vr)pcRestoreGm();
   const i=pcIdx(st.id),head='<b>Étape '+(i+1)+'/'+PC_STEPS.length+'</b> · ',bpm=Math.round(gm.curBpm)||st.bpm;
   const sts='★'.repeat(stars)+'☆'.repeat(3-stars);
   if(!fell&&stars>=2){
     pcSucceed(st,bpm,stars);
     const last=i===PC_STEPS.length-1,nx=pcStep(pc.cur);
+    if(gm.vr&&!last&&pcVrOk(nx))pcVrPrep(nx); /* dans le casque, « Rejouer » enchaîne sur la leçon suivante */
     pcBar(head+sts+' Réussi : '+p+' % à '+bpm+' BPM.'+(st.boss?' Boss battu, le chapitre suivant est ouvert !':'')+(last?' Tu as fini le parcours !':''),'ok',[
       ...(last?[]:[['Étape suivante : '+pcTitle(nx),()=>pcStart(nx.id)]]),
       ...(stars<3?[['Viser 3 étoiles',()=>pcStart(st.id,bpm),true]]:[['Plus vite (+5)',()=>pcStart(st.id,Math.min(220,bpm+5)),true]]),pcQuitBtn]);
