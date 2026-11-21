@@ -1,4 +1,4 @@
-// Parcours façon Duolingo : 10 chapitres, chemin verrouillé, boss, coffres, couronnes, compétences, raccourcis.
+// Parcours façon Duolingo : 10 chapitres, chemin verrouillé, boss, coffres, étoiles, compétences, raccourcis.
 const { test, expect, rubrique } = require('./outils/base');
 
 test.describe('Parcours en chemin', () => {
@@ -14,31 +14,32 @@ test.describe('Parcours en chemin', () => {
     await expect(page.locator('#pcNext .lockmsg')).toBeVisible();
   });
 
-  test('une leçon réussie donne des points, la série, l\'objectif du jour et une couronne', async ({ page }) => {
+  test('une leçon réussie donne des points, la série, l\'objectif du jour et des étoiles', async ({ page }) => {
     await rubrique(page, 'Parcours');
     await page.evaluate(() => window.__pc.ok('d1', 50));
     await expect(page.locator('#p-parcours [data-ser]')).toContainText('🔥 1');
     await expect(page.locator('#p-parcours [data-ser]')).toContainText('⭐ 10');
     await expect(page.locator('#p-parcours [data-ser]')).toContainText('🎯 1/2');
     await expect(page.locator('.pc-st.lock')).toHaveCount(54);
-    await expect(page.locator('.pc-st.done').first()).toHaveAttribute('aria-label', /1 couronne sur 3/);
-    // rejouée 20 BPM plus vite : 3 couronnes
-    await page.evaluate(() => window.__pc.ok('d1', 70));
-    await expect(page.locator('.pc-st.done').first()).toHaveAttribute('aria-label', /3 couronnes sur 3/);
+    await expect(page.locator('.pc-st.done').first()).toHaveAttribute('aria-label', /1 étoile sur 3/);
+    // rejouée à 90 % : 3 étoiles, on garde la meilleure
+    await page.evaluate(() => window.__pc.ok('d1', 50, 3));
+    await expect(page.locator('.pc-st.done').first()).toHaveAttribute('aria-label', /3 étoiles sur 3/);
     const s = await page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.serie')));
     expect(s).toMatchObject({ streak: 1, xp: 20, n: 2 });
   });
 
-  test('une étape de jeu lance Couloirs avec le bon rythme, réussie à 2 étoiles', async ({ page }) => {
+  test('une étape de jeu lance Couloirs avec le bon rythme, validée dès 1 étoile (50 %)', async ({ page }) => {
     await rubrique(page, 'Parcours');
     await page.locator('.pc-st').nth(3).click();
     await expect(page.locator('#pcNext h3')).toHaveText('Jeu : le rock (peu de notes)');
     const avant = await page.evaluate(() => window.__pc.gm());
     await page.locator('#pcGo').click();
     await expect.poll(() => page.evaluate(() => window.__pc.gm())).toMatchObject({ game: 'couloirs', rh: 'rock', lvl: 'facile', bpm: 60, on: true });
-    await page.evaluate(() => window.__pc.game(1, 70));
+    await page.evaluate(() => window.__pc.game(0, 45));
     await expect(page.locator('#pcBar')).toHaveClass(/ko/);
-    await page.evaluate(() => window.__pc.game(2, 85));
+    await expect(page.locator('#pcBar')).toContainText('Il faut 1 étoile (50 %)');
+    await page.evaluate(() => window.__pc.game(1, 55));
     await expect(page.locator('#pcBar')).toHaveClass(/ok/);
     await expect(page.locator('#pcBarBtns')).toContainText('Viser 3 étoiles');
     // les réglages des Jeux sont rendus
@@ -97,7 +98,7 @@ test.describe('Parcours en chemin', () => {
     await page.locator('#acLevel').click();
     await page.locator('.lv-list .btn').nth(3).click(); // jusqu'au chapitre 4
     expect(await page.evaluate(() => [window.__pc.active(), window.__pc.lv()])).toEqual(['c3b', 3]);
-    await page.evaluate(() => window.__pc.game(1, 40)); // 40 % : on descend de deux chapitres
+    await page.evaluate(() => window.__pc.game(0, 40)); // 40 % : on descend de deux chapitres
     await expect(page.locator('#pcBar')).toContainText('autour du chapitre 2');
     await page.locator('#pcSheetBtns').getByRole('button', { name: 'Épreuve du chapitre 2' }).click();
     expect(await page.evaluate(() => [window.__pc.active(), window.__pc.skip(), window.__pc.lv()])).toEqual(['c1b', 1, 1]);

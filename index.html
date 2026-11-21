@@ -4015,6 +4015,8 @@ function mnOrbitDraw(now){
    mains échangent leurs rythmes. « Main ancre » : une main garde son rythme, l'autre
    change toutes les 2 mesures ; au bout du tour, les rôles s'inversent. */
 const MN_OK=85,MN_NEED=1,MN_CONSEC=3;
+/* le parcours peut demander un autre seuil (mn.goal.ok) ; le ralentissement auto reste 20 points en dessous */
+const mnOkT=()=>mn.goal&&mn.goal.ok||MN_OK,mnWeakT=()=>mn.goal&&mn.goal.ok?Math.min(MN_WEAK,mn.goal.ok-20):MN_WEAK;
 const MN_VIEW={couloirs:'Couloirs : les coups descendent au-dessus de chaque pad.',orbites:'Orbites : un cercle par main, un point qui fait le tour en une mesure. Frappe quand il passe sur une lune. Le cercle extérieur est la main gauche, l\'intérieur la droite : 3 lunes contre 2, tu vois les deux rythmes se croiser.'};
 const MN_WAY={
   ensemble:'Les deux mains jouent dès le début.',
@@ -4050,7 +4052,7 @@ function mnEval(k){
   while(pg.ev<=k-2){
     const j=pg.ev++;
     if(j<pg.since)continue;
-    const good=pg.act.every(h=>{const p=mnBarPct(j,h);return p!=null&&p>=MN_OK;});
+    const good=pg.act.every(h=>{const p=mnBarPct(j,h);return p!=null&&p>=mnOkT();});
     pg.run=good?pg.run+1:0;
   }
 }
@@ -4112,7 +4114,7 @@ function mnAdaptEval(k){
     if(!o||(o.l.n+o.r.n)===0)continue;
     const act=['l','r'].filter(h=>o[h].n>0);
     const pcs=act.map(h=>mnPct(o[h].ok,o[h].n,o[h].x));
-    const weak=pcs.some(x=>x<MN_WEAK),good=pcs.every(x=>x>=MN_OK);
+    const weak=pcs.some(x=>x<mnWeakT()),good=pcs.every(x=>x>=mnOkT());
     mn.weak=weak?mn.weak+1:0;
     if(mn.goal&&mn.goal.consec){
       if(j>=mn.gStart){mn.gr=good?mn.gr+1:0;if(mn.gr>=mn.goal.consec)mn.glast=j;}
@@ -6235,7 +6237,7 @@ function gmFinish(fell){
   const before=gmBest(key);
   const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined});
   prToast(rec.up);
-  {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)):ps.type==='jeu')){pcGameDone(ps,fell?0:gmStars(p),p,fell);return;}}
+  {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
   gmRender();
   const stars=fell?0:gmStars(p),offs=sc.offs.slice().sort((a,b)=>a-b),med=offs.length?offs[offs.length>>1]:0;
   const next=gm.song?gm.bpm:fell||p<60?Math.max(40,gm.bpm-5):p>=90?Math.min(220,gm.bpm+5):gm.bpm;
@@ -6435,7 +6437,7 @@ const vrApi={
     return {l:pc(1),r:pc(4)};
   },
   pct:()=>gmPct(gm.sc),
-  stars:p=>gmStars(p),
+  stars:p=>pcVrSave?pcStars(p):gmStars(p),
   noFail:()=>gmNoFail(),
   title(){if(vrExo)return 'Exercice : '+vrExo.label;if(pcVrSave&&pc.active)return 'Parcours · '+pcTitle(pcStep(pc.active));if(vrMains)return vrMains.chain?'Mains : les 16 duos':'Mains : gauche '+vrMains.l+', droite '+vrMains.r;const s=gmCurSong(),p=PATTERNS.find(x=>x.id===gm.rh);return [s?s.title:gmRhLabel(gm.rh),GM_LV_TXT[gm.lvl]].filter(Boolean).join(' · ');},
   midiText(){
@@ -6508,7 +6510,7 @@ const vrApi={
   setVR(on){
     if(!on&&vrRec)recStop();
     if(on){if(!gm.vr){gm.vrPrev=gm.game;gm.vr=true;}gm.game='vr';}
-    else if(gm.vr){gm.vr=false;gm.game=gm.vrPrev;if(pcVrSave)pcVrRestore();gmRender();}
+    else if(gm.vr){gm.vr=false;gm.game=gm.vrPrev;if(pcVrSave){pcVrRestore();pcVrBackOpen();}gmRender();}
   }
 };
 /* Écrire un rythme en le jouant dans le casque : un clic par temps (une mesure pour compter),
@@ -7258,7 +7260,7 @@ $('#trPlay').addEventListener('click',()=>{
 trNew();
 
 /* ---------- Parcours : une étape à la fois ---------- */
-const PC_KEY='poumtchak.parcours',PC_OK=85;
+const PC_KEY='poumtchak.parcours',PC_OK=50;
 const PC_CH=[
   {t:'Le temps',d:'Une frappe par clic, bien en place.',sk:['Jouer sur le clic','Compter 1, 2, 3, 4','Les deux mains ensemble']},
   {t:'Poum-tchak',d:'Grosse caisse et caisse claire : le cœur de tous les rythmes.',sk:['Poum sur 1 et 3, tchak sur 2 et 4','Rejouer un motif entendu','Lire une consigne simple']},
@@ -7328,8 +7330,8 @@ try{
   const o=JSON.parse(localStorage.getItem(PC_KEY)||'null');
   if(o&&o.done&&typeof o.done==='object')Object.keys(o.done).forEach(k=>{if(PC_STEPS.some(x=>x.id===k))pc.done[k]=+o.done[k]||1;});
   if(o&&PC_STEPS.some(x=>x.id===o.cur))pc.cur=o.cur;
-  if(o&&o.cr&&typeof o.cr==='object')Object.keys(o.cr).forEach(k=>{if(pc.done[k])pc.cr[k]=Math.max(1,Math.min(3,+o.cr[k]||1));});
-  Object.keys(pc.done).forEach(k=>{if(!pc.cr[k])pc.cr[k]=1;});
+  if(o&&o.cr&&typeof o.cr==='object')Object.keys(o.cr).forEach(k=>{if(pc.done[k])pc.cr[k]=Math.max(2,Math.min(3,+o.cr[k]||2));});
+  Object.keys(pc.done).forEach(k=>{if(!pc.cr[k])pc.cr[k]=2;});
   if(o&&o.chest&&typeof o.chest==='object')Object.assign(pc.chest,o.chest);
   /* ancien parcours : la leçon en cours n'est plus forcément la première à faire */
   if(o&&!o.cr){const f=PC_STEPS.find(x=>!pc.done[x.id]);if(f)pc.cur=f.id;}
@@ -7347,11 +7349,11 @@ function pcTitle(st){
   return 'Gauche '+pcHand(st.l)+', droite '+pcHand(st.r);
 }
 function pcGoal(st){
-  if(st.type==='jeu')return 'Objectif : 2 étoiles ou plus (80 % de coups justes). 3 étoiles = 3 couronnes. Départ à '+st.bpm+' BPM.';
+  if(st.type==='jeu')return 'Objectif : ★ à 50 % de coups justes pour valider, ★★ à 75 %, ★★★ à 90 %. Départ à '+st.bpm+' BPM.';
   return st.type==='trad'?'Objectif : '+st.need+' consignes justes du premier coup, sur la grille ou la batterie.'
-    :st.l!==-1&&st.r!==-1
+    :'★ à 50 % pour valider, ★★ à 75 %, ★★★ à 90 %. '+(st.l!==-1&&st.r!==-1
       ?'Comme sur le papier : une main seule d\'abord. Quand elle tient 2 mesures à '+PC_OK+' %, l\'autre entre. Quand les deux tiennent, 2 mesures sans clic. Si ça coince, le tempo ralentit tout seul. Départ à '+st.bpm+' BPM.'
-      :'Objectif : 4 mesures de suite à '+PC_OK+' % de coups justes. Si ça coince, le tempo ralentit tout seul. Départ à '+st.bpm+' BPM.';
+      :'Objectif : 4 mesures de suite à '+PC_OK+' % de coups justes. Si ça coince, le tempo ralentit tout seul. Départ à '+st.bpm+' BPM.');
 }
 /* ---------- Série, points et objectif du jour ---------- */
 const SER_KEY='poumtchak.serie';
@@ -7420,9 +7422,9 @@ function pcSkillsOpen(){
   PC_CH.forEach((c,ci)=>{
     const L=PC_STEPS.filter(x=>x.ch===ci),d=L.filter(x=>pc.done[x.id]).length,ok=d===L.length,cr=L.reduce((a,x)=>a+(pc.cr[x.id]||0),0);
     tot+=c.sk.length;if(ok)got+=c.sk.length;
-    h+='<p class="pr-k">'+(ci+1)+'. '+c.t+' · '+(ok?'✓ acquis':d?d+'/'+L.length+' leçons':'à venir')+' · 👑 '+cr+'/'+3*L.length+'</p><ul class="pc-sk">'+c.sk.map(k=>'<li class="'+(ok?'ok':d?'mid':'')+'">'+k+'</li>').join('')+'</ul>';
+    h+='<p class="pr-k">'+(ci+1)+'. '+c.t+' · '+(ok?'✓ acquis':d?d+'/'+L.length+' leçons':'à venir')+' · ★ '+cr+'/'+3*L.length+'</p><ul class="pc-sk">'+c.sk.map(k=>'<li class="'+(ok?'ok':d?'mid':'')+'">'+k+'</li>').join('')+'</ul>';
   });
-  sheetOpen(h.replace('<h3>Mes compétences</h3>','<h3>Mes compétences</h3><p class="pr-txt">'+got+' sur '+tot+' acquises. Rejoue une leçon plus vite pour gagner des couronnes 👑.</p>')+'</div>');
+  sheetOpen(h.replace('<h3>Mes compétences</h3>','<h3>Mes compétences</h3><p class="pr-txt">'+got+' sur '+tot+' acquises. Rejoue une leçon pour viser ★★★ (90 %).</p>')+'</div>');
   $('#skX').addEventListener('click',sheetClose);
 }
 function pcRender(){
@@ -7460,8 +7462,8 @@ function pcRender(){
       const cr=pc.cr[x.id]||0,ico=pcIcon(x);
       b.innerHTML='<span class="n">'+(pcLocked(x)?'🔒':ico)+'</span><span class="t"></span><span class="b"></span>';
       b.querySelector('.t').textContent=pcTitle(x);
-      b.querySelector('.b').textContent=pc.done[x.id]?'👑'.repeat(cr)+'·'.repeat(3-cr)+(x.type==='trad'?'':' '+pc.done[x.id]+' BPM'):x.type==='trad'?'':x.bpm+' BPM';
-      b.setAttribute('aria-label','Étape '+(xi+1)+' : '+pcTitle(x)+(pc.done[x.id]?', réussie'+(x.type==='trad'?'':' à '+pc.done[x.id]+' BPM')+', '+cr+' couronne'+(cr>1?'s':'')+' sur 3':pcLocked(x)?', pas encore débloquée':''));
+      b.querySelector('.b').textContent=pc.done[x.id]?pcStarTxt(cr)+(x.type==='trad'?'':' '+pc.done[x.id]+' BPM'):x.type==='trad'?'':x.bpm+' BPM';
+      b.setAttribute('aria-label','Étape '+(xi+1)+' : '+pcTitle(x)+(pc.done[x.id]?', réussie'+(x.type==='trad'?'':' à '+pc.done[x.id]+' BPM')+', '+cr+' étoile'+(cr>1?'s':'')+' sur 3':pcLocked(x)?', pas encore débloquée':''));
       b.addEventListener('click',()=>{pc.cur=x.id;pcSave();pcRender();$('#pcNext').scrollIntoView({block:'nearest'});$('#pcGo').focus();});
       li.appendChild(b);ol.appendChild(li);
     });
@@ -7484,6 +7486,7 @@ function pcBar(txt,kind,btns){
     const w=kind==='ok'&&pc.win;
     sheetOpen('<div class="pr-sec pr-top"><div class="pr-hex'+(kind==='ko'?' ko':'')+'" aria-hidden="true">'+(kind==='ok'?'✓':'…')+'</div><div><h3>'+(kind==='ok'?'Étape réussie':'Pas encore')+'</h3></div></div>'+
       '<div class="pr-sec pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><p class="tip">'+(kind==='ok'?PC_CHEERS[Math.floor(Math.random()*PC_CHEERS.length)]:'On y est presque. Un peu plus lent, et ça passe !')+'</p></div>'+
+      (w?'<p class="gm-stars" aria-label="'+w.stars+' étoiles sur 3">'+[0,1,2].map(k=>'<span'+(k<w.stars?'':' class="off"')+'>★</span>').join('')+'</p>':'')+
       (w?'<div class="pr-sec"><p class="pc-win"><span>⭐ +'+w.xp+' points</span><span>🔥 '+w.streak+' jour'+(w.streak>1?'s':'')+' de suite</span><span>🎯 '+Math.min(w.n,w.goal)+'/'+w.goal+(w.goalNow?' : objectif du jour atteint !':' aujourd\'hui')+'</span></p>'+(pc.skipped!=null?'<p class="pr-txt">Raccourci réussi : tout jusqu\'au chapitre « '+PC_CH[pc.skipped].t+' » est validé.</p>':'')+'</div>':'')+
       '<div class="pr-sec"><p class="pr-txt">'+txt+'</p></div><div class="row pr-btns" id="pcSheetBtns"></div>');
     if(w){gmConfetti(w.goalNow?3:2);if(gm.ambi!=='rien')gmCheer(w.goalNow?2:1);}
@@ -7518,13 +7521,13 @@ function pcStart(id,bpm){
     setBpm(pc.bpm);
     const f=two?mnFirst(mn.sel):'';
     pcBar(head+(two?'D\'abord la '+mnName(f)+' seule, la '+mnName(mnOther(f))+' entre quand elle tient.':'Écoute le décompte, puis joue : il faut '+MN_CONSEC+' bonnes mesures de suite.')+' Le tempo ralentit tout seul si ça coince.','',[pcQuitBtn]);
-    mn.goal={consec:two?0:MN_CONSEC,cb:(r,x)=>pcMainsDone(st,r,x),abort:()=>pcRestoreMode()||pcBar(head+'Pas de souci, on s\'arrête là. Tu peux reprendre quand tu veux'+(state.bpm<pc.bpm?', à '+state.bpm+' BPM, un peu plus lent.':'.'),'',[['Reprendre'+(state.bpm<pc.bpm?' à '+state.bpm+' BPM':''),()=>pcStart(id,state.bpm)],pcQuitBtn])};
+    mn.goal={ok:PC_OK,consec:two?0:MN_CONSEC,cb:(r,x)=>pcMainsDone(st,r,x),abort:()=>pcRestoreMode()||pcBar(head+'Pas de souci, on s\'arrête là. Tu peux reprendre quand tu veux'+(state.bpm<pc.bpm?', à '+state.bpm+' BPM, un peu plus lent.':'.'),'',[['Reprendre'+(state.bpm<pc.bpm?' à '+state.bpm+' BPM':''),()=>pcStart(id,state.bpm)],pcQuitBtn])};
     withCalib(mnSrc(),mnPlay);
   }else if(st.type==='jeu'){
     if(!pc.gmPrev)pc.gmPrev={game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl};
     showTab('jeux');
     gm.game=st.game;gm.rh=st.rh;gm.lvl=st.lvl;gm.bpm=bpm||st.bpm;gm.pl=null;gmRender();
-    pcBar(head+'Il faut 2 étoiles ou plus. Bonne partie !','',[['Jouer',()=>gmLaunch(null)],pcQuitBtn]);
+    pcBar(head+'Il faut 1 étoile (50 %). Bonne partie !','',[['Jouer',()=>gmLaunch(null)],pcQuitBtn]);
     gmLaunch(null);
   }else{
     showTab('mots');
@@ -7537,24 +7540,27 @@ function pcStart(id,bpm){
   }
 }
 function pcNextId(id){const i=pcIdx(id);return PC_STEPS[Math.min(i+1,PC_STEPS.length-1)].id;}
-/* couronnes : 1 à la réussite ; une leçon de mains rejouée +10 puis +20 BPM plus vite en donne 2 puis 3 ;
+/* étoiles (gardées sous la clé « cr ») : selon le pourcentage, comme dans les Jeux ;
    un jeu en donne autant que d'étoiles ; une traduction, une par réussite */
 function pcCrowns(st,bpm,cr){
-  if(cr)return cr;
-  if(st.type==='mains')return 1+(bpm>=st.bpm+10)+(bpm>=st.bpm+20);
-  return Math.min(3,(pc.cr[st.id]||0)+1);
+  if(cr)return Math.max(PC_STARS_OK,cr);
+  return st.type==='trad'?3:PC_STARS_OK;
 }
+/* étoiles d'une leçon : 1 à 50 % (validée), 2 à 75 %, 3 à 90 % */
+const PC_STARS_OK=1;
+const pcStars=p=>p>=90?3:p>=75?2:p>=PC_OK?1:0;
+const pcStarTxt=n=>'★'.repeat(n)+'☆'.repeat(3-n);
 function pcSucceed(st,bpm,cr){
   pc.done[st.id]=Math.max(pc.done[st.id]||0,bpm||1);
   pc.cr[st.id]=Math.max(pc.cr[st.id]||0,pcCrowns(st,bpm,cr));
   let gain=st.boss?20:10;
   if(pc.skip!=null&&st.ch===pc.skip){
     /* épreuve du raccourci réussie : tout jusqu'à ce chapitre est validé */
-    PC_STEPS.forEach(x=>{if(x.ch<=pc.skip&&!pc.done[x.id]){pc.done[x.id]=x.type==='trad'?1:x.bpm;pc.cr[x.id]=1;}});
+    PC_STEPS.forEach(x=>{if(x.ch<=pc.skip&&!pc.done[x.id]){pc.done[x.id]=x.type==='trad'?1:x.bpm;pc.cr[x.id]=2;}});
     const nx=PC_STEPS.find(x=>!pc.done[x.id]);pc.cur=nx?nx.id:st.id;gain=30;pc.skipped=pc.skip;
   }else{pc.cur=pcNextId(st.id);pc.skipped=null;}
   pc.skip=null;pc.lv=null;
-  pc.win=serAdd(gain);
+  pc.win=serAdd(gain);pc.win.stars=pc.lastStars=pcCrowns(st,bpm,cr);
   pcSave();pcRender();
 }
 function pcShowBar(){requestAnimationFrame(()=>$('#pcBar').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));}
@@ -7567,10 +7573,11 @@ function pcMainsDone(st,r,x){
   if(x&&x.free){const fh=Object.keys(x.free);if(fh.length)txt+=' ; sans clic : '+fh.map(h=>mnName(h)+' '+x.free[h]+' %').join(', ');}
   if(x&&!x.reached)txt=(x.waiting?'la '+mnName(mnOther(x.waiting))+' seule n\'a pas encore tenu 2 mesures de suite ('+(txt||'pas de coup')+')':'les deux mains n\'ont pas encore tenu 2 mesures de suite ('+txt+')');
   const last=pcIdx(st.id)===PC_STEPS.length-1;
+  const mp=hands.length?Math.min(...hands.map(h=>r[h])):0,stars=pcStars(mp);
   if(ok){
-    pcSucceed(st,state.bpm);
+    pcSucceed(st,state.bpm,stars);
     const nx=pcStep(pc.cur);
-    pcBar(head+'Réussi à '+state.bpm+' BPM : '+txt+'.','ok',[
+    pcBar(head+pcStarTxt(Math.max(PC_STARS_OK,stars))+' Réussi à '+state.bpm+' BPM : '+txt+'.','ok',[
       ...(last?[]:[['Étape suivante : '+pcTitle(nx),()=>pcStart(nx.id)]]),
       ['Plus vite (+5)',()=>pcStart(st.id,Math.min(220,state.bpm+5)),true],
       ['Refaire',()=>pcStart(st.id,state.bpm),true],pcQuitBtn]);
@@ -7579,7 +7586,7 @@ function pcMainsDone(st,r,x){
     const weak=hands.filter(h=>r[h]<PC_OK).map(h=>h==='l'?'gauche':'droite');
     const slow=Math.max(40,state.bpm-5);
     const need=x&&x.prog?'':'Il faut '+PC_OK+' % '+(weak.length>1?'aux deux mains':'à la main '+(weak[0]||''))+'. ';
-    pcBar(head+'Pas encore : '+txt+'. '+need+(state.bpm>slow?'Essaie un peu plus lent.':''),'ko',[
+    pcBar(head+pcStarTxt(Math.min(stars,PC_STARS_OK-1))+' Pas encore : '+txt+'. '+need+(state.bpm>slow?'Essaie un peu plus lent.':''),'ko',[
       ['Recommencer',()=>pcStart(st.id,state.bpm)],
       ...(state.bpm>slow?[['Plus lent (−5)',()=>pcStart(st.id,slow),true]]:[]),pcQuitBtn]);
   }
@@ -7607,39 +7614,66 @@ function pcLvFail(head,p){
    Les réglages des Jeux et de la VR sont empruntés le temps de la séance, puis rendus en sortant. */
 const pcVrOk=st=>st.type==='jeu'||(st.type==='mains'&&st.l!==0&&st.r!==0);
 let pcVrSave=null;
-function pcVrPrep(st){
+function pcVrPrep(st,bpm){
   if(!pc.gmPrev)pc.gmPrev={game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl};
   if(!pcVrSave)pcVrSave={echo:vrEcho,mains:{...vrMainsCfg}};
   pc.cur=st.id;pc.active=st.id;pc.skip=null;pc.lv=null;pc.win=null;pcSave();
-  gm.pl=null;gm.bpm=st.bpm;
+  gm.pl=null;gm.bpm=bpm||st.bpm;
   if(st.type==='jeu'){gm.rh=st.rh;gm.lvl=st.lvl;vrEcho=st.game==='ecoute';pc.vrKind='jeu';}
   else{vrMainsCfg={l:st.l,r:st.r,chain:false};vrEcho=false;pc.vrKind='mains';}
 }
 function pcVrRestore(){if(pcVrSave){vrEcho=pcVrSave.echo;vrMainsCfg=pcVrSave.mains;pcVrSave=null;}pcRestoreGm();}
-async function pcVr(st){
-  pcVrPrep(st);ensureAudio();
+async function pcVr(st,bpm){
+  pcVrPrep(st,bpm);ensureAudio();
   const head='<b>Étape '+(pcIdx(st.id)+1)+'/'+PC_STEPS.length+'</b> · '+pcTitle(st)+'. ';
   pcBar(head+'Mets le casque : la leçon démarre dès que la batterie est placée.','',[pcQuitBtn]);
   try{const m=vrMod||await vrLoad();await m.enter(vrApi,{preview:vrPreview,autostart:pc.vrKind});}
   catch(e){pcVrRestore();pcBar(head+'Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.','',[pcQuitBtn]);}
 }
+/* Fin d'une leçon dans le casque : on laisse voir le résultat, puis retour au parcours,
+   qui propose la suite : la leçon suivante (validée), la même un peu plus lente (35 à 49 %),
+   ou celle d'avant (moins de 35 %). */
+const PC_VR_BACK_MS=4000;
+function pcVrDone(st,stars,bpm,fell,p){
+  const ok=!fell&&stars>=PC_STARS_OK,i=pcIdx(st.id);
+  let sug=st,sb=bpm,why='';
+  if(ok){const nx=pcStep(pc.cur);if(nx&&nx.id!==st.id){sug=nx;sb=nx.bpm;why='Leçon validée ! La suite :';}else why='Tu as fini le parcours ! Rejoue pour viser ★★★ :';}
+  else if(!fell&&p>=35){sb=Math.max(40,bpm-5);why='Presque ! La même, un peu plus lente :';}
+  else{sug=PC_STEPS[Math.max(0,i-1)];sb=sug.bpm;why=i>0?'On consolide avec la leçon d\'avant :':'On la reprend tranquillement :';}
+  pc.vrBack={st,stars,ok,sug:sug.id,bpm:sb,why};
+  clearTimeout(pc.vrT);pc.vrT=setTimeout(()=>{if(vrMod&&vrMod.active())vrMod.exit();},PC_VR_BACK_MS);
+}
+function pcVrBackOpen(){
+  const b=pc.vrBack;pc.vrBack=null;if(!b)return;
+  const sug=pcStep(b.sug),vr=!$('#gmVR').hidden&&pcVrOk(sug);
+  showTab('parcours');
+  sheetOpen('<div class="pr-sec pr-top"><div class="pr-hex'+(b.ok?'':' ko')+'" aria-hidden="true">🥽</div><div><h3>Retour du casque</h3><p class="gm-stars" aria-label="'+b.stars+' étoile'+(b.stars>1?'s':'')+' sur 3">'+[0,1,2].map(k=>'<span'+(k<b.stars?'':' class="off"')+'>★</span>').join('')+'</p><p class="pr-txt" id="pcBackTxt"></p></div></div>'
+    +'<div class="pr-sec pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><p class="tip" id="pcBackTip"><b></b><br><span></span></p></div>'
+    +'<div class="row pr-btns" id="pcBackBtns"></div>');
+  $('#pcBackTxt').textContent=pcTitle(b.st)+(b.ok?' : validée.':' : pas encore validée.');
+  const tip=$('#pcBackTip');tip.querySelector('b').textContent=b.why;tip.querySelector('span').textContent=pcTitle(sug)+(sug.type==='trad'?'':' · '+b.bpm+' BPM');
+  const host=$('#pcBackBtns'),add=(lab,fn,ghost)=>{const x=document.createElement('button');x.type='button';x.className='btn'+(ghost?' ghost':'');x.textContent=lab;x.addEventListener('click',()=>{sheetClose();fn();});host.appendChild(x);};
+  if(vr)add('Jouer en VR 🥽',()=>pcVr(sug,b.bpm));
+  add(vr?'Sur l\'écran':'Jouer',()=>pcStart(sug.id,sug.type==='trad'?0:b.bpm),vr);
+  add('Plus tard',()=>{pc.cur=sug.id;pcSave();pcRender();},true);
+}
 function pcGameDone(st,stars,p,fell){
   if(!gm.vr)pcRestoreGm();
   const i=pcIdx(st.id),head='<b>Étape '+(i+1)+'/'+PC_STEPS.length+'</b> · ',bpm=Math.round(gm.curBpm)||st.bpm;
   const sts='★'.repeat(stars)+'☆'.repeat(3-stars);
-  if(!fell&&stars>=2){
+  if(!fell&&stars>=PC_STARS_OK){
     pcSucceed(st,bpm,stars);
     const last=i===PC_STEPS.length-1,nx=pcStep(pc.cur);
-    if(gm.vr&&!last&&pcVrOk(nx))pcVrPrep(nx); /* dans le casque, « Rejouer » enchaîne sur la leçon suivante */
     pcBar(head+sts+' Réussi : '+p+' % à '+bpm+' BPM.'+(st.boss?' Boss battu, le chapitre suivant est ouvert !':'')+(last?' Tu as fini le parcours !':''),'ok',[
       ...(last?[]:[['Étape suivante : '+pcTitle(nx),()=>pcStart(nx.id)]]),
       ...(stars<3?[['Viser 3 étoiles',()=>pcStart(st.id,bpm),true]]:[['Plus vite (+5)',()=>pcStart(st.id,Math.min(220,bpm+5)),true]]),pcQuitBtn]);
   }else{
     if(pcLvFail(head,fell?0:p))return pcShowBar();
     const slow=Math.max(40,bpm-5);pc.skip=null;
-    pcBar(head+(fell?'La jauge s\'est vidée. ':sts+' '+p+' %. ')+'Il faut 2 étoiles (80 %). '+(bpm>slow?'Essaie un peu plus lent.':''),'ko',[
+    pcBar(head+(fell?'La jauge s\'est vidée. ':sts+' '+p+' %. ')+'Il faut 1 étoile (50 %). '+(bpm>slow?'Essaie un peu plus lent.':''),'ko',[
       ['Recommencer',()=>pcStart(st.id,bpm)],...(bpm>slow?[['Plus lent (−5)',()=>pcStart(st.id,slow),true]]:[]),pcQuitBtn]);
   }
+  if(gm.vr&&pcVrSave)pcVrDone(st,stars,bpm,fell,p);
   pcShowBar();
 }
 function pcTradDone(st){
