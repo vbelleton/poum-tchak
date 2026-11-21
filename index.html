@@ -895,6 +895,9 @@ body:has(#kitView:not([hidden])) .dock,body.mn-live .dock{bottom:0;padding-botto
 .gm-more>summary::-webkit-details-marker{display:none}
 .gm-more>summary::after{content:"›";font-size:22px;line-height:1;transition:transform .15s;color:var(--muted)}
 .gm-more[open]>summary::after{transform:rotate(90deg)}
+.gm-mine{margin:14px 0 4px}
+.gm-mine>summary{cursor:pointer;font-weight:800;padding:8px 0}
+.gm-mine>div{margin-top:10px}
 .gm-more>summary small{display:block;font-weight:500;color:var(--muted);font-size:13px}
 .gm-more>.gm-opts{padding:0 16px 16px}
 /* Bulles d'aide « ? » */
@@ -4795,6 +4798,7 @@ async function gmDbDo(mode,fn){
 async function gmLoadSongs(){
   try{gm.songs=(await gmDbDo('readonly',tx=>tx.objectStore('meta').getAll()))||[];}catch(e){gm.songs=[];}
   gm.songs.sort((a,b)=>a.title.localeCompare(b.title,'fr'));
+  if(gm.songs.length){const m=$('#gmMine');if(m)m.open=true;}
   if(gmSongId()&&!gmCurSong())gm.rh='rock';
   gmRender();
 }
@@ -8308,8 +8312,15 @@ document.querySelectorAll('.ac-tile').forEach(b=>b.addEventListener('click',()=>
 {
   /* Jeux : la musique d'abord (chants libres, mes chants, playlists, rythmes), puis le jeu. */
   const mu=$('#gmMusic');
-  ['#gmFree','#lab-gmCh','#lab-gmPl','#lab-gmRh'].forEach(q=>{const d=$(q).closest('.gm-opts>div');if(d)mu.appendChild(d);});
+  /* Mes chants et playlists : repliés tant qu'on n'en a pas (ça allège le premier écran). */
+  const mine=document.createElement('details');mine.className='gm-mine';mine.id='gmMine';
+  mine.innerHTML='<summary>Mes chants et playlists</summary>';
+  const blk=q=>$(q).closest('.gm-opts>div');
+  mu.appendChild(blk('#gmFree'));
+  mine.appendChild(blk('#lab-gmCh'));mine.appendChild(blk('#lab-gmPl'));
+  mu.appendChild(mine);mu.appendChild(blk('#lab-gmRh'));
   const more=$('#gmMore');let o=false;try{o=localStorage.getItem('poumtchak.jeux.plus')==='1';}catch(e){}
+  mine.open=o||gmPls.length>0;
   more.open=o;
   more.addEventListener('toggle',()=>{try{localStorage.setItem('poumtchak.jeux.plus',more.open?'1':'0');}catch(e){}});
 }
