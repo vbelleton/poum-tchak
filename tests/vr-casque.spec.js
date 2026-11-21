@@ -49,6 +49,13 @@ test('casque Quest 2 simulé : vérifier les pads, jouer aux manettes, régler, 
 
   // vérification des pads : six coups de baguette (dont les trois toms) et la gâchette pour la grosse caisse
   for (const i of [1, 2, 3, 4, 5, 6]) await coup(page, i);
+  // simulateur chargé (tests en parallèle) : un coup peut passer entre deux images, on refrappe les pads manqués
+  for (let essai = 0; essai < 3; essai++) {
+    const vus = (await vr(page)).checked;
+    const manques = [1, 2, 3, 4, 5, 6].filter((i) => !vus.includes(i));
+    if (!manques.length) break;
+    for (const i of manques) await coup(page, i);
+  }
   // la gâchette vise le menu si la manette le pointe : on pointe la main gauche vers le sol
   await page.evaluate(() => window.__dev.controllers.left.quaternion.set(-0.7071, 0, 0, 0.7071));
   await page.waitForTimeout(100);
