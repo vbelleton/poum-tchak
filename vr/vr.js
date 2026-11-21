@@ -569,7 +569,7 @@ export function active(){return !!S;}
 
 /* Entrer en VR. En aperçu (sans casque), la scène s'affiche sur l'écran, vue de la place du batteur :
    on y joue au clavier ou à la souris, et les tests y simulent des coups de baguette. */
-export async function enter(api,{preview=false}={}){
+export async function enter(api,{preview=false,autostart=null}={}){
   if(S)return;
   /* la demande de session doit partir tout de suite, dans le geste de l'utilisateur */
   const session=preview?null:await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
@@ -630,6 +630,8 @@ export async function enter(api,{preview=false}={}){
     if(rs&&rs.addEventListener)rs.addEventListener('reset',()=>{if(S)S.resetAsk=true;});
   }
   api.setVR(true);
+  /* lancé depuis le parcours : la leçon démarre dès que la batterie est placée */
+  S.auto=autostart;
   renderer.setAnimationLoop(loop);
   return true;
 }
@@ -1214,6 +1216,7 @@ function loop(t,frame){
   if(S&&S.session&&gm.on&&!S.paused&&S.session.visibilityState&&S.session.visibilityState!=='visible')pause(true);
   if(!S)return;  /* les coups d'abord, puis les notes ratées */
   if(gm.on)api.step();          /* le jeu avance au rythme du casque */
+  if(S.auto&&S.placed&&!S.busy&&!gm.on){const a=S.auto;S.auto=null;start(a==='mains');}
   if(S.wasOn&&!gm.on)finished();
   S.wasOn=gm.on;
   draw(t);
