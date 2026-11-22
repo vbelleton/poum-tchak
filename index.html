@@ -1442,7 +1442,9 @@ body:has(#kitView:not([hidden])) .dock,body.mn-live .dock{bottom:0;padding-botto
       <button type="button" data-v="synth">Synthé</button><button type="button" data-v="kit">Batterie</button><button type="button" data-v="rock">Rock</button><button type="button" data-v="jazz">Jazz</button><button type="button" data-v="electro">Électro</button>
     </div>
     <h3 class="rg-h">Batterie électronique (MIDI)</h3>
-    <p class="hint">Tu as une batterie électronique ? Branche-la au téléphone avec un câble USB. Ensuite, dans le jeu ou l'exercice que tu lances, allume « Batterie électronique (MIDI) » : c'est le même bouton partout. Sur iPhone, ouvre l'appli dans le navigateur « Web MIDI Browser ».</p>
+    <p class="hint">Tu as une batterie électronique ? Branche-la au téléphone avec un câble USB, puis allume ce bouton : il vaut pour toute l'appli (jeux, boucle, mains). Sur iPhone, ouvre l'appli dans le navigateur « Web MIDI Browser ».</p>
+    <div class="row"><button type="button" class="tog" id="rgMidi" aria-pressed="false">Batterie électronique (MIDI)</button></div>
+    <p class="hint" id="rgMidiMsg" role="status" aria-live="polite"></p>
     <h3 class="rg-h">Sauvegarder ma progression</h3>
     <p class="hint">Tes progrès et tes réglages restent sur cet appareil. Garde-en une copie dans un fichier pour ne rien perdre, ou pour les retrouver sur un autre téléphone ou dans le casque. Les chants importés n'y sont pas : importe-les à nouveau.</p>
     <div class="row"><button type="button" class="btn" id="bkSave">Sauvegarder dans un fichier</button><button type="button" class="btn ghost" id="bkLoad">Restaurer un fichier</button><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
@@ -4356,15 +4358,7 @@ function mnMidi(e){
   mnHit(h);
   mnJudge(mn.place?'r':h,t-midiLatency());
 }
-$('#mnMidi').addEventListener('click',async()=>{
-  if(mn.midi){mn.midi=false;midiBind();$('#mnMidi').setAttribute('aria-pressed','false');$('#mnMsg').textContent='MIDI coupé.';return;}
-  if(!navigator.requestMIDIAccess){$('#mnMsg').textContent='Pas de MIDI dans ce navigateur. Sur iPhone : « Web MIDI Browser » ; sinon Chrome (Android, ordinateur).';return;}
-  try{if(!midiAcc){midiAcc=await navigator.requestMIDIAccess({sysex:false});midiAcc.onstatechange=()=>midiBind();}}
-  catch(err){$('#mnMsg').textContent='MIDI refusé par le navigateur.';return;}
-  mn.midi=true;midiBind();$('#mnMidi').setAttribute('aria-pressed','true');
-  const ins=midiInputs();
-  $('#mnMsg').textContent=ins.length?'MIDI : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓ Caisse claire = droite, autres pads = gauche.':'MIDI : branche la batterie (câble USB).';
-});
+$('#mnMidi').addEventListener('click',()=>midiAll(t=>{$('#mnMsg').textContent=t+(gm.midi&&midiInputs().length?' Caisse claire = droite, autres pads = gauche.':'');}));
 mnLoad();mnBuildCols();mnRender();
 requestAnimationFrame(()=>mnLanes());
 
@@ -5037,18 +5031,22 @@ window.addEventListener('deviceorientation',e=>{
 const gmSetBpm=v=>{gm.bpm=Math.max(40,Math.min(220,v));gmSave();gmRender();};
 $('#gmDown').addEventListener('click',()=>gmSetBpm(gm.bpm-5));
 $('#gmUp').addEventListener('click',()=>gmSetBpm(gm.bpm+5));
-async function gmMidiToggle(say){
-  const mark=()=>['#gmMidi','#lpMidi'].forEach(q=>$(q).setAttribute('aria-pressed',String(gm.midi)));
-  if(gm.midi){gm.midi=false;midiBind();mark();say('MIDI coupé.');return;}
+/* Un seul interrupteur MIDI pour toute l'appli : Jeux, Boucle, Mains et Réglages allument et éteignent la même chose. */
+const midiBtns=()=>['#gmMidi','#lpMidi','#mnMidi','#rgMidi'];
+function midiMark(){midiBtns().forEach(q=>{const b=$(q);if(b)b.setAttribute('aria-pressed',String(gm.midi));});}
+async function midiAll(say){
+  if(gm.midi){gm.midi=false;mn.midi=false;midiBind();midiMark();say('MIDI coupé.');return;}
   if(!navigator.requestMIDIAccess){say('Pas de MIDI dans ce navigateur. Sur iPhone : « Web MIDI Browser » ; sinon Chrome (Android, ordinateur).');return;}
   try{if(!midiAcc){midiAcc=await navigator.requestMIDIAccess({sysex:false});midiAcc.onstatechange=()=>midiBind();}}
   catch(err){say('MIDI refusé par le navigateur.');return;}
-  gm.midi=true;midiBind();mark();
+  gm.midi=true;mn.midi=true;midiBind();midiMark();
   const ins=midiInputs();
   say(ins.length?'MIDI : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓':'MIDI : branche la batterie (câble USB).');
 }
+const gmMidiToggle=midiAll;
 $('#gmMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#gmMsg').textContent=t;}));
 $('#lpMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#lpMsg').textContent=t;}));
+$('#rgMidi').addEventListener('click',()=>midiAll(t=>{$('#rgMidiMsg').textContent=t;}));
 $('#gmImp').addEventListener('click',()=>$('#gmFile').click());
 $('#gmChQ').addEventListener('input',()=>gmRender());
 $('#gmDelAll').addEventListener('click',async()=>{
