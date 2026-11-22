@@ -2253,6 +2253,17 @@ function gmTiming(offs){
   const reg=mad<=25?'très régulier':mad<=45?'assez régulier':'irrégulier';
   return 'Justesse : '+bias+', et tu es '+reg+' (±'+Math.round(mad)+' ms)'+(Math.abs(med)>=30&&mad<=45?'. Touche « Caler » pour corriger ce décalage':'');
 }
+/* Conseil par fût : « ta caisse claire est plutôt en avance » quand un fût frappé au moins 8 fois a un décalage net. */
+const GM_LANE_NAME={poum:'grosse caisse',tchak:'caisse claire',tss:'charley',tim:'tom'};
+function gmLaneTip(sc){
+  const L=GM_LANES[gm.game]||[];let best=null;
+  Object.keys(sc.byLane||{}).forEach(k=>{
+    const a=sc.byLane[k].slice().sort((x,y)=>x-y);if(a.length<8)return;
+    const med=a[a.length>>1],name=GM_LANE_NAME[(L[k]&&L[k].ids[0])||''];
+    if(name&&Math.abs(med)>=25&&(!best||Math.abs(med)>Math.abs(best.med)))best={med,name};
+  });
+  return best?' Conseil : ta '+best.name+' est plutôt '+(best.med<0?'en avance':'en retard')+' ('+Math.abs(Math.round(best.med))+' ms) : '+(best.med<0?'attends un tout petit peu avant de frapper.':'frappe un peu plus tôt, juste avant la ligne.'):'';
+}
 const GM_CHEER=['Ça viendra ! On remet ça ?','Pas mal du tout !','Bien joué !','Tchak ! Quel groove !'];
 /* Chants libres : de vraies chansons sous licence Creative Commons, extraits d'une minute tirés du jeu de
    données STAR Drums. Leur batterie est rejouée d'après une notation, donc les notes tombent exactement sur
@@ -5628,7 +5639,7 @@ function gmHit(lane,at,withSound){
   if(best&&Math.abs(bd)<=win){
     const v=gmVerdict(bd*1000,GM_TOL[gm.tol].win*(gm.chart.winK||1));
     best.done=true;best.res=v.k;best.at=at;
-    sc[v.k]++;sc.offs.push(bd*1000);gmGaugeMove(v.k);
+    sc[v.k]++;sc.offs.push(bd*1000);(sc.byLane||(sc.byLane={}))[lane]=(sc.byLane[lane]||[]).concat(bd*1000);gmGaugeMove(v.k);
     if(v.k!=='approx')sc.streak++;
     gm.missRun=0;
     if([10,25,50,100].includes(sc.streak)){gmCheer(sc.streak>=25?2:1);}
@@ -6272,7 +6283,7 @@ function gmFinish(fell){
     '<p class="pr-score"><b>'+sc.pts+'</b> points · '+(before&&sc.pts>before?'<span class="new">nouveau record !</span>':'record : '+Math.max(before,sc.pts))+'</p></div></div>';
   h+='<div class="pr-sec"><p class="pr-k">Précision</p><p class="pr-score"><b>'+p+' %</b> à '+Math.round(gm.curBpm)+' BPM · '+GM_LV_TXT[gm.lvl]+' · tolérance '+GM_TOL[gm.tol].label.toLowerCase()+(gm.game==='rebonds'?' · '+GM_CTL[gm.ctl]:'')+'</p><p class="pr-hint">'+
     (fell?(gm.game==='rebonds'?'La balle est tombée : ':'')+'la jauge d\'erreurs est vide. ':'')+sc.perfect+' parfaits, '+sc.good+' bien, '+sc.approx+' approximatifs, '+sc.miss+' ratés, '+sc.extra+' en trop. Meilleure série : '+sc.best+'.'+
-    (offs.length>=8?' '+gmTiming(offs)+'.':'')+
+    (offs.length>=8?' '+gmTiming(offs)+'.':'')+gmLaneTip(sc)+
     (slowed?' Ralenti jusqu\'à '+Math.round(gm.minRate*100)+' % : record à part.':'')+(gm.hhSc&&gm.hhSc.n?' Charley : '+Math.round(100*gm.hhSc.ok/(gm.hhSc.n+gm.hhSc.x))+' % de coups justes.':'')+(gm.ckFrom?' Partie reprise à la '+gm.ckFrom+'.':'')+lvMsg+'</p></div>';
   h+='<div class="row pr-btns">'+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button></div>';
   sheetOpen(h);
@@ -6612,7 +6623,7 @@ $('#gmVR').addEventListener('click',async()=>{
   }catch(e){say('Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.');}
 });
 /* Tests automatiques : lire la partie en cours. */
-if(navigator.webdriver)window.__gm={legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
+if(navigator.webdriver)window.__gm={laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
   debut:()=>gm.from,chart:()=>gm.chart,taps:()=>gm.taps,clics:()=>gm.chart.beats.map(b=>({t:b.t,mute:!!b.mute})),sons:()=>gm.clipSrcs.length,crete:()=>{const d=gm.buffer?gm.buffer.getChannelData(0):[];let m=0;for(let i=0;i<d.length;i+=50)m=Math.max(m,Math.abs(d[i]));return m;},vitesse:()=>gm.rate,pops:()=>gm.pops,bloquerSon:(figé)=>{if(figé)ctx.resume=()=>Promise.resolve();return ctx.suspend();},charley:()=>gm.hh.map(n=>n.t),aides:()=>gmEPref(),impacts:()=>gm.chart.notes.filter(n=>n.dx!=null).map(n=>n.dx),padCharley:()=>gmHHPad(),hhSc:()=>gm.hhSc,chute:()=>!!gm.drop,vr:()=>vrMod,vrApi,
   pls:{start:id=>plsStart(id),fin:()=>gmFinish(false),rh:()=>gm.rh,sel:()=>gm.plSel,render:()=>gmRender()}};
 /* ---------- Test du jour : ta forme, pour régler la séance ----------
