@@ -13,11 +13,12 @@ frappés ensemble ont leur mot fondu (grosse caisse + caisse claire = « pak »)
 En bas, la lecture (cachée dans Parcours et Mots, où elle ne sert pas) : clic, tempo en BPM (battements par minute, 60 = un clic par seconde) (saisie directe, − et + qui défilent si on
 reste appuyé, Tap) et Jouer. Entre les deux, sept rubriques :
 
-- **Parcours** : une étape à la fois, en 25 étapes et 5 chapitres (le temps,
-  croches, triolets, doubles croches, mélanges). Chaque étape lance le bon
-  exercice tout réglé : une main seule, puis les deux, ou 3 consignes à
-  traduire. À 85 % pour chaque main sur 3 mesures de suite, l'étape est réussie et la
-  suivante s'ouvre ; sinon on recommence, plus lentement si besoin. La
+- **Parcours** : une étape à la fois, façon Duolingo : 10 chapitres et 46 étapes
+  (le temps, croches, triolets, doubles croches, mélanges…), avec des leçons à
+  jouer (une main, les deux, traduire un rythme) et des jeux, un boss en fin de
+  chapitre, des coffres, une série quotidienne, un test de niveau pour sauter
+  des chapitres, et un bouton « Jouer en VR » pour les leçons de jeu et de mains.
+  Une étape est validée dès 50 % (1 étoile), puis 75 % (2) et 90 % (3). La
   progression et le meilleur tempo sont gardés.
 
 - **Rythme** : mesure (4/4, 3/4, 6/8), droit ou ternaire, sons de synthèse ou de
