@@ -2,8 +2,8 @@
    Les fichiers de l'appli sont gardés dès la première visite ; les polices et
    le reste sont gardés au fil des chargements. Une nouvelle version remplace
    l'ancienne au lancement suivant. */
-const V = 'poum-tchak-v4';
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+const V = 'poum-tchak-v5';
+const CORE = ['./', './index.html', './app.css', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -46,9 +46,9 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Les scripts de l'appli (le mode VR et three.js) vont avec la page : le réseau d'abord, comme elle,
+  // Les scripts et la feuille de style de l'appli (le mode VR et three.js) vont avec la page : le réseau d'abord, comme elle,
   // sinon une nouvelle page tournerait avec l'ancien script gardé en cache. Hors ligne : la copie gardée.
-  if (url.origin === location.origin && /\.(m?js)$/.test(url.pathname)) {
+  if (url.origin === location.origin && /\.(m?js|css)$/.test(url.pathname)) {
     e.respondWith((async () => {
       const cache = await caches.open(V);
       try {
