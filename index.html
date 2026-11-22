@@ -895,6 +895,8 @@ body:has(#kitView:not([hidden])) .dock,body.mn-live .dock{bottom:0;padding-botto
 .gm-more>summary::-webkit-details-marker{display:none}
 .gm-more>summary::after{content:"›";font-size:22px;line-height:1;transition:transform .15s;color:var(--muted)}
 .gm-more[open]>summary::after{transform:rotate(90deg)}
+/* Mode simple : on ne garde que Jouer, Parcours et Réglages */
+html[data-simple] #g-creer,html[data-simple] #g-apprendre ~ #g-creer,html[data-simple] #t-mains,html[data-simple] #t-pratique,html[data-simple] #t-mots,html[data-simple] #t-rythme,html[data-simple] #t-ecoute,html[data-simple] .ac-tile[data-go="rythme"],html[data-simple] .ac-tile[data-go="kit"]{display:none!important}
 .wl-steps{margin:8px 0 0;padding-left:20px;font-size:15px;line-height:1.45}
 .wl-steps li{margin:2px 0}
 .gm-mine{margin:14px 0 4px}
@@ -1445,6 +1447,9 @@ body:has(#kitView:not([hidden])) .dock,body.mn-live .dock{bottom:0;padding-botto
     <p class="hint">Tu as une batterie électronique ? Branche-la au téléphone avec un câble USB, puis allume ce bouton : il vaut pour toute l'appli (jeux, boucle, mains). Sur iPhone, ouvre l'appli dans le navigateur « Web MIDI Browser ».</p>
     <div class="row"><button type="button" class="tog" id="rgMidi" aria-pressed="false">Batterie électronique (MIDI)</button></div>
     <p class="hint" id="rgMidiMsg" role="status" aria-live="polite"></p>
+    <h3 class="rg-h">Mode simple</h3>
+    <p class="hint">Cache ce qui sert moins : il reste Jouer, Apprendre pas à pas (le parcours) et les Réglages. Tu peux le couper à tout moment.</p>
+    <div class="row"><button type="button" class="tog" id="rgSimple" aria-pressed="false">Mode simple</button></div>
     <h3 class="rg-h">Sauvegarder ma progression</h3>
     <p class="hint">Tes progrès et tes réglages restent sur cet appareil. Garde-en une copie dans un fichier pour ne rien perdre, ou pour les retrouver sur un autre téléphone ou dans le casque. Les chants importés n'y sont pas : importe-les à nouveau.</p>
     <div class="row"><button type="button" class="btn" id="bkSave">Sauvegarder dans un fichier</button><button type="button" class="btn ghost" id="bkLoad">Restaurer un fichier</button><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
@@ -4394,7 +4399,7 @@ const grpLast={};
 $('.groups').addEventListener('click',e=>{const g=e.target.closest('.grp');if(!g)return;const k=g.dataset.g;showTab(grpLast[k]||TABS.find(t=>TAB_GROUP[t]===k));});
 $('.tabs').addEventListener('click',e=>{const b=e.target.closest('[role=tab]');if(b)showTab(b.id.slice(2));});
 $('.tabs').addEventListener('keydown',e=>{
-  const L=TABS.filter(t=>TAB_GROUP[t]===TAB_GROUP[state.tab]),i=L.indexOf(state.tab);let j=-1;
+  const L=TABS.filter(t=>TAB_GROUP[t]===TAB_GROUP[state.tab]&&$('#t-'+t).offsetParent!==null),i=L.indexOf(state.tab);let j=-1;
   if(e.key==='ArrowRight')j=(i+1)%L.length;
   else if(e.key==='ArrowLeft')j=(i+L.length-1)%L.length;
   else if(e.key==='Home')j=0;
@@ -8286,6 +8291,18 @@ state.tab='accueil';
 {const h=location.hash.slice(1);showTab(TAB_NAMES.includes(h)?h:state.tab);}
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TAB_NAMES.includes(h)&&h!==state.tab)showTab(h);});
 $('#solfWhat').addEventListener('click',()=>{showTab('mots');$('#h-solf').scrollIntoView();});
+/* Mode simple : un attribut sur <html> que le CSS lit (clé poumtchak.simple). */
+{
+  const KEY='poumtchak.simple';
+  const set=on=>{
+    document.documentElement.toggleAttribute('data-simple',on);$('#rgSimple').setAttribute('aria-pressed',String(on));
+    try{localStorage.setItem(KEY,on?'1':'0');}catch(e){}
+    if(on&&['mains','pratique','mots','rythme','ecoute'].includes(state.tab))showTab('accueil');
+  };
+  let on=false;try{on=localStorage.getItem(KEY)==='1';}catch(e){}
+  document.documentElement.toggleAttribute('data-simple',on);$('#rgSimple').setAttribute('aria-pressed',String(on));
+  $('#rgSimple').addEventListener('click',()=>set(!document.documentElement.hasAttribute('data-simple')));
+}
 /* La première visite : dire ce qu'est l'appli et par où commencer. */
 {
   let seen=false;try{seen=!!localStorage.getItem('poumtchak.bienvenue');}catch(e){}
