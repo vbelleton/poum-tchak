@@ -357,31 +357,10 @@ function buildGhost(){
   const sole=new THREE.Mesh(new THREE.CapsuleGeometry(0.045,0.17,6,12),mat);sole.rotation.x=Math.PI/2;sole.scale.set(1,1,0.6);sole.position.set(0,0.035,0);shoe.add(sole);
   const ankle=new THREE.Mesh(new THREE.CapsuleGeometry(0.04,0.14,6,12),mat);ankle.position.set(0,0.13,0.1);ankle.rotation.x=-0.25;shoe.add(ankle);
   shoe.position.set(0,0.015,0.13);pedal.add(shoe);pedal.position.set(0.1,0,-0.42);pedal.visible=false;S.kit.add(pedal);
-  /* les bras (épaule, coude, poignet) et la jambe droite (hanche, genou, cheville) : sinon les mains et le pied flottent seuls */
-  const limb=(r,m)=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r*0.9,1,10),m);c.visible=false;c.renderOrder=3;S.kit.add(c);return c;};
-  const joint=(r,m)=>{const j=new THREE.Mesh(new THREE.SphereGeometry(r,10,8),m);j.visible=false;j.renderOrder=3;S.kit.add(j);return j;};
-  hands.forEach(h=>{h.arm={up:limb(0.027,mat),fo:limb(0.024,mat),el:joint(0.029,mat),sh:joint(0.036,mat)};});
-  /* le pied et la jambe se voient à travers la batterie (sinon cachés derrière les pads), un peu plus lumineux */
-  const footMat=mat.clone();footMat.depthTest=false;footMat.opacity=0.8;footMat.emissiveIntensity=0.9;
-  pedal.traverse(o=>{if(o.isMesh)o.material=footMat;});
-  const leg={th:limb(0.06,footMat),sh:limb(0.045,footMat),kn:joint(0.055,footMat),hip:joint(0.07,footMat)};
+  /* un anneau lumineux au sol à chaque coup de grosse caisse : on le voit même sans regarder la pédale */
   const footRing=new THREE.Mesh(new THREE.TorusGeometry(1,0.04,8,40),new THREE.MeshBasicMaterial({color:0x8FDDFF,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false,side:THREE.DoubleSide}));
   footRing.rotation.x=Math.PI/2;footRing.visible=false;footRing.renderOrder=5;S.kit.add(footRing);
-  S.ghost={hands,pedal,shoe,leg,footRing,chart:null,hits:[],kicks:[],ki:0,press:0};
-}
-const _Y=new THREE.Vector3(0,1,0);
-/* un cylindre unité (hauteur 1, axe Y) posé entre deux points */
-function placeLimb(m,a,b){
-  const d=b.clone().sub(a),len=d.length();if(len<1e-4){m.visible=false;return;}
-  m.position.copy(a).addScaledVector(d,0.5);m.quaternion.setFromUnitVectors(_Y,d.multiplyScalar(1/len));m.scale.set(1,len,1);m.visible=true;
-}
-/* coude (ou genou) d'une chaîne à deux segments L1, L2 entre a et b ; bend : de quel côté il plie */
-function twoBone(a,b,L1,L2,bend){
-  const d=b.clone().sub(a),dist=Math.max(1e-3,d.length()),dir=d.clone().multiplyScalar(1/dist);
-  const reach=L1+L2,k=dist>reach*0.995?(dist/(reach*0.995)):1;L1*=k;L2*=k; /* trop loin : le bras s'allonge un peu plutôt que de casser */
-  const x=(L1*L1-L2*L2+dist*dist)/(2*dist),h=Math.sqrt(Math.max(0,L1*L1-x*x));
-  const perp=bend.clone().addScaledVector(dir,-bend.dot(dir)).normalize();
-  return a.clone().addScaledVector(dir,x).addScaledVector(perp,h);
+  S.ghost={hands,pedal,shoe,footRing,chart:null,hits:[],kicks:[],ki:0,press:0};
 }
 /* les coups à jouer pour chaque main : [{t, pad}], dans l'ordre */
 function ghostPlan(chart,mode){
@@ -409,8 +388,7 @@ function ghostPlan(chart,mode){
 const _gsm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 function updateGhost(now,show){
   const G=S.ghost;if(!G)return;
-  const hideAll=()=>{for(const h of G.hands){h.g.visible=false;h.ring.visible=false;for(const k in h.arm)h.arm[k].visible=false;}G.pedal.visible=false;G.footRing.visible=false;for(const k in G.leg)G.leg[k].visible=false;};
-  if(!show){hideAll();return;}
+  if(!show){for(const h of G.hands){h.g.visible=false;h.ring.visible=false;}G.pedal.visible=false;G.footRing.visible=false;return;}
   now-=GH_DELAY;
   const ch=S.api.gm.chart;
   if(G.chart!==ch||G.mode!==S.ghostMode||!G.plan){G.chart=ch;G.mode=S.ghostMode;G.plan=ghostPlan(ch,S.ghostMode);G.hands.forEach(h=>{h.i=0;});G.ki=0;}
@@ -423,49 +401,33 @@ function updateGhost(now,show){
    if(press&&!G.press)G.presses=(G.presses||0)+1;
    G.press=press;G.pedal.visible=S.ghostKick&&ks.length>0;
    G.shoe.rotation.x=-0.32*press;
-   /* un anneau au sol à chaque coup de pied : on le voit même quand on ne regarde pas la pédale */
    let ra=2;for(let j=Math.max(0,G.ki-1);j<ks.length&&ks[j]<now+0.01;j++){const d=now-ks[j];if(d>=0&&d<0.4)ra=d/0.4;}
    G.footRing.visible=G.pedal.visible&&ra<1;
-   if(G.footRing.visible){G.footRing.position.set(G.pedal.position.x,0.02,G.pedal.position.z-0.02);G.footRing.scale.setScalar(0.16+0.22*ra);G.footRing.material.opacity=0.9*(1-ra);}
-   /* la jambe : hanche (sous la tête, un peu en arrière), genou, cheville */
-   if(G.pedal.visible&&S.camera){
-     const hv=new THREE.Vector3();S.camera.getWorldPosition(hv);S.kit.worldToLocal(hv);
-     const hip=new THREE.Vector3(G.pedal.position.x+0.04,Math.max(0.45,hv.y-0.6),hv.z+0.05);
-     const ankle=G.pedal.localToWorld(new THREE.Vector3(0,0.13+0.02,0.17));S.kit.worldToLocal(ankle);
-     const knee=twoBone(hip,ankle,0.42,0.42,new THREE.Vector3(0,0.35,-1));
-     placeLimb(G.leg.th,hip,knee);placeLimb(G.leg.sh,knee,ankle);
-     G.leg.kn.position.copy(knee);G.leg.kn.visible=true;G.leg.hip.position.copy(hip);G.leg.hip.visible=true;
-   }else for(const k in G.leg)G.leg[k].visible=false;}
+   if(G.footRing.visible){G.footRing.position.set(G.pedal.position.x,0.02,G.pedal.position.z-0.02);G.footRing.scale.setScalar(0.16+0.22*ra);G.footRing.material.opacity=0.9*(1-ra);}}
   for(const h of G.hands){
     const hits=G.plan[h.side];
-    if(!hits.length){h.g.visible=false;h.ring.visible=false;for(const k in h.arm)h.arm[k].visible=false;continue;}
+    if(!hits.length){h.g.visible=false;h.ring.visible=false;continue;}
     while(h.i<hits.length&&hits[h.i].t<now-0.12)h.i++;
     const prev=h.i>0?hits[h.i-1]:null,next=hits[h.i]||null;
     const ref=next||prev;
     /* loin de tout coup (plus de 3 s) : la main se retire */
     const near=(next&&next.t-now<3)||(prev&&now-prev.t<1.5);
-    h.g.visible=!!near;if(!near){h.ring.visible=false;for(const k in h.arm)h.arm[k].visible=false;continue;}
+    h.g.visible=!!near;if(!near){h.ring.visible=false;continue;}
     const a=prev||next,b=next||prev,span=Math.max(0.05,b.t-a.t);
     const k=prev&&next?_gsm((now-prev.t-0.04)/Math.max(0.05,span-0.08)):1;
     const pa=a.pad.g.position,pb=b.pad.g.position;
     const x=pa.x+(pb.x-pa.x)*k,z=pa.z+(pb.z-pa.z)*k;
     const topY=pa.y+(pb.y-pa.y)*k+0.02;
     const rise=prev?_gsm((now-prev.t)/GH_UP):1,fall=next?_gsm((next.t-now)/GH_DOWN):1;
-    const lift=GH_REST*Math.min(rise,fall);
+    /* gestes cohérents : la main se lève d'autant plus que le temps libre est long, et monte en arc quand elle change de pad
+       (elle passe au-dessus des pads au lieu de glisser à ras), sans jamais dépasser ce que le temps permet */
+    const dxz=Math.hypot(pb.x-pa.x,pb.z-pa.z),free=Math.max(0,span-GH_UP-GH_DOWN);
+    const cap=Math.min(GH_REST*1.6,0.03+free*0.35),arc=prev&&next?Math.min(0.09,dxz*0.22)*Math.sin(Math.PI*Math.min(1,Math.max(0,(now-prev.t)/span))):0;
+    const lift=Math.min(cap,GH_REST)*Math.min(rise,fall)+arc*Math.min(1,free/0.15);
     h.tip=h.tip||new THREE.Vector3();h.tip.set(x,topY+lift,z);
     /* le bout de la baguette est à 0,35 m devant la poignée, inclinée de 0,5 rad vers le bas */
     h.g.position.set(x,topY+lift+Math.sin(0.5)*(STICK-0.05),z+Math.cos(0.5)*(STICK-0.05));
     h.lift=lift;
-    /* le bras : de l'épaule (sous la tête, de son côté) jusqu'au poignet, coude vers le bas et l'extérieur */
-    if(S.camera){
-      const hv=new THREE.Vector3(),fw=new THREE.Vector3();S.camera.getWorldPosition(hv);S.camera.getWorldDirection(fw);fw.y=0;if(fw.lengthSq()<1e-4)fw.set(0,0,-1);fw.normalize();
-      const sd=h.side==='left'?-1:1,rt=new THREE.Vector3(-fw.z,0,fw.x);
-      const sh=S.kit.worldToLocal(hv.clone().addScaledVector(rt,0.2*sd).addScaledVector(fw,-0.02).add(new THREE.Vector3(0,-0.26,0)));
-      const wr=h.g.position.clone().add(new THREE.Vector3(0,0.048,0.088));
-      const el=twoBone(sh,wr,0.29,0.27,new THREE.Vector3(0.6*sd,-1,0.5));
-      placeLimb(h.arm.up,sh,el);placeLimb(h.arm.fo,el,wr);
-      h.arm.el.position.copy(el);h.arm.el.visible=true;h.arm.sh.position.copy(sh);h.arm.sh.visible=true;
-    }
     /* l'onde : 0,3 s après chaque coup, sur le pad frappé */
     const ra=prev?(now-prev.t)/0.3:2;h.ring.visible=ra>=0&&ra<1;
     if(h.ring.visible){const pp=prev.pad;h.ring.position.set(pp.g.position.x,pp.g.position.y+0.035,pp.g.position.z);h.ring.scale.setScalar(pp.P.r*(0.9+0.5*ra));h.ring.material.opacity=0.8*(1-ra);}
