@@ -1852,7 +1852,7 @@ function midiMsg(e){
   if(!state.playing)midiTempo(t);
   judge(id,t-midiLatency());
 }
-function midiRoute(e){if(cb.on){cbMidi(e);return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);}
+function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(cb.on){cbMidi(e);return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);}
 function midiInputs(){return midiAcc?[...midiAcc.inputs.values()]:[];}
 function midiBind(){
   const ins=midiInputs();
@@ -3460,7 +3460,7 @@ $('#gmDown').addEventListener('click',()=>gmSetBpm(gm.bpm-5));
 $('#gmUp').addEventListener('click',()=>gmSetBpm(gm.bpm+5));
 /* Un seul interrupteur MIDI pour toute l'appli : Jeux, Boucle, Mains et Réglages allument et éteignent la même chose. */
 const midiBtns=()=>['#gmMidi','#lpMidi','#mnMidi','#rgMidi'];
-function midiMark(){midiBtns().forEach(q=>{const b=$(q);if(b)b.setAttribute('aria-pressed',String(gm.midi));});}
+function midiMark(){midiBtns().forEach(q=>{const b=$(q);if(b)b.setAttribute('aria-pressed',String(gm.midi));});acMidiSync();}
 async function midiAll(say){
   if(gm.midi){gm.midi=false;mn.midi=false;midiBind();midiMark();say('MIDI coupé.');return;}
   if(!navigator.requestMIDIAccess){say('Pas de MIDI dans ce navigateur. Sur iPhone : « Web MIDI Browser » ; sinon Chrome (Android, ordinateur).');return;}
@@ -3471,6 +3471,28 @@ async function midiAll(say){
   say(ins.length?'MIDI : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓':'MIDI : branche la batterie (câble USB).');
 }
 const gmMidiToggle=midiAll;
+/* Accueil : la carte « batterie électronique » (donne envie de brancher, puis test des pads en direct) */
+const AC_PADS=[['poum','Grosse caisse'],['tchak','Caisse claire'],['tss','Charley'],['tchaa','Charley ouvert'],['tim','Tom aigu'],['doum','Tom médium'],['toum','Tom basse'],['psch','Cymbale']];
+const acPadsEl=$('#acMidiPads');
+AC_PADS.forEach(([id,nm])=>{const c=document.createElement('span');c.className='ac-midi-pad';c.dataset.id=id;c.textContent=nm;acPadsEl.appendChild(c);});
+function acMidiSync(){
+  const on=!!gm.midi;
+  $('#acMidiLive').hidden=!on;$('#acMidiBtn').setAttribute('aria-pressed',String(on));
+  $('#acMidiBtn').textContent=on?'Couper la batterie':'Brancher ma batterie';
+  $('#acMidi').classList.toggle('on',on);
+  if(on){const n=midiInputs().map(i=>i.name||'batterie');$('#acMidiHit').textContent=n.length?'Batterie reconnue : '+n.join(', ')+' ✓ Frappe tes pads, chacun s\'allume ici.':'Branche ta batterie avec un câble USB, puis frappe un pad.';}
+}
+const acHitT={};
+function acMidiHit(e){
+  const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
+  const id=GM_DRUM[nt];if(!id)return;
+  ensureAudio();voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
+  const c=acPadsEl.querySelector('[data-id="'+id+'"]');
+  if(c){c.classList.add('hit');clearTimeout(acHitT[id]);acHitT[id]=setTimeout(()=>c.classList.remove('hit'),180);}
+  $('#acMidiVel').style.width=Math.round(100*v/127)+'%';
+  $('#acMidiHit').textContent=(c?c.textContent:id)+' · force '+v+' sur 127'+(v>=110?' : bien appuyé !':v<40?' : tout doux':'');
+}
+$('#acMidiBtn').addEventListener('click',()=>midiAll(t=>{acMidiSync();if(!gm.midi)$('#acMidiHit').textContent=t;else if(/refus|Pas de MIDI/.test(t))$('#acMidiHit').textContent=t;}));
 $('#gmMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#gmMsg').textContent=t;}));
 $('#lpMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#lpMsg').textContent=t;}));
 $('#rgMidi').addEventListener('click',()=>midiAll(t=>{$('#rgMidiMsg').textContent=t;}));

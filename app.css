@@ -941,3 +941,25 @@ html[data-simple] #g-creer,html[data-simple] #g-apprendre ~ #g-creer,html[data-s
 :root[data-theme="dark"] .pc-st:not(.done):not(.lock) .n{color:#140F2A!important}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pc-chb{background:var(--chc)}:root:not([data-theme="light"]) .pc-chb .btn{background:rgba(255,255,255,.35)}:root:not([data-theme="light"]) .pc-chb,:root:not([data-theme="light"]) .pc-chb .pc-ch,:root:not([data-theme="light"]) .pc-chb .btn{color:#140F2A}:root:not([data-theme="light"]) .pc-st:not(.done):not(.lock) .n{color:#140F2A!important}}
 .lv-list .btn{justify-content:flex-start;text-align:left;min-height:48px}
+
+/* Accueil : carte « batterie électronique » */
+.ac-midi{display:flex;flex-direction:column;gap:8px;margin:12px 0;padding:14px 16px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh)}
+.ac-midi>b{font:800 17px var(--f-display)}
+.ac-midi>p{margin:0;font-size:14px;color:var(--muted);line-height:1.4}
+.ac-midi.on{border-color:var(--ok)}
+.ac-midi-pads{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.ac-midi-pad{font-size:11px;font-weight:700;text-align:center;padding:10px 2px;border-radius:10px;background:var(--cell-a);color:var(--muted);transition:background .08s,color .08s,transform .08s}
+.ac-midi-pad.hit{background:var(--ok);color:#fff;transform:scale(1.06)}
+.ac-midi-vel{height:8px;border-radius:9px;background:var(--cell-a);overflow:hidden}
+.ac-midi-vel i{display:block;height:100%;width:0;background:var(--ok);border-radius:9px;transition:width .06s}
+.ac-midi-hit{min-height:20px}
+
+/* Fluidité : pas de délai au toucher, retour visuel immédiat, pages qui apparaissent en douceur */
+html{-webkit-tap-highlight-color:transparent}
+button,[role=tab],summary,.ac-tile,.pc-st,.step,.chip,.seg button{touch-action:manipulation}
+.btn,.ac-tile,.tog,.step,.pc-st,.grp,.tabs [role=tab],.chip,.ac-cont,.ib,.bn{transition:transform .1s ease-out,background-color .15s,box-shadow .15s}
+.btn:active,.ac-tile:active,.tog:active,.step:active,.pc-st:active,.grp:active,.tabs [role=tab]:active,.chip:active,.ac-cont:active,.ib:active,.bn:active{transform:scale(.97)}
+@media (prefers-reduced-motion:no-preference){
+  .panel:not([hidden]){animation:panelIn .2s ease-out}
+  @keyframes panelIn{from{opacity:0}to{opacity:1}}
+}
