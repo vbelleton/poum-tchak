@@ -426,7 +426,19 @@ function updateGhost(now,show){
     const lift=Math.min(cap,GH_REST)*Math.min(rise,fall)+arc*Math.min(1,free/0.15);
     h.tip=h.tip||new THREE.Vector3();h.tip.set(x,topY+lift,z);
     /* le bout de la baguette est à 0,35 m devant la poignée, inclinée de 0,5 rad vers le bas */
-    h.g.position.set(x,topY+lift+Math.sin(0.5)*(STICK-0.05),z+Math.cos(0.5)*(STICK-0.05));
+    /* orientation : la baguette part de l'épaule du joueur (sous sa tête, de son côté) et pointe vers le pad visé ;
+       sans casque (aperçu), on prend une épaule à 0,2 m de chaque côté, 0,5 m derrière le centre de la batterie */
+    if(!h.sh)h.sh=new THREE.Vector3();
+    if(S.camera){S.camera.getWorldPosition(h.sh);S.kit.worldToLocal(h.sh);
+      const fw=new THREE.Vector3();S.camera.getWorldDirection(fw);fw.y=0;if(fw.lengthSq()<1e-4)fw.set(0,0,-1);fw.normalize();
+      h.sh.x+=-fw.z*0.2*(h.side==='left'?-1:1);h.sh.z+=fw.x*0.2*(h.side==='left'?-1:1);}
+    else h.sh.set(h.side==='left'?-0.2:0.2,1,0.5);
+    let yaw=Math.atan2(-(x-h.sh.x),-(z-h.sh.z));
+    yaw=Math.max(-1.1,Math.min(1.1,yaw)); /* jamais de poignet tordu : au plus 63 degrés de chaque côté */
+    h.yaw=h.yaw==null?yaw:h.yaw+(yaw-h.yaw)*0.35; /* lissé : pas de saccade quand on change de pad */
+    h.g.rotation.y=h.yaw;
+    const back=Math.cos(0.5)*(STICK-0.05);
+    h.g.position.set(x+Math.sin(h.yaw)*back,topY+lift+Math.sin(0.5)*(STICK-0.05),z+Math.cos(h.yaw)*back);
     h.lift=lift;
     /* l'onde : 0,3 s après chaque coup, sur le pad frappé */
     const ra=prev?(now-prev.t)/0.3:2;h.ring.visible=ra>=0&&ra<1;
