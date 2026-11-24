@@ -114,13 +114,12 @@
   <!-- Parcours : une étape à la fois -->
   <section class="panel" role="tabpanel" id="p-parcours" aria-labelledby="t-parcours" hidden>
     <h2 class="sr">Parcours</h2>
-    <p class="hint first">Une étape à la fois, du plus facile au plus dur. Réussis à 85 % et tu passes à la suite. Si ça coince, le tempo ralentit tout seul : pas de stress. Le tempo se compte en BPM : 60 BPM, c'est un clic par seconde.</p>
-    <div class="pl-ban card" hidden><div><b>Test du jour</b><span>Moins d'une minute pour mesurer ta forme : la séance partira au bon tempo.</span></div><div class="row"><button type="button" class="btn pl-go">Faire le test</button><button type="button" class="btn ghost pl-no">Pas aujourd'hui</button></div></div>
-    <div class="ser-bar" data-ser></div>
-    <div class="pc-prog"><div class="pc-meter" aria-hidden="true"><i id="pcMeter"></i></div><span id="pcProgTxt"></span></div>
+    <div class="pc-top"><div class="ser-bar" data-ser></div>
+    <div class="pc-prog"><div class="pc-meter" aria-hidden="true"><i id="pcMeter"></i></div><span id="pcProgTxt"></span></div></div>
+        <div class="pl-ban card" hidden><div><b>Test du jour</b><span>Moins d'une minute pour mesurer ta forme : la séance partira au bon tempo.</span></div><div class="row"><button type="button" class="btn pl-go">Faire le test</button><button type="button" class="btn ghost pl-no">Pas aujourd'hui</button></div></div>
     <div class="card pc-next" id="pcNext"></div>
     <div id="pcList"></div>
-    <h3 class="pc-more">Tes progrès</h3>
+    <div class="pc-more-row"><h3 class="pc-more">Tes progrès</h3><button type="button" class="btn ghost" id="pcSkills">Mes compétences</button></div>
     <div class="pr-box" id="prBox"></div>
   </section>
 

@@ -2805,6 +2805,7 @@ function showTab(name,focus){
     b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;b.hidden=TAB_GROUP[t]!==grp;
     $('#p-'+t).hidden=!on;
   });
+  if(name==='parcours')requestAnimationFrame(()=>pcScrollCur());
   /* Mesure, balancement, sons et modèles : les mêmes réglages en Rythme et en Pratique. */
   const slot=$('#slot-'+name);
   if(slot&&!slot.contains($('#rhythmCtl')))slot.appendChild($('#rhythmCtl'));
@@ -5874,13 +5875,12 @@ function pcRender(){
   const st=pcStep(pc.cur),i=pcIdx(pc.cur);
   const box=$('#pcNext');
   box.innerHTML='<div class="ch">Étape '+(i+1)+' · '+PC_CH[st.ch].t+(pc.done[st.id]?' · réussie à '+pc.done[st.id]+' BPM':'')+'</div>'
-    +'<h3></h3><div class="pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><p class="tip"></p></div><p class="goal"></p><div class="row"><button type="button" class="btn" id="pcGo">Commencer</button>'+(!$('#gmVR').hidden&&pcVrOk(st)?'<button type="button" class="btn ghost" id="pcVr">Jouer en VR 🥽</button>':'')+'<button type="button" class="btn ghost" id="pcSkills">Mes compétences</button></div>';
+    +'<h3></h3><div class="pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><p class="tip"></p></div><p class="goal"></p><div class="row"><button type="button" class="btn" id="pcGo">'+(pc.done[st.id]?'Rejouer':'Commencer')+'</button>'+(!$('#gmVR').hidden&&pcVrOk(st)?'<button type="button" class="btn ghost" id="pcVr">Jouer en VR 🥽</button>':'')+'</div>';
   box.querySelector('h3').textContent=pcTitle(st);
   box.querySelector('.tip').textContent=st.tip;
   box.querySelector('.goal').textContent=pcGoal(st);
   if(pcLocked(st))box.querySelector('.goal').insertAdjacentHTML('afterend','<p class="lockmsg">🔒 Pas encore débloquée : tu peux l\'essayer quand même.</p>');
   $('#pcGo').addEventListener('click',()=>pcStart(st.id));
-  $('#pcSkills').addEventListener('click',pcSkillsOpen);
   if($('#pcVr'))$('#pcVr').addEventListener('click',()=>pcVr(st));
   const list=$('#pcList');list.innerHTML='';
   PC_CH.forEach((c,ci)=>{
@@ -5903,8 +5903,10 @@ function pcRender(){
       b.querySelector('.t').textContent=pcTitle(x);
       b.querySelector('.b').textContent=pc.done[x.id]?pcStarTxt(cr)+(x.type==='trad'?'':' '+pc.done[x.id]+' BPM'):x.type==='trad'?'':x.bpm+' BPM';
       b.setAttribute('aria-label','Étape '+(xi+1)+' : '+pcTitle(x)+(pc.done[x.id]?', réussie'+(x.type==='trad'?'':' à '+pc.done[x.id]+' BPM')+', '+cr+' étoile'+(cr>1?'s':'')+' sur 3':pcLocked(x)?', pas encore débloquée':''));
-      b.addEventListener('click',()=>{pc.cur=x.id;pcSave();pcRender();$('#pcNext').scrollIntoView({block:'nearest'});$('#pcGo').focus();});
+      b.addEventListener('click',()=>{pc.cur=x.id;pcSave();pcRender();pcScrollCur('nearest');$('#pcGo').focus({preventScroll:true});});
       li.appendChild(b);ol.appendChild(li);
+      /* la bulle « Commencer » s'ouvre juste sous la leçon choisie, comme une bulle de BD */
+      if(x.id===pc.cur){li.classList.add('pc-here');box.classList.add('pc-pop');box.style.setProperty('--chc','var('+PC_COL[ci%PC_COL.length]+')');li.appendChild(box);}
     });
     /* le coffre du chapitre : s'ouvre une fois le boss battu */
     {const li=document.createElement('li'),b=document.createElement('button');li.style.setProperty('--dx',PC_DX[k%PC_DX.length]+'px');
@@ -5915,6 +5917,14 @@ function pcRender(){
     list.appendChild(ol);
   });
 }
+/* amène la leçon choisie (et sa bulle) au milieu de l'écran */
+function pcScrollCur(block){
+  const li=document.querySelector(block==='nearest'?'.pc-here':'.pc-here>.pc-st');if(!li||$('#p-parcours').hidden)return;
+  /* en ouvrant la page : on ne bouge que si la leçon est hors de vue */
+  if(!block){const r=li.getBoundingClientRect();if(r.top>=0&&r.bottom<=innerHeight-90)return;}
+  li.scrollIntoView({block:block||'start',behavior:block==='nearest'&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'auto'});
+}
+$('#pcSkills').addEventListener('click',pcSkillsOpen);
 function pcBar(txt,kind,btns){
   const bar=$('#pcBar');bar.hidden=false;
   $('#p-mains').classList.toggle('pc-on',!!pc.active&&pcStep(pc.active).type==='mains');bar.className='pc-bar'+(kind?' '+kind:'');
