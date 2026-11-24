@@ -162,11 +162,12 @@ test.describe('Accueil, référencement et liens', () => {
     await expect(page.locator('#word')).toHaveText('Poum Tchak');
   });
 
-  test('première visite : l\'accueil mène au parcours et ne revient pas', async ({ page }) => {
+  test('première visite : l\'accueil lance la séance du jour et ne revient pas', async ({ page }) => {
     await rubrique(page, 'Accueil');
     await expect(page.locator('#welcome')).toBeVisible();
     await page.locator('#welcomeGo').click();
-    await expect(page.getByRole('tab', { name: 'Parcours', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#mnRes')).toContainText('Étape 1 sur');
+    await expect(page.locator('body')).toHaveAttribute('data-tab', 'reglages');
     await page.goto('index.html');
     await expect(page.locator('#p-accueil')).toBeVisible();
     await expect(page.locator('#welcome')).toBeHidden();
