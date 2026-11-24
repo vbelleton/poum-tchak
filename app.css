@@ -97,7 +97,7 @@ body[data-tab="rythme"] .stage,body[data-tab="pratique"] .stage,body[data-tab="e
 .ac-help{margin-top:14px}
 .rg-h{font:800 17px var(--f-display);margin:18px 0 4px}
 .rg-h:first-of-type{margin-top:4px}
-body[data-tab="accueil"] .stage,body[data-tab="reglages"] .stage,body[data-tab="jeux"] .stage{display:none}
+body[data-tab="accueil"] .stage,body[data-tab="reglages"] .stage,body[data-tab="jeux"] .stage,body[data-tab="parcours"] .stage{display:none}
 body:not([data-tab="reglages"]) .foot{display:none}
 .panel{margin:0}
 .panel>.first{margin-top:4px}
@@ -974,3 +974,10 @@ html[data-simple] #g-creer,html[data-simple] #g-apprendre ~ #g-creer,html[data-s
 .pc-more-row .pc-more{margin:0}
 .pc-more-row .btn{min-height:40px;font-size:14px}
 .pc-steps li.pc-here:not(:first-child){margin-top:14px}
+#p-parcours .pl-ban{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px}
+#p-parcours .pl-ban[hidden]{display:none}
+#p-parcours .pl-ban>div:first-child{flex:1 1 100px;text-align:left}
+#p-parcours .pl-ban>div:first-child span{display:none}
+#p-parcours .pl-ban .row{margin:0;gap:6px;flex-wrap:nowrap}
+#p-parcours .pl-ban .btn{min-height:38px;padding:6px 12px;font-size:13.5px;flex:none}
+.pc-steps li.pc-here>.pc-st .t{display:none}
