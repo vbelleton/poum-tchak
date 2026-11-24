@@ -1910,6 +1910,7 @@ function chalEvaluate(){
   });
   const n=judged(),p=pct(),old=state.bpm;
   chal.round++;
+  if(n)ssDone('pratique');
   bpmAuto=true;
   if(n&&p>=CHAL_OK){
     chal.best=Math.max(chal.best,old);
@@ -2290,6 +2291,7 @@ function mnJudge(h,at){
   }
   best.done=true;best.hit=true;best.res=Math.abs(bd)<=0.085?'ok':'warn';
   mnBS(best.bar,h,Math.abs(bd)<=0.085);
+  if(Math.abs(bd)>0.085&&mn.bs[best.bar]){const o=mn.bs[best.bar][h];o[bd<0?'early':'late']=(o[bd<0?'early':'late']||0)+1;}
   const s=mn.st[h];s.n++;
   const a=Math.abs(bd);
   if(a<=0.085){s.ok++;s.offs.push(bd);}
@@ -2560,11 +2562,15 @@ function mnAdaptEval(k){
     if(mn.goal&&mn.goal.consec){
       if(j>=mn.gStart){mn.gr=good?mn.gr+1:0;if(mn.gr>=mn.goal.consec)mn.glast=j;}
     }
+    if(pcLesOn()&&j>=mn.gStart){if(weak)mn.hl++;const fb=pcFbFor(o,act,good,weak);fb.h=PC_HEARTS-Math.min(PC_HEARTS,mn.hl);mn.q.push({t:mn.nextT,fb});}
   }
 }
 function mnSlow(k){
-  if(mn.weak<2)return false;
-  mn.weak=0;
+  /* dans une leçon du parcours, les 3 cœurs remplacent « 2 mesures faibles de suite » */
+  const les=pcLesOn();
+  if(les?mn.hl<PC_HEARTS:mn.weak<2)return false;
+  mn.weak=0;mn.hl=0;
+  if(les)mn.q.push({t:mn.nextT,hearts:PC_HEARTS});
   if(state.bpm<=40){mn.q.push({t:mn.nextT,say:'Prends ton temps, on reste à 40'});return false;}
   const nb=Math.max(40,state.bpm-(state.bpm>=120?10:5));
   setBpm(nb);
@@ -2591,6 +2597,12 @@ function mnBeatShow(b,k,n){
   $('#mnBeat').innerHTML=syl.map((x,i)=>'<span class="'+(i===0?'b ':'')+(i===k?'on':'')+'">'+x+'</span>').join('');
 }
 function mnGoalShow(g){
+  if(g&&pcLesOn()){
+    let f=0;
+    if(g.phases)f=(Math.min(g.at,g.phases.length)+(g.need?g.run/g.need:0))/g.phases.length;
+    else if(g.need)f=g.run/g.need;
+    pcLesProg(f);
+  }
   const el=$('#mnGoal');
   if(!g){el.innerHTML='';return;}
   let h='';
@@ -2682,6 +2694,8 @@ function mnFrame(){
     const e=mn.q.shift();
     if(e.count!=null){$('#mnCount').textContent=mn.sound==='rien'?(e.count===4?'4 · à toi !':String(e.count)):(e.count===4?'4 · à toi !':'Écoute · '+e.count);}
     else if(e.say){$('#mnCount').textContent=e.say;mn.msgUntil=e.t+60/state.bpm*3.5;}
+    else if(e.fb){pcFbShow(e.fb);pcHearts(e.fb.h);}
+    else if(e.hearts!=null){pcHearts(e.hearts);pcFbShow({k:'slow',t:'On ralentit un peu',s:'Tes cœurs reviennent. Prends ton temps.'});}
     else if(e.plan){
       const cur=mn.shown||mn.sel,ch=cur.l!==e.plan.l||cur.r!==e.plan.r;
       mn.shown=e.plan;if(ch){mnRow('l');mnRow('r');mnDo();}
@@ -2707,7 +2721,7 @@ function mnPlay(){
   sheetClose();
   stop();stopSong();stopLive();
   if(!ensureAudio()){setWork('Le son n\'est pas disponible sur cet appareil.');return;}
-  mn.ae=0;mn.weak=0;mn.gr=0;mn.gStart=0;mn.glast=-1;
+  mn.ae=0;mn.weak=0;mn.hl=0;mn.gr=0;mn.gStart=0;mn.glast=-1;pcHearts(PC_HEARTS);
   mnColors();mnProgInit();mn.bs={};mn.barT=[];mn.shown=null;mn.mute=false;mn.msgUntil=0;
   mn.plan=mn.pg?mnProg(0):mnPlanAt(0);if(mn.pg){mn.pg.ev=0;mn.pg.run=0;}
   mn.goalEnd=0;
@@ -2753,6 +2767,7 @@ function mnStop(fromGoal){
     $('#mnMsg').textContent='Bilan : gauche '+pl+' %, droite '+pr+' %. '+(Math.abs(pl-pr)>=15?'La main '+(pl<pr?'gauche':'droite')+' a besoin de plus de travail : ralentis un peu.':pl>=85&&pr>=85?'Les deux mains tiennent : monte le tempo de 5.':'Continue à ce tempo.');
   }else mnRender();
   if(rec){if(inPc)prToast(rec.up);else mnResShow(rec);}
+  if(!inPc&&rec&&mn.st&&(mn.st.l.n+mn.st.r.n)>0)ssDone('mains');
   keepAwake(false);updateControls();
 }
 $('#mnView').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mn.view=b.dataset.v;mnSave();mnRender();});
@@ -2805,6 +2820,8 @@ function showTab(name,focus){
     b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;b.hidden=TAB_GROUP[t]!==grp;
     $('#p-'+t).hidden=!on;
   });
+  if(name==='parcours')requestAnimationFrame(()=>pcScrollCur());
+  if(ssReady)ssRender();
   /* Mesure, balancement, sons et modèles : les mêmes réglages en Rythme et en Pratique. */
   const slot=$('#slot-'+name);
   if(slot&&!slot.contains($('#rhythmCtl')))slot.appendChild($('#rhythmCtl'));
@@ -3000,10 +3017,28 @@ function prTitle(x){
 /* Le résultat d'une séance ou d'une étape : toujours au même endroit, en plein écran, rien à chercher. */
 /* Le reste de la page devient inerte le temps de la fenêtre, et le focus revient d'où il venait. */
 let sheetFrom=null;
+/* les bilans d'une partie libre ou d'une séance de Mains prennent le même habillage que la fin de leçon :
+   Tchaki, titre et étoiles, un gros bouton ; le détail (scores, courbe, tempo, compétences) se déplie. */
+function sheetPolish(b){
+  const inn=b.firstElementChild;
+  if(!inn||!inn.querySelector('#gmResX,#mnResX'))return;
+  inn.classList.add('pc-end','ok','pc-end-like');
+  const top=inn.querySelector('.pr-top'),btns=inn.querySelector('.pr-btns');
+  if(top)top.insertAdjacentHTML('afterbegin','<span class="pc-tchaki big" aria-hidden="true">'+PC_TCHAKI+'</span>');
+  const rest=[...inn.querySelectorAll(':scope>.pr-sec')].filter(x=>x!==top&&x!==btns);
+  if(rest.length){
+    const d=document.createElement('details');d.className='pc-end-more';d.innerHTML='<summary>Le détail</summary>';
+    rest[0].before(d);rest.forEach(x=>d.appendChild(x));
+    /* une bonne nouvelle (compétence, niveau, record) reste ouverte : elle se voit sans chercher */
+    if(/Compétence débloquée|Niveau gagné|nouveau record/.test(d.textContent))d.open=true;
+  }
+  if(btns){btns.classList.add('pc-end-btns');}
+}
 function sheetOpen(html){
   const b=$('#mnRes');
   if(b.hidden)sheetFrom=document.activeElement;
   b.innerHTML='<div class="pr-in">'+html+'</div>';b.hidden=false;b.scrollTop=0;
+  sheetPolish(b);
   const t=b.querySelector('h3');b.setAttribute('aria-label',t?t.textContent:'Résultat');
   [...document.body.children].forEach(c=>{if(c!==b&&c.id!=='prToast'&&c.tagName!=='SCRIPT')c.inert=true;});
   document.body.classList.add('res-open');
@@ -4047,6 +4082,9 @@ function gmGaugeSet(v){
   $('#gmGaugeFill').style.width=pct+'%';
   g.setAttribute('aria-valuenow',String(pct));
   g.className='gm-gauge'+(gm.gauge<=0.25?' low':gm.gauge<=0.5?' mid':'');
+  /* les 3 cœurs de la leçon : la même jauge, en plus lisible */
+  const n=gm.gauge>2/3?3:gm.gauge>1/3?2:gm.gauge>0?1:0;
+  [...$('#gmHearts').children].forEach((x,i)=>{const was=!x.classList.contains('off'),now=i<n;x.classList.toggle('off',!now);if(was&&!now){x.classList.remove('lost');void x.offsetWidth;x.classList.add('lost');}});
 }
 function gmGaugeMove(kind){
   gmAdapt(kind);
@@ -4697,6 +4735,7 @@ function gmFinish(fell){
   const before=gmBest(key);
   const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined});
   prToast(rec.up);
+  if(!pc.active)ssDone('jeux');
   {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
   gmRender();
   const stars=fell?0:gmStars(p),offs=sc.offs.slice().sort((a,b)=>a-b),med=offs.length?offs[offs.length>>1]:0;
@@ -5306,6 +5345,7 @@ $('#offCal').addEventListener('click',()=>cbOpen(kvSrc(),null));
 $('#mnCal').addEventListener('click',()=>{if(mn.on)mnStop();cbOpen(mnSrc(),null);});
 $('#play').addEventListener('click',()=>{
   if(state.tab==='mains'){if(mn.on)mnStop();else withCalib(mnSrc(),mnPlay);return;}
+  if(state.tab==='rythme'&&!state.playing&&state.bars.some(b=>Object.values(b).some(a=>a.some(Boolean))))ssDone('rythme');
   const wasDrill=drill;
   drill=null;state.mute=false;
   if(wasDrill==='mic'&&state.live)stopLive();
@@ -5547,7 +5587,7 @@ function trKey(g){return IDS.map(id=>g[id].join('')).join('|');}
 function trNew(){
   let g,k,n=0;
   do{g=trMake(tr.lvl);k=trKey(g);n++;}while(k===tr.last&&n<20);
-  tr.last=k;tr.ans=g;tr.seen=false;tr.tries=0;tr.counted=false;
+  tr.last=k;tr.ans=g;tr.seen=false;tr.tries=0;tr.counted=false;tr.ssDone=false;
   tr.me={};IDS.forEach(id=>{tr.me[id]=new Array(8).fill(0);});
   tr.res=null;tr.step=0;
   trSay();trDraw();$('#trMsg').textContent='';$('#trPlay').hidden=true;
@@ -5646,6 +5686,7 @@ function trCheck(){
   /* le verdict doit se voir sans chercher */
   requestAnimationFrame(()=>{const r=m.getBoundingClientRect();if(r.bottom>innerHeight-20||r.top<0)m.scrollIntoView({block:'center',behavior:'smooth'});});
   if(!bad&&!miss){
+    if(ssCur()==='mots'&&!tr.ssDone){tr.ssDone=true;ss.trOk=(ss.trOk||0)+1;if(ss.trOk>=2){ss.trOk=0;ssDone('mots');}}
     m.textContent=tr.seen?'C\'est la bonne grille.':'Juste ! Écoute-la, joue-la, puis Autre consigne.';
     m.className='msg';$('#trPlay').hidden=false;
     if(!tr.seen&&tr.tries===1&&!tr.counted){tr.counted=true;prTrad(tr.lvl);}
@@ -5808,12 +5849,15 @@ function pcTitle(st){
   if(st.r===-1)return 'Main gauche seule : '+pcHand(st.l)+' par temps';
   return 'Gauche '+pcHand(st.l)+', droite '+pcHand(st.r);
 }
+/* la vitesse en mots simples, le nombre (BPM) entre parenthèses pour ceux qui le connaissent */
+const pcSpeed=b=>(b<=60?'🐢 lente':b<=90?'🚶 tranquille':b<=120?'🏃 rapide':'🐇 très rapide')+' ('+b+')';
 function pcGoal(st){
-  if(st.type==='jeu')return 'Objectif : ★ à 50 % de coups justes pour valider, ★★ à 75 %, ★★★ à 90 %. Départ à '+st.bpm+' BPM.';
-  return st.type==='trad'?'Objectif : '+st.need+' consignes justes du premier coup, sur la grille ou la batterie.'
-    :'★ à 50 % pour valider, ★★ à 75 %, ★★★ à 90 %. '+(st.l!==-1&&st.r!==-1
-      ?'Comme sur le papier : une main seule d\'abord. Quand elle tient 2 mesures à '+PC_OK+' %, l\'autre entre. Quand les deux tiennent, 2 mesures sans clic. Si ça coince, le tempo ralentit tout seul. Départ à '+st.bpm+' BPM.'
-      :'Objectif : 4 mesures de suite à '+PC_OK+' % de coups justes. Si ça coince, le tempo ralentit tout seul. Départ à '+st.bpm+' BPM.');
+  const v=' Vitesse : '+pcSpeed(st.bpm)+'.';
+  if(st.type==='jeu')return 'Tape chaque note quand elle touche la ligne. La moitié de justes suffit pour valider.'+v;
+  return st.type==='trad'?'Trouve '+st.need+' consignes du premier coup, sur la grille ou la batterie.'
+    :(st.l!==-1&&st.r!==-1
+      ?'Comme sur le papier : une main seule d\'abord, puis l\'autre entre, puis on joue sans le clic. Si ça coince, ça ralentit tout seul.'+v
+      :'Réussis '+MN_CONSEC+' mesures de suite. Si ça coince, ça ralentit tout seul.'+v);
 }
 /* ---------- Série, points et objectif du jour ---------- */
 const SER_KEY='poumtchak.serie';
@@ -5895,14 +5939,13 @@ function pcRender(){
   $('#pcProgTxt').textContent=n+' sur '+PC_STEPS.length+' étapes';
   const st=pcStep(pc.cur),i=pcIdx(pc.cur);
   const box=$('#pcNext');
-  box.innerHTML='<div class="ch">Étape '+(i+1)+' · '+PC_CH[st.ch].t+(pc.done[st.id]?' · réussie à '+pc.done[st.id]+' BPM':'')+'</div>'
-    +'<h3></h3><div class="pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><p class="tip"></p></div><p class="goal"></p><div class="row"><button type="button" class="btn" id="pcGo">Commencer</button>'+(!$('#gmVR').hidden&&pcVrOk(st)?'<button type="button" class="btn ghost" id="pcVr">Jouer en VR 🥽</button>':'')+'<button type="button" class="btn ghost" id="pcSkills">Mes compétences</button></div>';
+  box.innerHTML='<div class="ch">Étape '+(i+1)+' · '+PC_CH[st.ch].t+(pc.done[st.id]?' · réussie'+(st.type==='trad'?'':', vitesse '+pc.done[st.id]):'')+'</div>'
+    +'<h3></h3><div class="pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><p class="tip"></p></div><p class="goal"></p><div class="row"><button type="button" class="btn" id="pcGo">'+(pc.done[st.id]?'Rejouer':'Commencer')+'</button>'+(!$('#gmVR').hidden&&pcVrOk(st)?'<button type="button" class="btn ghost" id="pcVr">Jouer en VR 🥽</button>':'')+'</div>';
   box.querySelector('h3').textContent=pcTitle(st);
   box.querySelector('.tip').textContent=st.tip;
   box.querySelector('.goal').textContent=pcGoal(st);
   if(pcLocked(st))box.querySelector('.goal').insertAdjacentHTML('afterend','<p class="lockmsg">🔒 Pas encore débloquée : tu peux l\'essayer quand même.</p>');
   $('#pcGo').addEventListener('click',()=>pcStart(st.id));
-  $('#pcSkills').addEventListener('click',pcSkillsOpen);
   if($('#pcVr'))$('#pcVr').addEventListener('click',()=>pcVr(st));
   const list=$('#pcList');list.innerHTML='';
   PC_CH.forEach((c,ci)=>{
@@ -5925,8 +5968,10 @@ function pcRender(){
       b.querySelector('.t').textContent=pcTitle(x);
       b.querySelector('.b').textContent=pc.done[x.id]?pcStarTxt(cr)+(x.type==='trad'?'':' '+pc.done[x.id]+' BPM'):x.type==='trad'?'':x.bpm+' BPM';
       b.setAttribute('aria-label','Étape '+(xi+1)+' : '+pcTitle(x)+(pc.done[x.id]?', réussie'+(x.type==='trad'?'':' à '+pc.done[x.id]+' BPM')+', '+cr+' étoile'+(cr>1?'s':'')+' sur 3':pcLocked(x)?', pas encore débloquée':''));
-      b.addEventListener('click',()=>{pc.cur=x.id;pcSave();pcRender();$('#pcNext').scrollIntoView({block:'nearest'});$('#pcGo').focus();});
+      b.addEventListener('click',()=>{pc.cur=x.id;pcSave();pcRender();pcScrollCur('nearest');$('#pcGo').focus({preventScroll:true});});
       li.appendChild(b);ol.appendChild(li);
+      /* la bulle « Commencer » s'ouvre juste sous la leçon choisie, comme une bulle de BD */
+      if(x.id===pc.cur){li.classList.add('pc-here');box.classList.add('pc-pop');box.style.setProperty('--chc','var('+PC_COL[ci%PC_COL.length]+')');li.appendChild(box);}
     });
     /* le coffre du chapitre : s'ouvre une fois le boss battu */
     {const li=document.createElement('li'),b=document.createElement('button');li.style.setProperty('--dx',PC_DX[k%PC_DX.length]+'px');
@@ -5937,6 +5982,71 @@ function pcRender(){
     list.appendChild(ol);
   });
 }
+/* ===== Leçon en plein écran, façon Duolingo : une croix pour sortir, une barre qui avance à chaque
+   bonne mesure, 3 cœurs, et un bandeau vert ou orange après chaque mesure, avec un petit son.
+   Jamais d'échec : les 3 cœurs perdus, le tempo baisse de 5 et les cœurs reviennent. */
+const PC_HEARTS=3;
+const pcLesOn=()=>document.body.classList.contains('pc-les');
+function pcLesMode(on){
+  document.body.classList.toggle('pc-les',!!on);$('#pcLes').hidden=!on;
+  if(on){pcLesProg(0);pcHearts(PC_HEARTS);}
+  else{$('#pcFb').hidden=true;clearTimeout(pcFbT);}
+}
+function pcLesProg(f){
+  const p=Math.round(100*Math.max(0,Math.min(1,f)));
+  $('#pcLesFill').style.width=p+'%';$('#pcLesBar').setAttribute('aria-valuenow',String(p));
+}
+function pcHearts(n){
+  const h=$('#pcLesH');if(!h)return;
+  [...h.children].forEach((x,i)=>{const was=!x.classList.contains('off'),now=i<n;x.classList.toggle('off',!now);if(was&&!now){x.classList.remove('lost');void x.offsetWidth;x.classList.add('lost');}});
+  h.setAttribute('aria-label',n+' cœur'+(n>1?'s':''));
+}
+const PC_BRAVO=['Bien !','Super !','Bravo !','En plein dans le temps !','Ça groove !'];
+/* ce qu'on dit après une mesure : bravo, ou le conseil le plus utile (en avance, en retard, oublis, en trop) */
+function pcFbFor(o,act,good,weak){
+  if(good)return {k:'ok',t:PC_BRAVO[Math.floor(Math.random()*PC_BRAVO.length)],s:mn.goal&&mn.goal.consec?Math.min(mn.goal.consec,mn.gr)+' sur '+mn.goal.consec+' mesures de suite':''};
+  let e=0,l=0,miss=0,x=0;
+  act.forEach(h=>{const r=o[h];e+=r.early||0;l+=r.late||0;x+=r.x||0;miss+=r.n-r.ok-(r.early||0)-(r.late||0);});
+  const top=Math.max(e,l,miss,x);
+  const s=top===0?'':top===e?'Un peu en avance : attends le clic.':top===l?'Un peu en retard : écoute bien le clic.':top===x?'Des coups en trop : une frappe par note.':'Des coups oubliés : garde le rythme.';
+  return weak?{k:'ko',t:'Oups, un cœur en moins',s:s||'Écoute le clic et reprends.',lost:true}:{k:'mid',t:'Presque !',s};
+}
+let pcFbT=0;
+function pcFbShow(f){
+  const b=$('#pcFb');
+  b.className='pc-fb '+f.k;$('#pcFbT').textContent=f.t;$('#pcFbS').textContent=f.s||'';
+  b.hidden=false;b.classList.remove('in');void b.offsetWidth;b.classList.add('in');
+  clearTimeout(pcFbT);pcFbT=setTimeout(()=>{b.hidden=true;},Math.max(1400,60/state.bpm*3000));
+  pcChime(f.k);
+}
+/* petit son de réponse, discret pour ne pas couvrir le clic ; et une vibration courte */
+function pcChime(k){
+  try{if(navigator.vibrate)navigator.vibrate(k==='ok'?12:k==='ko'?[25,40,25]:0);}catch(e){}
+  if(!ctx)return;
+  const t=ctx.currentTime,notes=k==='ok'?[880,1320]:k==='ko'?[330,262]:k==='mid'?[660]:[];
+  notes.forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,t+i*0.07);g.gain.exponentialRampToValueAtTime(0.07,t+i*0.07+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+i*0.07+0.18);
+    o.connect(g);g.connect(master||ctx.destination);o.start(t+i*0.07);o.stop(t+i*0.07+0.2);});
+}
+$('#pcLesX').addEventListener('click',()=>{pcQuit();showTab('parcours');});
+/* « ? » pendant la leçon : comment ça marche, en 4 phrases ; la séance est mise en pause */
+$('#pcLesHelp').addEventListener('click',()=>{
+  const st=pc.active&&pcStep(pc.active);if(!st)return;
+  if(mn.on)$('#play').click();
+  sheetOpen('<div class="pr-sec pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><div><h3>Comment ça marche</h3></div></div>'
+    +'<ol class="gm-steps">'+(st.type==='trad'?'<li>Lis la consigne.</li><li>Tape le rythme sur la grille ou la batterie.</li><li>Juste du premier coup : la barre avance.</li>'
+      :'<li>Écoute les 4 clics du début : « 1, 2, 3, 4 ».</li><li>Tape quand le point arrive sur la ligne, au même moment que le clic.</li><li>Une mesure bien jouée : bandeau vert, la barre avance.</li><li>Une mesure ratée : un cœur en moins. Plus de cœurs ? Ça ralentit, et ils reviennent.</li>')
+    +'</ol><div class="row pr-btns"><button type="button" class="btn" id="pcHelpOk">J\'ai compris</button></div>');
+  $('#pcHelpOk').addEventListener('click',sheetClose);
+});
+/* amène la leçon choisie (et sa bulle) au milieu de l'écran */
+function pcScrollCur(block){
+  const li=document.querySelector(block==='nearest'?'.pc-here':'.pc-here>.pc-st');if(!li||$('#p-parcours').hidden)return;
+  /* en ouvrant la page : on ne bouge que si la leçon est hors de vue */
+  if(!block){const r=li.getBoundingClientRect();if(r.top>=0&&r.bottom<=innerHeight-90)return;}
+  li.scrollIntoView({block:block||'start',behavior:block==='nearest'&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'auto'});
+}
+$('#pcSkills').addEventListener('click',pcSkillsOpen);
 function pcBar(txt,kind,btns){
   const bar=$('#pcBar');bar.hidden=false;
   $('#p-mains').classList.toggle('pc-on',!!pc.active&&pcStep(pc.active).type==='mains');bar.className='pc-bar'+(kind?' '+kind:'');
@@ -5945,14 +6055,26 @@ function pcBar(txt,kind,btns){
   btns.forEach(([lab,fn,ghost])=>{const b=document.createElement('button');b.type='button';b.className='btn'+(ghost?' ghost':'');b.textContent=lab;b.addEventListener('click',fn);host.appendChild(b);});
   if(kind==='ok'||kind==='ko'){
     const w=kind==='ok'&&pc.win;
-    sheetOpen('<div class="pr-sec pr-top"><div class="pr-hex'+(kind==='ko'?' ko':'')+'" aria-hidden="true">'+(kind==='ok'?'✓':'…')+'</div><div><h3>'+(kind==='ok'?'Étape réussie':'Pas encore')+'</h3></div></div>'+
-      '<div class="pr-sec pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><p class="tip">'+(kind==='ok'?PC_CHEERS[Math.floor(Math.random()*PC_CHEERS.length)]:'On y est presque. Un peu plus lent, et ça passe !')+'</p></div>'+
-      (w?'<p class="gm-stars" aria-label="'+w.stars+' étoiles sur 3">'+[0,1,2].map(k=>'<span'+(k<w.stars?'':' class="off"')+'>★</span>').join('')+'</p>':'')+
-      (w?'<div class="pr-sec"><p class="pc-win"><span>⭐ +'+w.xp+' points</span><span>🔥 '+w.streak+' jour'+(w.streak>1?'s':'')+' de suite</span><span>🎯 '+Math.min(w.n,w.goal)+'/'+w.goal+(w.goalNow?' : objectif du jour atteint !':' aujourd\'hui')+'</span></p>'+(pc.skipped!=null?'<p class="pr-txt">Raccourci réussi : tout jusqu\'au chapitre « '+PC_CH[pc.skipped].t+' » est validé.</p>':'')+'</div>':'')+
-      '<div class="pr-sec"><p class="pr-txt">'+txt+'</p></div><div class="row pr-btns" id="pcSheetBtns"></div>');
-    if(w){gmConfetti(w.goalNow?3:2);if(gm.ambi!=='rien')gmCheer(w.goalNow?2:1);}
+    pcLesMode(false);
+    if(pc.lv==null&&pc.skip==null)ssDone('parcours');
+    const pct=pc.winPct!=null?pc.winPct:null;
+    sheetOpen('<div class="pc-end'+(kind==='ok'?' ok':' ko')+'"><div class="pc-end-top"><span class="pc-tchaki big" aria-hidden="true">'+PC_TCHAKI+'</span>'
+      +'<h3>'+(kind==='ok'?(pc.skipped!=null?'Raccourci réussi !':'Leçon réussie !'):'Pas encore')+'</h3>'
+      +(w?'<p class="gm-stars" aria-label="'+w.stars+' étoiles sur 3">'+[0,1,2].map(k=>'<span'+(k<w.stars?'':' class="off"')+'>★</span>').join('')+'</p>':'')
+      +'<p class="tip">'+(kind==='ok'?PC_CHEERS[Math.floor(Math.random()*PC_CHEERS.length)]:'On y est presque. Un peu plus lent, et ça passe !')+'</p></div>'
+      +(w?'<div class="pc-end-tiles"><div class="t-xp"><small>Points</small><b>⭐ +'+w.xp+'</b></div>'+(pct!=null?'<div class="t-ok"><small>Justesse</small><b>🎯 '+pct+' %</b></div>':'')+'<div class="t-fire"><small>Série</small><b>🔥 '+w.streak+' jour'+(w.streak>1?'s':'')+'</b></div></div>'
+        +'<p class="pc-win"><span>🎯 '+Math.min(w.n,w.goal)+'/'+w.goal+(w.goalNow?' : objectif du jour atteint !':' aujourd\'hui')+'</span></p>'
+        +(pc.skipped!=null?'<p class="pr-txt">Tout jusqu\'au chapitre « '+PC_CH[pc.skipped].t+' » est validé.</p>':''):'')
+      +'<details class="pc-end-more"><summary>Le détail</summary><p class="pr-txt">'+txt+'</p></details>'
+      +'<div class="pr-btns pc-end-btns" id="pcSheetBtns"></div></div>');
+    if(w){gmConfetti(w.goalNow?3:2);if(gm.ambi!=='rien')gmCheer(w.goalNow?2:1);pcChime('ok');}
     const sh=$('#pcSheetBtns');
-    btns.forEach(([lab,fn,ghost])=>{const b=document.createElement('button');b.type='button';b.className='btn'+(ghost?' ghost':'');b.textContent=lab;b.addEventListener('click',()=>{sheetClose();fn();});sh.appendChild(b);});
+    const add=(lab,fn,ghost)=>{const b=document.createElement('button');b.type='button';b.className='btn'+(ghost?' ghost':'');b.textContent=lab;b.addEventListener('click',()=>{sheetClose();fn();});sh.appendChild(b);};
+    if(kind==='ok'){
+      /* un seul gros bouton : retour au chemin, sur la leçon suivante ; le reste en petit */
+      add('Continuer',()=>{pcQuit();if(ssNext())return;showTab('parcours');pcScrollCur();const n=document.querySelector('.pc-here>.pc-st');if(n){n.classList.add('pc-new');setTimeout(()=>n.classList.remove('pc-new'),1200);}});
+      btns.filter(([lab])=>!/^Étape suivante|^Quitter/.test(lab)).forEach(([lab,fn])=>add(lab,fn,true));
+    }else btns.forEach(([lab,fn,ghost])=>add(lab,fn,ghost));
   }
 }
 function pcRestoreMode(){if(pc.mode!=null){mn.mode=pc.mode;pc.mode=null;mnRender();}}
@@ -5960,7 +6082,7 @@ function pcRestoreMode(){if(pc.mode!=null){mn.mode=pc.mode;pc.mode=null;mnRender
 function pcRestoreGm(){if(pc.gmPrev){Object.assign(gm,pc.gmPrev);pc.gmPrev=null;gmRender();}}
 function pcQuit(){
   pcRestoreMode();pcRestoreGm();if(gm.on)gmHalt();
-  pc.active=null;$('#pcBar').hidden=true;$('#p-mains').classList.remove('pc-on');
+  pc.active=null;$('#pcBar').hidden=true;$('#p-mains').classList.remove('pc-on');pcLesMode(false);
   if(mn.goal){mn.goal=null;mnStop(true);}
   tr.goal=null;clearTimeout(tr.nextT);
 }
@@ -5970,6 +6092,7 @@ function pcStart(id,bpm){
   const st=pcStep(id),i=pcIdx(id);
   pc.cur=id;pc.active=id;pcSave();
   const head='<b>Étape '+(i+1)+'/'+PC_STEPS.length+'</b> · '+pcTitle(st)+'. ';
+  pcLesMode(st.type!=='jeu');
   if(st.type==='mains'){
     pc.bpm=bpm||st.bpm;
     mnStop(true);
@@ -5994,7 +6117,7 @@ function pcStart(id,bpm){
     showTab('mots');
     tr.lvl=st.lvl;try{localStorage.setItem(TR_KEY,String(tr.lvl));}catch(e){}
     [...$('#trLvl').children].forEach(x=>x.setAttribute('aria-pressed',String(+x.dataset.v===tr.lvl)));
-    const g={need:st.need,count:0,cb:()=>pcTradDone(st),tick:()=>pcBar(head+g.count+' sur '+g.need+' justes du premier coup.','',[pcQuitBtn])};
+    const g={need:st.need,count:0,cb:()=>pcTradDone(st),tick:()=>{pcLesProg(g.count/g.need);pcFbShow({k:'ok',t:PC_BRAVO[Math.floor(Math.random()*PC_BRAVO.length)],s:g.count+' sur '+g.need});pcBar(head+g.count+' sur '+g.need+' justes du premier coup.','',[pcQuitBtn]);}};
     tr.goal=g;trNew();
     pcBar(head+'0 sur '+g.need+' justes du premier coup.','',[pcQuitBtn]);
     $('#trSay').scrollIntoView({block:'center'});
@@ -6035,6 +6158,7 @@ function pcMainsDone(st,r,x){
   if(x&&!x.reached)txt=(x.waiting?'la '+mnName(mnOther(x.waiting))+' seule n\'a pas encore tenu 2 mesures de suite ('+(txt||'pas de coup')+')':'les deux mains n\'ont pas encore tenu 2 mesures de suite ('+txt+')');
   const last=pcIdx(st.id)===PC_STEPS.length-1;
   const mp=hands.length?Math.min(...hands.map(h=>r[h])):0,stars=pcStars(mp);
+  pc.winPct=hands.length?Math.round(mp):null;
   if(ok){
     pcSucceed(st,state.bpm,stars);
     const nx=pcStep(pc.cur);
@@ -6122,6 +6246,7 @@ function pcGameDone(st,stars,p,fell){
   if(!gm.vr)pcRestoreGm();
   const i=pcIdx(st.id),head='<b>Étape '+(i+1)+'/'+PC_STEPS.length+'</b> · ',bpm=Math.round(gm.curBpm)||st.bpm;
   const sts='★'.repeat(stars)+'☆'.repeat(3-stars);
+  pc.winPct=fell?null:p;
   if(!fell&&stars>=PC_STARS_OK){
     pcSucceed(st,bpm,stars);
     const last=i===PC_STEPS.length-1,nx=pcStep(pc.cur);
@@ -6139,7 +6264,7 @@ function pcGameDone(st,stars,p,fell){
 }
 function pcTradDone(st){
   const i=pcIdx(st.id),head='<b>Étape '+(i+1)+'/'+PC_STEPS.length+'</b> · ';
-  pcSucceed(st,1);
+  pc.winPct=null;pcSucceed(st,1);
   const last=i===PC_STEPS.length-1,nx=pcStep(pc.cur);
   pcBar(head+'Réussi : '+st.need+' consignes justes du premier coup.'+(last?' Tu as fini le parcours !':''),'ok',[
     ...(last?[]:[['Étape suivante : '+pcTitle(nx),()=>pcStart(nx.id)]]),pcQuitBtn]);
@@ -6438,6 +6563,7 @@ function showResult(){
   const r=$('#result');r.hidden=false;
   const has=res.bpm!=null;
   $('#resBpm').textContent=has?'≈ '+Math.round(effBpm(res))+' BPM':'Tempo introuvable';
+  if(has)ssDone('ecoute');
   $('#octDown').disabled=!has;$('#octUp').disabled=!has;
   const q=!has?'Aucun pouls net':res.clarity>=0.25?'Pouls net':res.clarity>=0.12?'Pouls peu net, tempo approximatif':'Aucun pouls net';
   $('#resSub').textContent=res.from==='live'?q+' · en direct, mis à jour toutes les 2 secondes':q+' · extrait de '+fmt(res.startS)+' à '+fmt(res.startS+res.dur)+' · '+res.name;
@@ -6754,9 +6880,153 @@ $('#solfWhat').addEventListener('click',()=>{showTab('mots');$('#h-solf').scroll
   const done=()=>{$('#welcome').hidden=true;try{localStorage.setItem('poumtchak.bienvenue','1');}catch(e){}};
   $('#welcome').hidden=seen;
   $('#welcomeNo').addEventListener('click',done);
-  $('#welcomeGo').addEventListener('click',()=>{done();showTab('parcours');});
+  $('#welcomeGo').addEventListener('click',()=>{done();ssStart();});
   $('#rgHello').addEventListener('click',()=>{try{localStorage.removeItem('poumtchak.bienvenue');}catch(e){}$('#welcome').hidden=false;showTab('accueil');});
 }
+/* ===== La séance du jour : un fil rouge qui passe par tous les écrans ======================
+   Accueil → (la 1re fois : Réglages) → Mains (échauffement) → Parcours (la leçon) → Mots (comprendre)
+   → Rythme (créer à partir du rythme du jour) → Pratique (le rejouer) → Écoute (le taper au micro)
+   → Jeux (pour finir) → bilan. 5, 10 ou 20 minutes : plus c'est court, moins il y a d'étapes ;
+   en 5 minutes, une étape « découverte » tourne chaque jour pour que tout l'appli y passe.
+   Chaque étape s'annonce (une carte), se valide toute seule quand c'est fait, et chaque écran de fin
+   propose « Continuer ma séance ». */
+var ssReady=false;
+const SS_KEY='poumtchak.seance';
+const SS={
+  setup:{tab:'reglages',ico:'🔊',t:'Ton instrument',d:'Choisis le son qui te plaît. Tu as une batterie électronique ? Branche-la ici. Sinon, ton téléphone suffit. Puis « C\'est bon ».',manual:true},
+  mains:{tab:'mains',ico:'🖐',t:'Échauffement',d:'8 mesures pour réveiller les mains : gauche et droite ensemble, un coup sur chaque clic.'},
+  parcours:{tab:'parcours',ico:'🚩',t:'La leçon du jour'},
+  mots:{tab:'mots',ico:'Aa',t:'Comprendre',d:'L\'appli te dit un rythme en « poum » et « tchak » : coche ce que tu jouerais, puis Vérifier. 2 justes et c\'est bon.'},
+  rythme:{tab:'rythme',ico:'✏️',t:'Créer',d:'Voici le rythme du jour. Touche une ou deux cases pour le rendre à toi, puis écoute-le avec ▶.'},
+  pratique:{tab:'pratique',ico:'🎯',t:'Rejouer ton rythme',d:'L\'appli joue ton rythme une fois, puis c\'est à toi : tape-le sur les pads. Appuie sur ▶ pour commencer.'},
+  ecoute:{tab:'ecoute',ico:'👂',t:'Écouter',d:'Le micro s\'allume : tape le rythme du jour sur une table ou un coussin, l\'appli trouve ton tempo.'},
+  jeux:{tab:'jeux',ico:'🎮',t:'Jouer',d:'Pour finir, un jeu sur le rythme du jour. Tu peux choisir une autre musique, puis Jouer.'}
+};
+const SS_PLANS={5:['mains','parcours','*','jeux'],10:['mains','parcours','mots','rythme','pratique','jeux'],20:['mains','parcours','mots','rythme','pratique','ecoute','jeux']};
+const SS_DISCOVER=['mots','rythme','ecoute'];
+let ss={day:'',dur:5,keys:null,done:[],i:0,on:false,fin:false,setup:false};
+try{Object.assign(ss,JSON.parse(localStorage.getItem(SS_KEY)||'{}'));}catch(e){}
+function ssSave(){try{localStorage.setItem(SS_KEY,JSON.stringify(ss));}catch(e){}}
+function ssToday(){if(ss.day!==serDay()){ss.day=serDay();ss.keys=null;ss.done=[];ss.i=0;ss.on=false;ss.fin=false;ssSave();}return ss;}
+/* le rythme du jour : celui des jeux du chapitre en cours (ou du dernier chapitre qui en a) */
+function ssRh(){
+  const ch=pcStep(pc.cur).ch;
+  for(let c=ch;c>=0;c--){const j=PC_STEPS.find(x=>x.ch===c&&x.type==='jeu');if(j)return j.rh;}
+  return 'rock';
+}
+function ssPlan(dur){
+  const d=Math.floor(Date.now()/864e5);
+  const k=(SS_PLANS[dur]||SS_PLANS[5]).map(x=>x==='*'?SS_DISCOVER[d%SS_DISCOVER.length]:x);
+  return ss.setup?k:['setup'].concat(k);
+}
+const ssCur=()=>ss.on&&ss.keys&&!ss.fin?ss.keys[ss.i]:null;
+function ssStart(dur){
+  ssToday();
+  if(dur)ss.dur=dur;
+  if(!ss.keys||ss.fin){ss.keys=ssPlan(ss.dur);ss.done=ss.keys.map(()=>false);ss.i=0;ss.fin=false;}
+  ss.on=true;ssSave();ssGo(ss.i);
+}
+function ssStepTxt(k){
+  if(k==='parcours'){const st=pcStep(pc.cur);return pcTitle(st)+'. '+st.tip;}
+  return SS[k].d;
+}
+/* la carte qui annonce l'étape, puis l'écran qui va avec */
+function ssGo(i){
+  ss.i=i;ssSave();const k=ss.keys[i],S=SS[k];
+  showTab(S.tab);ssRender();
+  sheetOpen('<div class="ss-intro"><div class="ss-dots-big" aria-hidden="true">'+ssDotsHtml()+'</div>'
+    +'<div class="pr-sec pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><div><p class="ss-k">Étape '+(i+1)+' sur '+ss.keys.length+'</p><h3>'+S.ico+' '+S.t+'</h3></div></div>'
+    +'<p class="pr-txt" id="ssIntroTxt"></p><div class="row pr-btns"><button type="button" class="btn" id="ssIntroGo">C\'est parti !</button><button type="button" class="btn ghost" id="ssIntroSkip">Passer cette étape</button></div></div>');
+  $('#ssIntroTxt').textContent=ssStepTxt(k);
+  $('#ssIntroGo').addEventListener('click',()=>{sheetClose();ssAct(k);});
+  $('#ssIntroSkip').addEventListener('click',()=>{sheetClose();ssNext(true);});
+}
+function ssAct(k){
+  if(k==='mains'){mn.walk=false;$('#mnWalk').checked=false;mn.mode='ensemble';mn.sel={l:1,r:1};mnRender();withCalib(mnSrc(),mnPlay);}
+  else if(k==='parcours')pcStart(pc.cur);
+  else if(k==='mots')trNew();
+  else if(k==='rythme'){const p=PATTERNS.find(x=>x.id===ssRh());if(p)applyPattern(p);}
+  else if(k==='pratique')$('#chalBtn').click();
+  else if(k==='ecoute'){if(!state.live)$('#liveBtn').click();}
+  else if(k==='jeux'){gm.game='couloirs';gm.rh=ssRh();gm.pl=null;gmRender();}
+}
+/* une étape est faite : la barre passe au vert, et l'écran de fin ouvert propose la suite */
+function ssDone(k){
+  if(ssCur()!==k||ss.done[ss.i])return;
+  ss.done[ss.i]=true;ssSave();ssRender();pcChime('ok');
+  setTimeout(()=>{
+    const box=$('#mnRes');if(box.hidden||box.querySelector('#ssCont'))return;
+    if(box.querySelector('.pc-end.ok:not(.pc-end-like)'))return; /* le « Continuer » du parcours mène déjà à la suite */
+    const host=box.querySelector('.pr-btns')||box.querySelector('.pr-in');if(!host)return;
+    const b=document.createElement('button');b.type='button';b.className='btn ss-cont';b.id='ssCont';b.textContent='Continuer ma séance ›';
+    b.addEventListener('click',()=>{sheetClose();ssNext();});host.prepend(b);
+  },80);
+}
+/* étape suivante (ou bilan) ; renvoie false hors séance */
+function ssNext(skip){
+  if(!ssCur())return false;
+  if(skip===true){if(!ss.done[ss.i])ss.done[ss.i]='skip';}
+  else if(!ss.done[ss.i])return false;
+  let n=ss.done.findIndex((d,j)=>!d&&j>ss.i);
+  if(n<0)n=ss.done.findIndex(d=>!d);
+  if(n<0){ssFinish();return true;}
+  ssGo(n);return true;
+}
+function ssFinish(){
+  ss.fin=true;ss.on=false;ssSave();
+  const n=ss.done.filter(d=>d===true).length,w=serAdd(20);
+  if(ss.keys.includes('setup'))ss.setup=true,ssSave();
+  if(state.tab!=='accueil')showTab('accueil');
+  ssRender();
+  sheetOpen('<div class="pc-end ok"><div class="pc-end-top"><span class="pc-tchaki big" aria-hidden="true">'+PC_TCHAKI+'</span><h3>Séance terminée !</h3>'
+    +'<p class="ss-dots-big" aria-hidden="true">'+ssDotsHtml()+'</p><p class="tip">'+(n===ss.keys.length?'Tout fait, bravo ! À demain pour la suite.':'Belle séance. À demain !')+'</p></div>'
+    +'<div class="pc-end-tiles"><div class="t-ok"><small>Étapes</small><b>✓ '+n+'/'+ss.keys.length+'</b></div><div class="t-xp"><small>Bonus</small><b>⭐ +20</b></div><div class="t-fire"><small>Série</small><b>🔥 '+w.streak+' jour'+(w.streak>1?'s':'')+'</b></div></div>'
+    +'<div class="pr-btns pc-end-btns"><button type="button" class="btn" id="ssBye">À demain !</button></div></div>');
+  gmConfetti(3);pcChime('ok');
+  $('#ssBye').addEventListener('click',sheetClose);
+}
+function ssStop(){ss.on=false;ssSave();ssRender();}
+function ssDotsHtml(keys,done,cur){
+  keys=keys||ss.keys;done=done||ss.done;if(cur==null)cur=ss.fin?-1:ss.i;
+  return keys.map((k,j)=>'<span class="'+(done[j]===true?'ok':done[j]?'sk':'')+(j===cur?' cur':'')+'" title="'+SS[k].t+'">'+(done[j]===true?'✓':SS[k].ico)+'</span>').join('');
+}
+function ssRender(){
+  if(!ssReady)return;
+  ssToday();
+  const k=ssCur(),bar=$('#ssBar');
+  document.body.classList.toggle('ss-on',!!k);bar.hidden=!k;
+  if(k){
+    $('#ssDots').innerHTML=ssDotsHtml();
+    $('#ssDots').setAttribute('aria-label','Séance : étape '+(ss.i+1)+' sur '+ss.keys.length+', '+SS[k].t+'. Revoir la consigne.');
+    const nx=$('#ssNx'),here=state.tab===SS[k].tab,done=ss.done[ss.i];
+    nx.textContent=done===true?'Continuer ›':!here?'Reprendre':SS[k].manual?'C\'est bon ✓':'Passer';
+    nx.className='btn ss-nx'+(done===true||SS[k].manual&&here?' go':' ghost')+(done===true?' pulse':'');
+  }
+  /* la carte de l'accueil */
+  const c=$('#ssCard');if(!c)return;
+  const started=!!(ss.keys&&!ss.fin);
+  c.classList.toggle('fin',!!ss.fin);
+  $('#ssCardDur').hidden=started||!!ss.fin;
+  [...$('#ssCardDur').children].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.d===ss.dur)));
+  const keys=ss.keys||ssPlan(ss.dur);
+  $('#ssCardDots').innerHTML=ss.keys?ssDotsHtml():ssDotsHtml(keys,keys.map(()=>false),-1);
+  $('#ssCardT').textContent=ss.fin?'Séance du jour terminée ✓':started?'Continuer ma séance':'Ta séance du jour';
+  $('#ssCardS').textContent=ss.fin?'Reviens demain pour la suite, ou refais une séance.':started?'Étape '+(ss.i+1)+' sur '+ss.keys.length+' : '+SS[ss.keys[ss.i]].t:keys.length+' étapes, environ '+ss.dur+' minutes : '+keys.map(x=>SS[x].t.toLowerCase()).join(', ')+'.';
+  $('#ssCardGo').textContent=ss.fin?'Refaire une séance':started?'Continuer ›':'Commencer la séance';
+}
+$('#ssCardDur').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.dur=+b.dataset.d;ssSave();ssRender();});
+$('#ssCardGo').addEventListener('click',()=>{if(ss.fin){ss.fin=false;ss.keys=null;}ssStart();});
+$('#ssNx').addEventListener('click',()=>{
+  const k=ssCur();if(!k)return;
+  if(ss.done[ss.i]===true)return ssNext();
+  if(state.tab!==SS[k].tab){showTab(SS[k].tab);return;}
+  if(SS[k].manual){ss.done[ss.i]=true;ss.setup=true;ssSave();return ssNext();}
+  ssNext(true);
+});
+$('#ssDots').addEventListener('click',()=>{if(ssCur())ssGo(ss.i);});
+$('#ssX').addEventListener('click',()=>{ssStop();showTab('accueil');});
+if(navigator.webdriver)window.__ss={state:()=>JSON.parse(JSON.stringify(ss)),done:k=>ssDone(k),cur:()=>ssCur(),rh:()=>ssRh()};
+ssReady=true;ssRender();
 /* Accueil : la leçon à reprendre et quatre grandes portes. */
 function acRender(){
   const st=pcStep(pc.cur),i=pcIdx(pc.cur),n=Object.keys(pc.done).length;
@@ -6765,6 +7035,7 @@ function acRender(){
   $('#acContS').textContent='Leçon '+(i+1)+' sur '+PC_STEPS.length+(n?' · '+n+' réussie'+(n>1?'s':''):'');
   serRender();
   $('#acLevel').hidden=n>=PC_STEPS.length;
+  if(ssReady)ssRender();
 }
 $('#acCont').addEventListener('click',()=>pcStart(pc.cur));
 $('#acLevel').addEventListener('click',pcLevelOpen);

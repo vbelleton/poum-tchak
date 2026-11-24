@@ -2,7 +2,7 @@
    Les fichiers de l'appli sont gardés dès la première visite ; les polices et
    le reste sont gardés au fil des chargements. Une nouvelle version remplace
    l'ancienne au lancement suivant. */
-const V = 'poum-tchak-v6';
+const V = 'poum-tchak-v7';
 const CORE = ['./', './index.html', './app.css', './app.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
