@@ -106,3 +106,20 @@ test('la croix met la séance de côté : l\'accueil propose de la reprendre au 
   await page.locator('#ssCardGo').click();
   await etape(page, 2, 5);
 });
+
+test('tout partage la même enveloppe : un jeu a sa croix, sa barre et ses 3 cœurs, et son bilan finit par un gros bouton', async ({ page }) => {
+  test.setTimeout(60_000);
+  await rubrique(page, 'Jeux');
+  await page.locator('#gmGo').click();
+  await expect(page.locator('#gmQuit')).toHaveAccessibleName('Quitter la partie');
+  await expect(page.locator('#gmHearts span:not(.off)')).toHaveCount(3);
+  await expect(page.locator('#gm .gm-top .gm-prog')).toBeVisible();
+  await page.locator('#gmQuit').click();
+  await rubrique(page, 'Jeux');
+  // un bilan de partie libre : Tchaki, un gros bouton, le détail replié
+  await page.evaluate(() => { document.querySelector('#gmGo').click(); });
+  await expect(page.locator('#mnRes:not([hidden]) .pc-end-like')).toBeVisible({ timeout: 40000 });
+  await expect(page.locator('#mnRes .pc-tchaki')).toBeVisible();
+  await expect(page.locator('#mnRes .pc-end-more')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#mnRes .pc-end-btns .btn').first()).toBeVisible();
+});

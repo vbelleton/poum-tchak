@@ -3017,10 +3017,28 @@ function prTitle(x){
 /* Le résultat d'une séance ou d'une étape : toujours au même endroit, en plein écran, rien à chercher. */
 /* Le reste de la page devient inerte le temps de la fenêtre, et le focus revient d'où il venait. */
 let sheetFrom=null;
+/* les bilans d'une partie libre ou d'une séance de Mains prennent le même habillage que la fin de leçon :
+   Tchaki, titre et étoiles, un gros bouton ; le détail (scores, courbe, tempo, compétences) se déplie. */
+function sheetPolish(b){
+  const inn=b.firstElementChild;
+  if(!inn||!inn.querySelector('#gmResX,#mnResX'))return;
+  inn.classList.add('pc-end','ok','pc-end-like');
+  const top=inn.querySelector('.pr-top'),btns=inn.querySelector('.pr-btns');
+  if(top)top.insertAdjacentHTML('afterbegin','<span class="pc-tchaki big" aria-hidden="true">'+PC_TCHAKI+'</span>');
+  const rest=[...inn.querySelectorAll(':scope>.pr-sec')].filter(x=>x!==top&&x!==btns);
+  if(rest.length){
+    const d=document.createElement('details');d.className='pc-end-more';d.innerHTML='<summary>Le détail</summary>';
+    rest[0].before(d);rest.forEach(x=>d.appendChild(x));
+    /* une bonne nouvelle (compétence, niveau, record) reste ouverte : elle se voit sans chercher */
+    if(/Compétence débloquée|Niveau gagné|nouveau record/.test(d.textContent))d.open=true;
+  }
+  if(btns){btns.classList.add('pc-end-btns');}
+}
 function sheetOpen(html){
   const b=$('#mnRes');
   if(b.hidden)sheetFrom=document.activeElement;
   b.innerHTML='<div class="pr-in">'+html+'</div>';b.hidden=false;b.scrollTop=0;
+  sheetPolish(b);
   const t=b.querySelector('h3');b.setAttribute('aria-label',t?t.textContent:'Résultat');
   [...document.body.children].forEach(c=>{if(c!==b&&c.id!=='prToast'&&c.tagName!=='SCRIPT')c.inert=true;});
   document.body.classList.add('res-open');
@@ -4042,6 +4060,9 @@ function gmGaugeSet(v){
   $('#gmGaugeFill').style.width=pct+'%';
   g.setAttribute('aria-valuenow',String(pct));
   g.className='gm-gauge'+(gm.gauge<=0.25?' low':gm.gauge<=0.5?' mid':'');
+  /* les 3 cœurs de la leçon : la même jauge, en plus lisible */
+  const n=gm.gauge>2/3?3:gm.gauge>1/3?2:gm.gauge>0?1:0;
+  [...$('#gmHearts').children].forEach((x,i)=>{const was=!x.classList.contains('off'),now=i<n;x.classList.toggle('off',!now);if(was&&!now){x.classList.remove('lost');void x.offsetWidth;x.classList.add('lost');}});
 }
 function gmGaugeMove(kind){
   gmAdapt(kind);
@@ -6913,7 +6934,7 @@ function ssDone(k){
   ss.done[ss.i]=true;ssSave();ssRender();pcChime('ok');
   setTimeout(()=>{
     const box=$('#mnRes');if(box.hidden||box.querySelector('#ssCont'))return;
-    if(box.querySelector('.pc-end.ok'))return; /* le « Continuer » du parcours mène déjà à la suite */
+    if(box.querySelector('.pc-end.ok:not(.pc-end-like)'))return; /* le « Continuer » du parcours mène déjà à la suite */
     const host=box.querySelector('.pr-btns')||box.querySelector('.pr-in');if(!host)return;
     const b=document.createElement('button');b.type='button';b.className='btn ss-cont';b.id='ssCont';b.textContent='Continuer ma séance ›';
     b.addEventListener('click',()=>{sheetClose();ssNext();});host.prepend(b);

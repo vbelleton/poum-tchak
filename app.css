@@ -1080,3 +1080,32 @@ body.ss-on .navbar .tabs{display:none}
 .ss-dots-big span.cur{background:var(--acc);color:#fff}
 .ss-cont{background:var(--ok)!important;border-color:var(--ok)!important;color:#fff!important;font-weight:800}
 .ss-dots span.sk,.ss-dots-big span.sk{opacity:.45;text-decoration:line-through}
+
+/* ===== Jeux : la même enveloppe que la leçon (✕, barre d'avancée, 3 cœurs) ===== */
+.gm-top{gap:10px}
+.gm-top .gm-x{pointer-events:auto;appearance:none;border:0;background:none;color:#B7C0CF;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;cursor:pointer;flex:none;touch-action:manipulation}
+.gm-x svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+.gm-top .gm-prog{position:static;flex:1;min-width:0;height:14px;border-radius:99px;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);overflow:hidden}
+.gm-top .gm-prog i{border-radius:99px;background:#5DD18D;background-image:linear-gradient(rgba(255,255,255,.35),rgba(255,255,255,.35));background-size:100% 4px;background-repeat:no-repeat;background-position:0 3px;transition:width .3s linear}
+.gm-top .gm-gauge{position:absolute;width:1px;height:1px;flex:none;border:0;overflow:hidden;opacity:0;pointer-events:none}
+.gm-hearts{display:flex;gap:1px;font-size:19px;flex:none}
+.gm-gauge[hidden]~.gm-hearts{display:none}
+.gm-hearts span{transition:filter .2s,opacity .2s}
+.gm-hearts span.off{filter:grayscale(1);opacity:.3}
+.gm-hearts span.lost{animation:pc-heart .5s ease-out}
+.gm-top .gm-score{font-size:17px;min-width:44px;margin-left:0}
+@media (prefers-reduced-motion:reduce){.gm-hearts span.lost{animation:none}.gm-top .gm-prog i{transition:none}}
+.pc-end-like{padding:14px 14px 4px}
+.pc-end-like .pr-top{flex-direction:column;align-items:center;text-align:center;padding-right:0;gap:6px}
+.pc-end-like .pr-top .pr-hex{display:none}
+.pc-end-like .pr-top h3{font:800 24px/1.15 var(--f-display);color:var(--ok)}
+.pc-end-like .pr-top .gm-cheer{margin:2px 0}
+.pc-end-like .pr-score{justify-content:center}
+.pc-end-like .pc-end-more>.pr-sec{border-top:1px solid var(--line);padding-inline:0}
+.pc-end-like .pr-btns.pc-end-btns{border-top:0;padding:8px 0 10px;display:flex;flex-direction:column;gap:8px}
+.pc-end-like .pc-end-btns .btn{flex:none;width:100%}
+.pc-end-like .pr-x{z-index:2}
+.pc-end-like .pr-top>div{width:100%;text-align:center}
+.pc-end-like .gm-stars{display:flex;justify-content:center;gap:4px;margin:4px 0}
+.pc-end-like .gm-stars span{display:inline}
+.pc-end-like .pr-top .pc-tchaki.big svg{width:88px;height:88px}
