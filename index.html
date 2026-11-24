@@ -81,6 +81,12 @@
 
 <main class="in wrap" id="main" tabindex="-1">
   <h1 class="sr">Poum Tchak : apprendre la batterie</h1>
+  <div class="pc-les" id="pcLes" hidden>
+    <button type="button" class="pc-les-x" id="pcLesX" aria-label="Quitter la leçon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="pc-les-bar" role="progressbar" aria-label="Avancée de la leçon" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pcLesBar"><i id="pcLesFill"></i></div>
+    <div class="pc-les-h" id="pcLesH" role="img" aria-label="3 cœurs"><span>❤️</span><span>❤️</span><span>❤️</span></div>
+  </div>
+  <div class="pc-fb" id="pcFb" hidden aria-live="polite"><b id="pcFbT"></b><span id="pcFbS"></span></div>
   <div class="pc-bar" id="pcBar" hidden role="region" aria-label="Étape du parcours">
     <p class="pc-bt" id="pcBarTxt" aria-live="polite"></p>
     <div class="pc-bb" id="pcBarBtns"></div>
