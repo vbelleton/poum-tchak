@@ -662,7 +662,7 @@ function gmTiming(offs){
   const a=offs.slice().sort((x,y)=>x-y),med=a[a.length>>1],dev=a.map(x=>Math.abs(x-med)).sort((x,y)=>x-y),mad=dev[dev.length>>1]*1.48;
   const bias=Math.abs(med)>=15?'tu frappes en moyenne '+Math.abs(Math.round(med))+' ms '+(med<0?'trop tôt':'trop tard'):'ton décalage est faible ('+Math.round(med)+' ms)';
   const reg=mad<=25?'très régulier':mad<=45?'assez régulier':'irrégulier';
-  return 'Justesse : '+bias+', et tu es '+reg+' (±'+Math.round(mad)+' ms)'+(Math.abs(med)>=30&&mad<=45?'. Touche « Caler » pour corriger ce décalage':'');
+  return 'Justesse : '+bias+', et tu es '+reg+' (±'+Math.round(mad)+' ms)'+(Math.abs(med)>=30&&mad<=45?'. Touche « Régler le retard du son » pour corriger ce décalage':'');
 }
 /* Conseil par fût : « ta caisse claire est plutôt en avance » quand un fût frappé au moins 8 fois a un décalage net. */
 const GM_LANE_NAME={poum:'grosse caisse',tchak:'caisse claire',tss:'charley',tim:'tom'};
@@ -3410,6 +3410,8 @@ function gmRender(){
   $('#gmGameTxt').textContent=GM_INFO[gm.game].txt;
   const sumSong=gmCurSong(),sumP=PATTERNS.find(x=>x.id===gm.rh);
   $('#gmSum').textContent=[GM_INFO[gm.game].name,sumSong?sumSong.title:gmRhLabel(gm.rh),GM_LV_TXT[gm.lvl]].filter(Boolean).join(' · ');
+  $('#gmPickT').textContent=GM_INFO[gm.game].name;
+  $('#gmPickS').textContent=[sumSong?sumSong.title:gmRhLabel(gm.rh),GM_LV_TXT[gm.lvl]].filter(Boolean).join(' · ');
   $('#gmClickRow').hidden=gm.game!=='ecoute';
   $('#gmEPRow').hidden=gm.game!=='ecoute';
   $('#gmELenRow').hidden=gm.game!=='ecoute';
@@ -3497,13 +3499,13 @@ $('#gmUp').addEventListener('click',()=>gmSetBpm(gm.bpm+5));
 const midiBtns=()=>['#gmMidi','#lpMidi','#mnMidi','#rgMidi'];
 function midiMark(){midiBtns().forEach(q=>{const b=$(q);if(b)b.setAttribute('aria-pressed',String(gm.midi));});}
 async function midiAll(say){
-  if(gm.midi){gm.midi=false;mn.midi=false;midiBind();midiMark();say('MIDI coupé.');return;}
+  if(gm.midi){gm.midi=false;mn.midi=false;midiBind();midiMark();say('Batterie électronique coupée.');return;}
   if(!navigator.requestMIDIAccess){say('Pas de MIDI dans ce navigateur. Sur iPhone : « Web MIDI Browser » ; sinon Chrome (Android, ordinateur).');return;}
   try{if(!midiAcc){midiAcc=await navigator.requestMIDIAccess({sysex:false});midiAcc.onstatechange=()=>midiBind();}}
   catch(err){say('MIDI refusé par le navigateur.');return;}
   gm.midi=true;mn.midi=true;midiBind();midiMark();
   const ins=midiInputs();
-  say(ins.length?'MIDI : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓':'MIDI : branche la batterie (câble USB).');
+  say(ins.length?'Batterie électronique : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓':'Branche la batterie électronique au téléphone (câble USB).');
 }
 const gmMidiToggle=midiAll;
 $('#gmMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#gmMsg').textContent=t;}));
@@ -4731,7 +4733,7 @@ function gmFinish(fell){
   let h='<button type="button" class="ib pr-x" id="gmResX" aria-label="Fermer le bilan"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>';
   h+='<div class="pr-sec pr-top"><div><h3>'+name+' · '+label+'</h3>'+star+
     '<p class="pr-score"><b>'+sc.pts+'</b> points · '+(before&&sc.pts>before?'<span class="new">nouveau record !</span>':'record : '+Math.max(before,sc.pts))+'</p></div></div>';
-  h+='<div class="pr-sec"><p class="pr-k">Précision</p><p class="pr-score"><b>'+p+' %</b> à '+Math.round(gm.curBpm)+' BPM · '+GM_LV_TXT[gm.lvl]+' · tolérance '+GM_TOL[gm.tol].label.toLowerCase()+(gm.game==='rebonds'?' · '+GM_CTL[gm.ctl]:'')+'</p><p class="pr-hint">'+
+  h+='<div class="pr-sec"><p class="pr-k">Précision</p><p class="pr-score"><b>'+p+' %</b> à '+Math.round(gm.curBpm)+' BPM · '+GM_LV_TXT[gm.lvl]+' · droit à l\'erreur : '+GM_TOL[gm.tol].label.toLowerCase()+(gm.game==='rebonds'?' · '+GM_CTL[gm.ctl]:'')+'</p><p class="pr-hint">'+
     (fell?(gm.game==='rebonds'?'La balle est tombée : ':'')+'la jauge d\'erreurs est vide. ':'')+sc.perfect+' parfaits, '+sc.good+' bien, '+sc.approx+' approximatifs, '+sc.miss+' ratés, '+sc.extra+' en trop. Meilleure série : '+sc.best+'.'+
     (offs.length>=8?' '+gmTiming(offs)+'.':'')+gmLaneTip(sc)+
     (slowed?' Ralenti jusqu\'à '+Math.round(gm.minRate*100)+' % : record à part.':'')+(gm.hhSc&&gm.hhSc.n?' Charley : '+Math.round(100*gm.hhSc.ok/(gm.hhSc.n+gm.hhSc.x))+' % de coups justes.':'')+(gm.ckFrom?' Partie reprise à la '+gm.ckFrom+'.':'')+lvMsg+'</p></div>';
@@ -5280,7 +5282,7 @@ function cbEnd(){
   const tot=Math.max(0,Math.round(outLat()*1000+avg.ms));
   $('#cbDo').textContent='C\'est calé !';
   $('#cbForget').hidden=avg.n<2;
-  $('#cbRes').textContent='Délai compensé : '+tot+' ms'+(avg.n>1?', moyenne de tes '+avg.n+' derniers calages':'')+'. '+(mad<=25?'Tes frappes étaient très régulières.':mad<=50?'Tes frappes étaient assez régulières.':'Tes frappes étaient un peu irrégulières : recommence si tu veux un calage plus précis.');
+  $('#cbRes').textContent='Délai compensé : '+tot+' ms'+(avg.n>1?', moyenne de tes '+avg.n+' derniers réglages':'')+'. '+(mad<=25?'Tes frappes étaient très régulières.':mad<=50?'Tes frappes étaient assez régulières.':'Tes frappes étaient un peu irrégulières : recommence si tu veux un calage plus précis.');
   const g=$('#cbG');g.querySelectorAll('b').forEach(b=>b.remove());
   ds.forEach(d=>{const b=document.createElement('b');b.style.left=(50+Math.max(-48,Math.min(48,(d-med)/2)))+'%';g.appendChild(b);});
   $('#cbLine').hidden=false;
@@ -5298,7 +5300,7 @@ $('#cbForget').addEventListener('click',()=>{
   cbHist[cb.src]=last?[last]:[];cbHistSave();
   if(last)cbSet(cb.src,last.ms);
   $('#cbForget').hidden=true;
-  $('#cbRes').textContent='Anciens calages oubliés : seul le dernier compte.';
+  $('#cbRes').textContent='Anciens réglages oubliés : seul le dernier compte.';
 });
 $('#cbAgain').addEventListener('click',()=>{$('#cbGo').textContent=cb.go?'Jouer':'OK';cbRun();});
 $('#cbGo').addEventListener('click',cbFinish);
@@ -6675,7 +6677,7 @@ const BAND_KEYS=['low','mid','high'];
 function updateLiveButton(){
   const b=$('#liveBtn');
   b.setAttribute('aria-pressed',String(state.live));
-  b.textContent=state.live?'Arrêter l\'écoute':'Écouter en direct';
+  b.textContent=state.live?'Arrêter l\'écoute':'Écouter';
   $('#lv').hidden=!state.live;
   $('#followRow').hidden=!state.live;
   updateDrillUI();
@@ -7035,6 +7037,15 @@ document.querySelectorAll('.ac-tile').forEach(b=>b.addEventListener('click',()=>
   mine.open=o||gmPls.length>0;
   more.open=o;
   more.addEventListener('toggle',()=>{try{localStorage.setItem('poumtchak.jeux.plus',more.open?'1':'0');}catch(e){}});
+}
+/* Plis qui se souviennent : chaque details[data-mem] garde son état ouvert/fermé (fermé au début, pour un écran court). */
+{
+  let m={};try{m=JSON.parse(localStorage.getItem('poumtchak.plis')||'{}')||{};}catch(e){}
+  document.querySelectorAll('details[data-mem]').forEach(d=>{
+    const k=d.dataset.mem;
+    if(m[k]!=null?m[k]:m['*'])d.open=true;
+    d.addEventListener('toggle',()=>{m[k]=d.open?1:0;try{localStorage.setItem('poumtchak.plis',JSON.stringify(m));}catch(e){}});
+  });
 }
 /* Bulles d'aide : chaque [data-help] reçoit un petit « ? » qui explique le mot en une phrase. */
 document.querySelectorAll('[data-help]').forEach(e=>{

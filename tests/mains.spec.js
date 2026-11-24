@@ -385,7 +385,7 @@ test.describe('Mains : on ne te laisse pas échouer', () => {
 test.describe('Mains : vue de jeu', () => {
   test('pas de batterie en haut, indications au-dessus des pads, rien ne bouge', async ({ page }) => {
     await rubrique(page, 'Mains');
-    await expect(page.locator('.stage')).toBeVisible();
+    await expect(page.locator('.stage')).toBeHidden() // les deux grands pads suffisent;
     await page.locator('#bpmIn').fill('120');
     await page.locator('#bpmIn').press('Enter');
     await page.locator('#mnColR .mn-opt[data-v="2"]').click();
