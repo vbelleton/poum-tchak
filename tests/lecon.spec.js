@@ -57,3 +57,17 @@ test('sans jouer, on perd les cœurs un à un, puis le tempo baisse et les cœur
   await expect(page.locator('#p-parcours')).toBeVisible();
   await expect(page.locator('#pcLes')).toBeHidden();
 });
+
+test('des mots simples : la vitesse en clair, et « ? » explique la leçon en la mettant en pause', async ({ page }) => {
+  await rubrique(page, 'Parcours');
+  await expect(page.locator('#pcNext .goal')).toContainText('Réussis 3 mesures de suite');
+  await expect(page.locator('#pcNext .goal')).toContainText('Vitesse : 🐢 lente (50)');
+  await expect(page.locator('#pcNext .goal')).not.toContainText('BPM');
+  await page.locator('#pcGo').click();
+  await page.locator('#pcLesHelp').click();
+  await expect(page.locator('#mnRes')).toContainText('Comment ça marche');
+  await expect(page.locator('#mnRes')).toContainText('un cœur en moins');
+  await page.getByRole('button', { name: "J'ai compris" }).click();
+  await expect(page.locator('#mnRes')).toBeHidden();
+  await expect(page.locator('#pcBarBtns')).toContainText('Reprendre');
+});
