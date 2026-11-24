@@ -5800,12 +5800,15 @@ function pcTitle(st){
   if(st.r===-1)return 'Main gauche seule : '+pcHand(st.l)+' par temps';
   return 'Gauche '+pcHand(st.l)+', droite '+pcHand(st.r);
 }
+/* la vitesse en mots simples, le nombre (BPM) entre parenthèses pour ceux qui le connaissent */
+const pcSpeed=b=>(b<=60?'🐢 lente':b<=90?'🚶 tranquille':b<=120?'🏃 rapide':'🐇 très rapide')+' ('+b+')';
 function pcGoal(st){
-  if(st.type==='jeu')return 'Objectif : ★ à 50 % de coups justes pour valider, ★★ à 75 %, ★★★ à 90 %. Départ à '+st.bpm+' BPM.';
-  return st.type==='trad'?'Objectif : '+st.need+' consignes justes du premier coup, sur la grille ou la batterie.'
-    :'★ à 50 % pour valider, ★★ à 75 %, ★★★ à 90 %. '+(st.l!==-1&&st.r!==-1
-      ?'Comme sur le papier : une main seule d\'abord. Quand elle tient 2 mesures à '+PC_OK+' %, l\'autre entre. Quand les deux tiennent, 2 mesures sans clic. Si ça coince, le tempo ralentit tout seul. Départ à '+st.bpm+' BPM.'
-      :'Objectif : 4 mesures de suite à '+PC_OK+' % de coups justes. Si ça coince, le tempo ralentit tout seul. Départ à '+st.bpm+' BPM.');
+  const v=' Vitesse : '+pcSpeed(st.bpm)+'.';
+  if(st.type==='jeu')return 'Tape chaque note quand elle touche la ligne. La moitié de justes suffit pour valider.'+v;
+  return st.type==='trad'?'Trouve '+st.need+' consignes du premier coup, sur la grille ou la batterie.'
+    :(st.l!==-1&&st.r!==-1
+      ?'Comme sur le papier : une main seule d\'abord, puis l\'autre entre, puis on joue sans le clic. Si ça coince, ça ralentit tout seul.'+v
+      :'Réussis '+MN_CONSEC+' mesures de suite. Si ça coince, ça ralentit tout seul.'+v);
 }
 /* ---------- Série, points et objectif du jour ---------- */
 const SER_KEY='poumtchak.serie';
@@ -5887,7 +5890,7 @@ function pcRender(){
   $('#pcProgTxt').textContent=n+' sur '+PC_STEPS.length+' étapes';
   const st=pcStep(pc.cur),i=pcIdx(pc.cur);
   const box=$('#pcNext');
-  box.innerHTML='<div class="ch">Étape '+(i+1)+' · '+PC_CH[st.ch].t+(pc.done[st.id]?' · réussie à '+pc.done[st.id]+' BPM':'')+'</div>'
+  box.innerHTML='<div class="ch">Étape '+(i+1)+' · '+PC_CH[st.ch].t+(pc.done[st.id]?' · réussie'+(st.type==='trad'?'':', vitesse '+pc.done[st.id]):'')+'</div>'
     +'<h3></h3><div class="pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><p class="tip"></p></div><p class="goal"></p><div class="row"><button type="button" class="btn" id="pcGo">'+(pc.done[st.id]?'Rejouer':'Commencer')+'</button>'+(!$('#gmVR').hidden&&pcVrOk(st)?'<button type="button" class="btn ghost" id="pcVr">Jouer en VR 🥽</button>':'')+'</div>';
   box.querySelector('h3').textContent=pcTitle(st);
   box.querySelector('.tip').textContent=st.tip;
@@ -5977,6 +5980,16 @@ function pcChime(k){
     o.connect(g);g.connect(master||ctx.destination);o.start(t+i*0.07);o.stop(t+i*0.07+0.2);});
 }
 $('#pcLesX').addEventListener('click',()=>{pcQuit();showTab('parcours');});
+/* « ? » pendant la leçon : comment ça marche, en 4 phrases ; la séance est mise en pause */
+$('#pcLesHelp').addEventListener('click',()=>{
+  const st=pc.active&&pcStep(pc.active);if(!st)return;
+  if(mn.on)$('#play').click();
+  sheetOpen('<div class="pr-sec pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><div><h3>Comment ça marche</h3></div></div>'
+    +'<ol class="gm-steps">'+(st.type==='trad'?'<li>Lis la consigne.</li><li>Tape le rythme sur la grille ou la batterie.</li><li>Juste du premier coup : la barre avance.</li>'
+      :'<li>Écoute les 4 clics du début : « 1, 2, 3, 4 ».</li><li>Tape quand le point arrive sur la ligne, au même moment que le clic.</li><li>Une mesure bien jouée : bandeau vert, la barre avance.</li><li>Une mesure ratée : un cœur en moins. Plus de cœurs ? Ça ralentit, et ils reviennent.</li>')
+    +'</ol><div class="row pr-btns"><button type="button" class="btn" id="pcHelpOk">J\'ai compris</button></div>');
+  $('#pcHelpOk').addEventListener('click',sheetClose);
+});
 /* amène la leçon choisie (et sa bulle) au milieu de l'écran */
 function pcScrollCur(block){
   const li=document.querySelector(block==='nearest'?'.pc-here':'.pc-here>.pc-st');if(!li||$('#p-parcours').hidden)return;
