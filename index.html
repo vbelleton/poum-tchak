@@ -50,6 +50,11 @@
 </svg>
 
 <nav class="navbar" aria-label="Menu"><div class="in">
+<div class="ss-bar" id="ssBar" hidden role="region" aria-label="Ma séance du jour">
+  <button type="button" class="ss-x" id="ssX" aria-label="Arrêter la séance pour l'instant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <button type="button" class="ss-dots" id="ssDots"></button>
+  <button type="button" class="btn ss-nx ghost" id="ssNx">Passer</button>
+</div>
 <div class="tabs" role="tablist" aria-label="Pages">
   <button type="button" role="tab" id="t-accueil" data-g="jouer" aria-controls="p-accueil" aria-selected="false" tabindex="-1"><span>Accueil</span></button>
   <button type="button" role="tab" id="t-jeux" data-g="jouer" aria-controls="p-jeux" aria-selected="false" tabindex="-1"><span>Jeux</span></button>
@@ -98,10 +103,16 @@
     <h2 class="ac-h">Bonjour ! Que veux-tu faire ?</h2>
     <div class="card welcome" id="welcome" hidden>
       <div><b>Salut, bienvenue sur Poum Tchak !</b><span>Ici, on apprend la batterie en s'amusant : tu dis « poum tchak », tu tapes, et ça groove. Pas besoin de batterie, ton téléphone suffit.</span>
-        <ol class="wl-steps"><li>Choisis <b>Apprendre pas à pas</b> pour une petite leçon à la fois.</li><li>Écoute le clic, et <b>tape quand le point touche la ligne</b>.</li><li>Dès 50 % de réussite, la leçon est validée et tu gagnes des étoiles.</li></ol></div>
+        <ol class="wl-steps"><li>Appuie sur <b>C'est parti</b> : la séance du jour t'emmène d'un écran à l'autre, quelques minutes par jour.</li><li>Écoute le clic, et <b>tape quand le point touche la ligne</b>.</li><li>Dès 50 % de réussite, la leçon est validée et tu gagnes des étoiles.</li></ol></div>
       <div class="row"><button type="button" class="btn" id="welcomeGo">C'est parti !</button><button type="button" class="btn ghost" id="welcomeNo">Je préfère explorer</button></div>
     </div>
     <div class="ser-bar" data-ser></div>
+    <div class="card ss-card" id="ssCard">
+      <div class="ss-h"><b id="ssCardT">Ta séance du jour</b><span id="ssCardS"></span></div>
+      <div class="ss-dots ss-card-dots" id="ssCardDots" aria-hidden="true"></div>
+      <div class="ss-dur" id="ssCardDur" role="group" aria-label="Combien de temps as-tu ?"><button type="button" data-d="5">5 min</button><button type="button" data-d="10">10 min</button><button type="button" data-d="20">20 min</button></div>
+      <button type="button" class="btn ss-go" id="ssCardGo">Commencer la séance</button>
+    </div>
     <button type="button" class="ac-cont" id="acCont"><span class="ac-k">Continuer ma leçon</span><b id="acContT"></b><span class="ac-s" id="acContS"></span></button>
     <button type="button" class="btn ghost ac-lvl" id="acLevel">Tu sais déjà jouer un peu ? Passe le test de niveau</button>
     <div class="ac-tiles">
