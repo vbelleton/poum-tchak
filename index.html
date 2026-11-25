@@ -50,6 +50,11 @@
 </svg>
 
 <nav class="navbar" aria-label="Menu"><div class="in">
+<div class="ss-bar" id="ssBar" hidden role="region" aria-label="Ma séance du jour">
+  <button type="button" class="ss-x" id="ssX" aria-label="Arrêter la séance pour l'instant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <button type="button" class="ss-dots" id="ssDots"></button>
+  <button type="button" class="btn ss-nx ghost" id="ssNx">Passer</button>
+</div>
 <div class="tabs" role="tablist" aria-label="Pages">
   <button type="button" role="tab" id="t-accueil" data-g="jouer" aria-controls="p-accueil" aria-selected="false" tabindex="-1"><span>Accueil</span></button>
   <button type="button" role="tab" id="t-jeux" data-g="jouer" aria-controls="p-jeux" aria-selected="false" tabindex="-1"><span>Jeux</span></button>
@@ -67,7 +72,21 @@
   <button type="button" class="grp" id="g-apprendre" data-g="apprendre"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2.5 4 2.5 4H6"/></svg><span>Apprendre</span></button>
   <button type="button" class="grp" id="g-creer" data-g="creer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 12h18M9 5v14M15 5v14"/></svg><span>Créer</span></button>
   <button type="button" class="grp" id="g-reglages" data-g="reglages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Réglages</span></button>
+  <button type="button" class="grp grp-q" id="g-cherche" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg><span>Chercher</span></button>
 </div></nav>
+<div class="fs" id="fsBox" hidden role="dialog" aria-modal="true" aria-labelledby="fsT">
+  <div class="fs-in">
+    <h2 class="sr" id="fsT">Chercher une fonction</h2>
+    <div class="fs-top">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg>
+      <input type="search" id="fsQ" placeholder="Que cherches-tu ? (importer, playlist…)" autocomplete="off" enterkeyhint="go" aria-label="Que cherches-tu ?" aria-controls="fsRes">
+      <button type="button" class="btn ghost" id="fsX">Fermer</button>
+    </div>
+    <p class="hint fs-tip" id="fsTip">Écris ce que tu veux faire, avec tes mots. Touche un résultat : l'appli t'y emmène et le montre en couleur.</p>
+    <div class="fs-ex" id="fsEx" role="group" aria-label="Exemples"></div>
+    <ul class="fs-res" id="fsRes" aria-live="polite"></ul>
+  </div>
+</div>
 
 <header class="stage">
   <div class="in">
@@ -81,6 +100,13 @@
 
 <main class="in wrap" id="main" tabindex="-1">
   <h1 class="sr">Poum Tchak : apprendre la batterie</h1>
+  <div class="pc-les" id="pcLes" hidden>
+    <button type="button" class="pc-les-x" id="pcLesX" aria-label="Quitter la leçon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="pc-les-bar" role="progressbar" aria-label="Avancée de la leçon" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pcLesBar"><i id="pcLesFill"></i></div>
+    <button type="button" class="pc-les-x pc-les-q" id="pcLesHelp" aria-label="Comment ça marche">?</button>
+    <div class="pc-les-h" id="pcLesH" role="img" aria-label="3 cœurs"><span>❤️</span><span>❤️</span><span>❤️</span></div>
+  </div>
+  <div class="pc-fb" id="pcFb" hidden aria-live="polite"><b id="pcFbT"></b><span id="pcFbS"></span></div>
   <div class="pc-bar" id="pcBar" hidden role="region" aria-label="Étape du parcours">
     <p class="pc-bt" id="pcBarTxt" aria-live="polite"></p>
     <div class="pc-bb" id="pcBarBtns"></div>
@@ -91,10 +117,17 @@
     <h2 class="ac-h">Bonjour ! Que veux-tu faire ?</h2>
     <div class="card welcome" id="welcome" hidden>
       <div><b>Salut, bienvenue sur Poum Tchak !</b><span>Ici, on apprend la batterie en s'amusant : tu dis « poum tchak », tu tapes, et ça groove. Pas besoin de batterie, ton téléphone suffit.</span>
-        <ol class="wl-steps"><li>Choisis <b>Apprendre pas à pas</b> pour une petite leçon à la fois.</li><li>Les notes descendent : <b>tape quand elles touchent la ligne</b>.</li><li>Dès 50 % de réussite, la leçon est validée et tu gagnes des étoiles.</li></ol></div>
+        <ol class="wl-steps"><li>Appuie sur <b>C'est parti</b> : la séance du jour t'emmène d'un écran à l'autre, quelques minutes par jour.</li><li>Écoute le clic, et <b>tape quand le point touche la ligne</b>.</li><li>Dès 50 % de réussite, la leçon est validée et tu gagnes des étoiles.</li></ol></div>
       <div class="row"><button type="button" class="btn" id="welcomeGo">C'est parti !</button><button type="button" class="btn ghost" id="welcomeNo">Je préfère explorer</button></div>
     </div>
+    <button type="button" class="fs-open" id="acFind"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg><span>Je cherche… (importer des chants, playlist, vitesse…)</span></button>
     <div class="ser-bar" data-ser></div>
+    <div class="card ss-card" id="ssCard">
+      <div class="ss-h"><b id="ssCardT">Ta séance du jour</b><span id="ssCardS"></span></div>
+      <div class="ss-dots ss-card-dots" id="ssCardDots" aria-hidden="true"></div>
+      <div class="ss-dur" id="ssCardDur" role="group" aria-label="Combien de temps as-tu ?"><button type="button" data-d="5">5 min</button><button type="button" data-d="10">10 min</button><button type="button" data-d="20">20 min</button></div>
+      <button type="button" class="btn ss-go" id="ssCardGo">Commencer la séance</button>
+    </div>
     <button type="button" class="ac-cont" id="acCont"><span class="ac-k">Continuer ma leçon</span><b id="acContT"></b><span class="ac-s" id="acContS"></span></button>
     <button type="button" class="btn ghost ac-lvl" id="acLevel">Tu sais déjà jouer un peu ? Passe le test de niveau</button>
     <div class="ac-tiles">
@@ -108,31 +141,35 @@
       <button type="button" class="btn" id="instBtn">Installer</button>
       <button type="button" class="inst-x" id="instX" aria-label="Plus tard">×</button>
     </div>
-    <p class="hint ac-help">Les quatre boutons du haut te ramènent toujours ici : <b>Jouer</b>, <b>Apprendre</b>, <b>Créer</b> et <b>Réglages</b>. Juste en dessous, les pages de chaque partie.</p>
+    <p class="hint ac-help">Les quatre boutons du bas te ramènent toujours ici : <b>Jouer</b>, <b>Apprendre</b>, <b>Créer</b> et <b>Réglages</b>. En haut de l'écran, les pages de chaque partie.</p>
   </section>
 
   <!-- Parcours : une étape à la fois -->
   <section class="panel" role="tabpanel" id="p-parcours" aria-labelledby="t-parcours" hidden>
     <h2 class="sr">Parcours</h2>
-    <p class="hint first">Une étape à la fois, du plus facile au plus dur. Réussis à 85 % et tu passes à la suite. Si ça coince, le tempo ralentit tout seul : pas de stress. Le tempo se compte en BPM : 60 BPM, c'est un clic par seconde.</p>
-    <div class="pl-ban card" hidden><div><b>Test du jour</b><span>Moins d'une minute pour mesurer ta forme : la séance partira au bon tempo.</span></div><div class="row"><button type="button" class="btn pl-go">Faire le test</button><button type="button" class="btn ghost pl-no">Pas aujourd'hui</button></div></div>
-    <div class="ser-bar" data-ser></div>
-    <div class="pc-prog"><div class="pc-meter" aria-hidden="true"><i id="pcMeter"></i></div><span id="pcProgTxt"></span></div>
+    <div class="pc-top"><div class="ser-bar" data-ser></div>
+    <div class="pc-prog"><div class="pc-meter" aria-hidden="true"><i id="pcMeter"></i></div><span id="pcProgTxt"></span></div></div>
+        <div class="pl-ban card" hidden><div><b>Test du jour</b><span>Moins d'une minute pour mesurer ta forme : la séance partira au bon tempo.</span></div><div class="row"><button type="button" class="btn pl-go">Faire le test</button><button type="button" class="btn ghost pl-no">Pas aujourd'hui</button></div></div>
     <div class="card pc-next" id="pcNext"></div>
     <div id="pcList"></div>
-    <h3 class="pc-more">Tes progrès</h3>
+    <div class="pc-more-row"><h3 class="pc-more">Tes progrès</h3><button type="button" class="btn ghost" id="pcSkills">Mes compétences</button></div>
     <div class="pr-box" id="prBox"></div>
   </section>
 
   <!-- Jeux : les rythmes en jeux d'arcade -->
   <section class="panel" role="tabpanel" id="p-jeux" aria-labelledby="t-jeux" hidden>
     <h2 class="sr">Jeux</h2>
-    <p class="hint first">Choisis une musique, puis un jeu, et appuie sur Jouer.</p>
+    <p class="hint first">Ta partie est prête : appuie sur Jouer. Pour changer de musique ou de jeu, touche la carte.</p>
+    <details class="gm-more gm-pick" id="gmPick" data-mem="jeux.choix"><summary><span><b class="gm-pick-k">Ta partie</b><b id="gmPickT"></b><small id="gmPickS"></small></span><em>Changer</em></summary>
+    <div class="gm-pick-in">
     <h3 class="gm-step"><i>1</i>Choisis ta musique</h3>
     <div class="gm-music" id="gmMusic"></div>
     <h3 class="gm-step"><i>2</i>Choisis ton jeu</h3>
     <div class="gm-games" id="gmGames" role="group" aria-label="Choisir un jeu"></div>
     <p class="hint" id="gmGameTxt"></p>
+    </div>
+    </details>
+    <div class="gm-quick"><button type="button" class="btn ghost" id="gmQImp"><b aria-hidden="true">＋</b> Importer des chants</button><button type="button" class="btn ghost" id="gmQPl">Mes playlists</button></div>
     <button type="button" class="btn ghost gm-how" id="gmHow"></button>
     <details class="gm-more" id="gmMore"><summary><span>Plus d'options<small>Vitesse, difficulté, droit à l'erreur, batterie électronique…</small></span></summary>
     <div class="gm-opts">
@@ -168,7 +205,7 @@
       <div><span class="lab" id="lab-gmPopAt" data-help="Où s'écrivent Parfait, Bien, Raté… : au-dessus du pad frappé, toujours au même endroit en haut, ou nulle part.">Verdicts (Parfait, Raté…)</span><div class="seg" id="gmPopAt" role="group" aria-labelledby="lab-gmPopAt"><button type="button" data-v="pads">Sur les pads</button><button type="button" data-v="haut">En haut</button><button type="button" data-v="cache">Cachés</button></div></div>
       <div><span class="lab" id="lab-gmAmbi" data-help="Un public qui réagit : il applaudit tes séries et soupire quand ça rate plusieurs fois de suite. Ça ne change ni la vitesse ni les notes.">Ambiance</span><div class="seg" id="gmAmbi" role="group" aria-labelledby="lab-gmAmbi"><button type="button" data-v="rien">Rien</button><button type="button" data-v="visuel">Visuelle</button><button type="button" data-v="sons">Visuelle + sons</button></div></div>
       <div><button type="button" class="tog" id="gmThinBtn" aria-pressed="false">Alléger les notes quand ça coince</button><p class="hint" style="margin:6px 0 0">Si tu rates plusieurs coups, les notes les plus serrées des mesures suivantes sont jouées pour toi (elles passent en transparent). Dès que tu suis, tout revient. Marche dans Couloirs.</p></div>
-      <div><button type="button" class="tog" id="gmMidi" aria-pressed="false" data-help="Si tu as une batterie électronique, branche-la au téléphone avec un câble USB, puis allume ce bouton : tes vraies frappes comptent.">Batterie électronique (MIDI)</button></div>
+      <div><button type="button" class="tog" id="gmMidi" aria-pressed="false" data-help="Si tu as une batterie électronique, branche-la au téléphone avec un câble USB, puis allume ce bouton : tes vraies frappes comptent.">Ma batterie électronique</button></div>
     </div>
     </details>
     <div class="gm-cta">
@@ -177,7 +214,7 @@
       <button type="button" class="btn gm-resume" id="gmResume" hidden></button>
       <button type="button" class="btn gm-go" id="gmGo">Jouer</button>
       <button type="button" class="btn ghost gm-go" id="gmVR" hidden>Jouer en VR</button>
-      <p class="hint" id="gmVRHint" hidden>Dans un casque (Meta Quest) : une batterie en 3D, les manettes sont tes baguettes et la gâchette fait la grosse caisse. Avec « Batterie électronique (MIDI) » allumé, ta vraie batterie compte aussi, pédale comprise. Le chant ou le rythme choisi ici, au nombre de notes choisi.</p>
+      <p class="hint" id="gmVRHint" hidden>Dans un casque (Meta Quest) : une batterie en 3D, les manettes sont tes baguettes et la gâchette fait la grosse caisse. Avec « Ma batterie électronique » allumé, ta vraie batterie compte aussi, pédale comprise. Le chant ou le rythme choisi ici, au nombre de notes choisi.</p>
       <p class="msg" id="gmMsg" role="status"></p>
     </div>
   </section>
@@ -185,8 +222,10 @@
   <!-- Rythme : écrire et lire la mesure -->
   <section class="panel" role="tabpanel" id="p-rythme" aria-labelledby="t-rythme" hidden>
     <h2 class="sr">Rythme</h2>
-    <p class="hint first">Touche les cases pour écrire ton rythme, ou pioche un modèle, puis appuie sur lecture en bas de l'écran.</p>
+    <p class="hint first">Pioche un modèle, ou touche les cases pour écrire ton rythme, puis appuie sur ▶ en bas de l'écran.</p>
     <div id="slot-rythme"><div id="rhythmCtl">
+    <div class="chips" id="patterns" role="group" aria-label="Modèles de rythme"></div>
+    <details class="more rh-more" id="rhMore" data-mem="rythme.plus"><summary>Réglages du rythme <small>temps, balancé, son</small></summary>
     <div class="ctrl">
       <div class="seg" id="meterSeg" role="group" aria-label="Mesure" data-help="La mesure, c'est le nombre de temps d'un petit bout de rythme. 4/4 : quatre temps, le plus courant, comme « 1, 2, 3, 4 »."></div>
       <div class="seg" id="swingSeg" role="group" aria-label="Balancement" data-help="Droit : les notes sont bien régulières. Balancé (on dit aussi ternaire) : un petit balancement, comme dans le shuffle ou le blues.">
@@ -202,7 +241,7 @@
       </div>
     </div>
     <p class="msg" id="soundMsg" role="status"></p>
-    <div class="chips" id="patterns" role="group" aria-label="Modèles de rythme"></div>
+    </details>
     </div></div>
     <div class="card">
       <div class="bars" id="barBar" role="group" aria-label="Mesures de l'enchaînement"></div>
@@ -216,6 +255,7 @@
       </div>
       <div id="grid"></div>
     </div>
+    <details class="more rh-read" id="rhRead" data-mem="rythme.lire"><summary>Lire le rythme <small>onomatopées, solfège</small></summary>
     <div class="read">
       <div class="rlab">Onomatopées</div>
       <div class="phrase" id="phrase"></div>
@@ -229,6 +269,7 @@
       </div>
       <div class="phrase" id="solf"></div>
     </div>
+    </details>
 
     <h3>Mes grooves</h3>
     <p class="hint">Garde l'enchaînement en cours sur cet appareil, ou copie un lien pour l'envoyer : il contient les mesures, les accents et le tempo.</p>
@@ -262,7 +303,7 @@
         <p class="hint" id="lpWhere" style="margin:6px 0 0"></p></div>
       <div><span class="lab" id="lab-lpLen" data-help="Combien de mesures tournent en boucle avant de recommencer.">Combien de mesures répéter</span><div class="seg" id="lpLen" role="group" aria-labelledby="lab-lpLen"></div></div>
       <div><span class="lab" id="lab-lpLv" data-help="Peu de notes, c'est plus facile. Beaucoup de notes, c'est le rythme complet.">Difficulté : nombre de notes</span><div class="seg" id="lpLv" role="group" aria-labelledby="lab-lpLv"></div></div>
-      <div class="row"><button type="button" class="tog" id="lpMidi" aria-pressed="false" data-help="Si tu as une batterie électronique, branche-la au téléphone avec un câble USB, puis allume ce bouton : tes vraies frappes comptent.">Batterie électronique (MIDI)</button><button type="button" class="tog" id="lpSlowBtn" aria-pressed="false">Ralentir quand ça coince</button></div>
+      <div class="row"><button type="button" class="tog" id="lpMidi" aria-pressed="false" data-help="Si tu as une batterie électronique, branche-la au téléphone avec un câble USB, puis allume ce bouton : tes vraies frappes comptent.">Ma batterie électronique</button><button type="button" class="tog" id="lpSlowBtn" aria-pressed="false">Ralentir quand ça coince</button></div>
       <div class="row"><button type="button" class="btn" id="lpGo">Boucler ce passage</button><button type="button" class="btn ghost" id="lpImp">Importer des chants</button></div>
     </div>
     <p class="msg" id="lpMsg" role="status"></p>
@@ -301,7 +342,7 @@
   <!-- Mains : indépendance, n coups par temps à chaque main -->
   <section class="panel" role="tabpanel" id="p-mains" aria-labelledby="t-mains" hidden>
     <h2 class="sr">Mains</h2>
-    <p class="hint first">Choisis combien de coups chaque main fait par temps, puis Jouer. Après une mesure de décompte, tape à gauche et à droite : chaque main est notée à part. Une seule fois, un calage express (5 frappes sur le clic, 5 secondes) mesure le délai du son (bouton « Caler » pour le refaire).</p>
+    <p class="hint first">Choisis ce que fait chaque main, puis appuie sur ▶ en bas. Tape à gauche et à droite, chaque main a sa note.</p>
     <div class="mn-tab">
       <div class="mn-col" id="mnColL" role="radiogroup" aria-label="Main gauche : coups par temps"><div class="mn-th"><span class="mn-hand mn-l" aria-hidden="true">G</span>Main gauche</div></div>
       <div class="mn-col" id="mnColR" role="radiogroup" aria-label="Main droite : coups par temps"><div class="mn-th"><span class="mn-hand mn-r" aria-hidden="true">D</span>Main droite</div></div>
@@ -318,6 +359,8 @@
       <div class="mn-side"><p class="mn-do mn-dl" id="mnDoL"></p><p class="mn-stat" id="mnStatL"></p><canvas class="mn-lane" id="mnLaneL" aria-hidden="true"></canvas><button type="button" class="mn-pad mn-pl" id="mnPadL" aria-describedby="mnStatL">Gauche<small>touche F</small></button></div>
       <div class="mn-side"><p class="mn-do mn-dr" id="mnDoR"></p><p class="mn-stat" id="mnStatR"></p><canvas class="mn-lane" id="mnLaneR" aria-hidden="true"></canvas><button type="button" class="mn-pad mn-pr" id="mnPadR" aria-describedby="mnStatR">Droite<small>touche J</small></button></div>
     </div>
+    <details class="gm-more mn-more" id="mnMore" data-mem="mains.plus"><summary><span>Plus d'options<small>Vue, façon de travailler, son, batterie électronique…</small></span></summary>
+    <div class="gm-opts">
     <div class="ctrl" style="margin-top:12px">
       <div class="seg" id="mnView" role="group" aria-label="Vue">
         <button type="button" data-v="couloirs">Couloirs</button>
@@ -340,22 +383,25 @@
         <button type="button" data-v="clic">Clic seul</button>
         <button type="button" data-v="rien">Sans son</button>
       </div>
-      <button type="button" class="btn ghost" id="mnMidi" aria-pressed="false" data-help="Si tu as une batterie électronique, branche-la au téléphone avec un câble USB, puis allume ce bouton : tes vraies frappes comptent.">Batterie électronique (MIDI)</button>
-      <button type="button" class="btn ghost" id="mnCal">Caler</button>
+      <button type="button" class="btn ghost" id="mnMidi" aria-pressed="false" data-help="Si tu as une batterie électronique, branche-la au téléphone avec un câble USB, puis allume ce bouton : tes vraies frappes comptent.">Ma batterie électronique</button>
+      <button type="button" class="btn ghost" id="mnCal" data-help="Le son du téléphone sort avec un petit retard (surtout en Bluetooth). 5 frappes sur le clic suffisent pour le mesurer et le corriger.">Régler le retard du son</button>
     </div>
     <label class="chk"><input type="checkbox" id="mnWalk"><span>Enchaîner les 16 duos (de 1 contre 1 à 4 contre 4), 2 mesures chacun</span></label>
+    <p class="hint">Au-dessus de chaque pad, les coups descendent, grossissent et s'allument au moment de frapper. Modèle + clic : l'appli joue les deux mains (gauche = tom, droite = caisse claire). Clic seul : c'est toi qui fais le son. Sans son : rien ne sonne, tu n'entends que tes baguettes. Batterie électronique : la caisse claire compte pour la main droite, les autres pads pour la gauche.</p>
+    </div>
+    </details>
     <p class="msg" id="mnMsg" role="status"></p>
     <div class="pl-ban card" hidden><div><b>Test du jour</b><span>Moins d'une minute pour mesurer ta forme : la séance partira au bon tempo.</span></div><div class="row"><button type="button" class="btn pl-go">Faire le test</button><button type="button" class="btn ghost pl-no">Pas aujourd'hui</button></div></div>
-    <p class="hint">Au-dessus de chaque pad, les coups descendent, grossissent et s'allument au moment de frapper. Modèle + clic : l'appli joue les deux mains (gauche = tom, droite = caisse claire). Clic seul : c'est toi qui fais le son. Sans son : rien ne sonne, tu n'entends que tes baguettes. Batterie MIDI : la caisse claire compte pour la main droite, les autres pads pour la gauche.</p>
   </section>
 
   <section class="panel" role="tabpanel" id="p-ecoute" aria-labelledby="t-ecoute" hidden>
     <h2 class="sr">Écoute</h2>
-    <p class="hint">Le micro capte ta batterie ou la musique autour de toi et trouve le tempo. Tu peux aussi charger un fichier audio : 45 secondes au plus sont analysées.</p>
-    <div class="row">
-      <button type="button" class="btn live" id="liveBtn" aria-pressed="false">Écouter en direct</button>
-      <label class="btn ghost file"><input type="file" id="file" accept="audio/*"><span>Charger un morceau</span></label>
-    </div>
+    <p class="hint first">Appuie sur Écouter : le micro entend ta batterie ou la musique autour de toi, et trouve sa vitesse.</p>
+    <button type="button" class="btn live ec-go" id="liveBtn" aria-pressed="false">Écouter</button>
+    <details class="more" id="ecFile" data-mem="ecoute.fichier"><summary>Ou un morceau du téléphone</summary>
+      <p class="hint">Un fichier audio : 45 secondes au plus sont analysées.</p>
+      <label class="btn ghost file"><input type="file" id="file" accept="audio/*"><span>Choisir un morceau</span></label>
+    </details>
     <label class="chk" id="followRow" hidden><input type="checkbox" id="follow" checked><span>Régler le tempo sur ce que j'entends</span></label>
     <div class="lv" id="lv" hidden aria-hidden="true">
       <span>poum<b><i id="lvLow" style="--c:var(--c-poum)"></i></b></span>
@@ -375,7 +421,8 @@
       </div>
     </div>
 
-    <h3>Calibrer sur ta batterie</h3>
+    <details class="more ec-cal" id="ecCal" data-mem="ecoute.cal"><summary>Reconnaître mes fûts <small>batterie acoustique</small></summary>
+    <h3 class="sr">Reconnaître mes fûts</h3>
     <p class="hint">Sans calibration, l'appli range ce qu'elle entend en trois familles : graves, médiums, aigus. Pour qu'elle reconnaisse tes fûts un par un, choisis-en un et frappe-le trois fois, bien séparément. Deux fûts suffisent pour commencer.</p>
     <div class="chips" id="calPick" role="group" aria-label="Fûts à apprendre"></div>
     <div class="row"><button type="button" class="btn ghost" id="calForget">Tout oublier</button></div>
@@ -383,6 +430,7 @@
     <details class="more">
       <summary>Ce que fait la calibration</summary>
       <p>Une fois calibrée, l'appli nomme un seul fût par frappe : si tu joues grosse caisse et charleston ensemble, elle retient le plus fort. Deux fûts qui sonnent pareil, comme la grosse caisse et le tom basse, peuvent être confondus ; elle te prévient quand c'est le cas.</p>
+    </details>
     </details>
   </section>
 
@@ -500,9 +548,9 @@
     <div class="seg" id="rgSound" role="group" aria-label="Son de la batterie">
       <button type="button" data-v="synth">Synthé</button><button type="button" data-v="kit">Batterie</button><button type="button" data-v="rock">Rock</button><button type="button" data-v="jazz">Jazz</button><button type="button" data-v="electro">Électro</button>
     </div>
-    <h3 class="rg-h">Batterie électronique (MIDI)</h3>
-    <p class="hint">Tu as une batterie électronique ? Branche-la au téléphone avec un câble USB, puis allume ce bouton : il vaut pour toute l'appli (jeux, boucle, mains). Sur iPhone, ouvre l'appli dans le navigateur « Web MIDI Browser ».</p>
-    <div class="row"><button type="button" class="tog" id="rgMidi" aria-pressed="false">Batterie électronique (MIDI)</button></div>
+    <h3 class="rg-h">Batterie électronique</h3>
+    <p class="hint">Tu as une batterie électronique ? Branche-la au téléphone avec un câble USB, puis allume ce bouton : il vaut pour toute l'appli (jeux, boucle, mains). Sur iPhone, il faut ouvrir l'appli dans le navigateur gratuit « Web MIDI Browser ».</p>
+    <div class="row"><button type="button" class="tog" id="rgMidi" aria-pressed="false">Ma batterie électronique</button></div>
     <p class="hint" id="rgMidiMsg" role="status" aria-live="polite"></p>
     <h3 class="rg-h">Mode simple</h3>
     <p class="hint">Cache ce qui sert moins : il reste Jouer, Apprendre pas à pas (le parcours) et les Réglages. Tu peux le couper à tout moment.</p>
@@ -540,18 +588,18 @@
   <div class="kv-bar1">
     <button type="button" class="ib" id="kvClose" aria-label="Fermer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
     <select class="sm" id="kvPat" aria-label="Rythme à jouer"></select>
-    <button type="button" class="ib kv-in" id="kvMidi" aria-pressed="false" aria-label="Brancher ma batterie électronique (MIDI)" title="Batterie électronique (MIDI)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="8" cy="12" r="1"/><circle cx="16" cy="12" r="1"/><circle cx="9.5" cy="8.5" r="1"/><circle cx="14.5" cy="8.5" r="1"/><circle cx="12" cy="7.3" r="1"/><path d="M10 17.5h4"/></svg></button>
+    <button type="button" class="ib kv-in" id="kvMidi" aria-pressed="false" aria-label="Brancher ma batterie électronique" title="Batterie électronique"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="8" cy="12" r="1"/><circle cx="16" cy="12" r="1"/><circle cx="9.5" cy="8.5" r="1"/><circle cx="14.5" cy="8.5" r="1"/><circle cx="12" cy="7.3" r="1"/><path d="M10 17.5h4"/></svg></button>
     <button type="button" class="ib kv-in" id="kvMic" aria-pressed="false" aria-label="Écouter ma vraie batterie au micro" title="Batterie au micro"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
     <button type="button" class="ib" id="kvSetBtn" aria-label="Réglages de la vue" aria-expanded="false" aria-controls="kvSet"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h7M12 4h2M2 8h2M7 8h7M2 12h9M14 12h0"/><circle cx="10.5" cy="4" r="1.5"/><circle cx="5.5" cy="8" r="1.5"/><circle cx="12.5" cy="12" r="1.5"/></svg></button>
   </div>
   <div class="kv-set" id="kvSet" hidden>
-    <div class="kv-row"><span class="lab" id="lab-off" title="ms = millièmes de seconde">Décalage (ms)</span>
+    <div class="kv-row"><span class="lab" id="lab-off" title="ms = millièmes de seconde">Retard du son (ms)</span>
       <div class="off" role="group" aria-labelledby="lab-off">
         <button type="button" class="ib" id="offDown" aria-label="Avancer la frappe de 10 millisecondes">−</button>
         <output id="offVal" aria-live="polite">0 ms</output>
         <button type="button" class="ib" id="offUp" aria-label="Retarder la frappe de 10 millisecondes">+</button>
         <button type="button" class="chip" id="offAuto">Recaler</button>
-        <button type="button" class="chip" id="offCal">Caler (5 frappes)</button>
+        <button type="button" class="chip" id="offCal">Régler (5 frappes)</button>
       </div>
     </div>
     <div class="kv-row"><span class="lab" id="lab-snd">Sons</span>
@@ -602,8 +650,7 @@
 </section>
 
 <section class="gm-play" id="gm" hidden aria-label="Partie en cours">
-  <div class="gm-prog" aria-hidden="true"><i id="gmProg"></i></div>
-  <div class="gm-top"><button type="button" class="btn" id="gmQuit">Quitter</button><div class="gm-gauge" id="gmGauge" role="meter" aria-label="Jauge d'erreurs : la partie s'arrête quand elle est vide" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="gmGaugeFill"></i></div><div class="gm-score" aria-hidden="true"><span id="gmPts">0</span><small id="gmCombo"></small></div></div>
+  <div class="gm-top"><button type="button" class="gm-x" id="gmQuit" aria-label="Quitter la partie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="gm-prog" aria-hidden="true"><i id="gmProg"></i></div><div class="gm-gauge" id="gmGauge" role="meter" aria-label="Jauge d'erreurs : la partie s'arrête quand elle est vide" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="gmGaugeFill"></i></div><div class="gm-hearts" id="gmHearts" aria-hidden="true"><span>❤️</span><span>❤️</span><span>❤️</span></div><div class="gm-score" aria-hidden="true"><span id="gmPts">0</span><small id="gmCombo"></small></div></div>
   <div class="gm-ff"><button type="button" class="btn" id="gmFast" aria-pressed="false" hidden>Accélérer ⏩</button><button type="button" class="btn" id="gmSkip" hidden>Passer ⏭</button><button type="button" class="btn" id="gmPlLive" hidden>Chant suivant ⏭</button></div>
   <p class="gm-plpos" id="gmPlTop" hidden></p>
   <div class="gm-ambi" id="gmAmbiFx" aria-hidden="true"><b id="gmAmbiTxt"></b></div>
@@ -615,7 +662,7 @@
 
 <section class="cb" id="calib" hidden role="dialog" aria-modal="true" aria-labelledby="cbTitle">
   <div class="cb-in">
-    <h2 id="cbTitle">Calage express</h2>
+    <h2 id="cbTitle">Réglage du son</h2>
     <p class="cb-why">Le son met un peu de temps à sortir (encore plus avec des écouteurs Bluetooth). On le mesure avec quelques frappes, pour que tes coups soient jugés justes.</p>
     <p class="cb-do" id="cbDo" role="status"></p>
     <button type="button" class="cb-tap" id="cbTap">Tape ici<small>ou barre d'espace</small></button>
@@ -624,7 +671,7 @@
     <p class="cb-res" id="cbRes" role="status"></p>
     <div class="row cb-btns">
       <button type="button" class="btn ghost" id="cbSkip">Passer</button>
-      <button type="button" class="btn ghost" id="cbAgain" hidden>Recommencer</button><button type="button" class="btn ghost" id="cbForget" hidden>Oublier les anciens calages</button>
+      <button type="button" class="btn ghost" id="cbAgain" hidden>Recommencer</button><button type="button" class="btn ghost" id="cbForget" hidden>Oublier les anciens réglages</button>
       <button type="button" class="btn" id="cbGo" hidden>Jouer</button>
     </div>
   </div>

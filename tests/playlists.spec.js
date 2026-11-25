@@ -93,3 +93,98 @@ test('aperçu VR : le menu passe au-dessus de la grosse caisse, et « Suivant �
   await page.waitForFunction(() => window.__gm.on());
   expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
 });
+
+test('aperçu VR : à la fin d\'un chant, le suivant de la playlist part tout seul', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('index.html?vr=apercu');
+  const ordre = await creer(page);
+  await page.locator('#gmVR').click();
+  await expect(page.locator('#vrPreview')).toBeVisible();
+  const vr = () => page.evaluate(() => window.__gm.vr().debug());
+  await expect.poll(async () => (await vr()).placed).toBe(true);
+  await page.evaluate(() => { const api = window.__gm.vrApi; api.set('rh', api.sources()[0].id); });
+  await page.evaluate(() => window.__gm.vr().menuPress('play'));
+  await page.waitForFunction(() => window.__gm.on());
+  // le chant va jusqu'au bout (ended), puis le compte à rebours s'affiche
+  await page.evaluate(() => { window.__gm.vrApi.gm.ended = true; window.__gm.pls.fin(); });
+  await expect.poll(async () => (await vr()).autoNext).toBeGreaterThan(0);
+  await page.waitForFunction(() => window.__gm.on(), null, { timeout: 15_000 });
+  expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
+  expect((await vr()).autoNext).toBe(0);
+});
+
+test('aperçu VR : un bouton de menu annule l\'enchaînement automatique', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('index.html?vr=apercu');
+  const ordre = await creer(page);
+  await page.locator('#gmVR').click();
+  await expect(page.locator('#vrPreview')).toBeVisible();
+  const vr = () => page.evaluate(() => window.__gm.vr().debug());
+  await expect.poll(async () => (await vr()).placed).toBe(true);
+  await page.evaluate(() => { const api = window.__gm.vrApi; api.set('rh', api.sources()[0].id); });
+  await page.evaluate(() => window.__gm.vr().menuPress('play'));
+  await page.waitForFunction(() => window.__gm.on());
+  await page.evaluate(() => { window.__gm.vrApi.gm.ended = true; window.__gm.pls.fin(); });
+  await expect.poll(async () => (await vr()).autoNext).toBeGreaterThan(0);
+  await page.evaluate(() => window.__gm.vr().menuPress('lvl:facile'));
+  expect((await vr()).autoNext).toBe(0);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__gm.on())).toBe(false);
+  expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[0]);
+});
+
+test('aperçu VR : avancer dans le chant quand il n\'y a rien à jouer', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('index.html?vr=apercu');
+  await rubrique(page, 'Jeux');
+  await page.locator('#gmVR').click();
+  await expect(page.locator('#vrPreview')).toBeVisible();
+  const vr = () => page.evaluate(() => window.__gm.vr().debug());
+  await expect.poll(async () => (await vr()).placed).toBe(true);
+  await page.evaluate(() => window.__gm.vr().menuPress('play'));
+  await page.waitForFunction(() => window.__gm.on() && window.__gm.now() > 0.2);
+  // on rend le début du chant « vide » : toutes les notes proches sont déjà passées
+  const r = await page.evaluate(() => {
+    const g = window.__gm, api = g.vrApi, ns = g.notes(), cut = ns[ns.length - 1].t - 20;
+    api.gm.chart.notes.forEach((n) => { if (n.t < cut) n.done = true; });
+    const avant = g.now(), ff = api.ff(), ok = api.skip();
+    return { avant, ff, ok, apres: g.now() };
+  });
+  expect(r.ff).not.toBeNull();
+  expect(r.ok).toBe(true);
+  expect(r.apres).toBeGreaterThan(r.avant + 5);
+  // et quand il y a des notes tout de suite, rien ne saute
+  expect(await page.evaluate(() => { const api = window.__gm.vrApi; return api.ff(); })).toBeNull();
+});
+
+test('aperçu VR : « Précédent » et « Suivant » sont dans le menu, et aussi en pause', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('index.html?vr=apercu');
+  const ordre = await creer(page);
+  await page.locator('#gmVR').click();
+  await expect(page.locator('#vrPreview')).toBeVisible();
+  const vr = () => page.evaluate(() => window.__gm.vr().debug());
+  const ids = () => page.evaluate(() => window.__gm.vr().menuIds());
+  await expect.poll(async () => (await vr()).placed).toBe(true);
+  await page.evaluate(() => { const api = window.__gm.vrApi; api.set('rh', api.sources()[0].id); });
+  // hors partie, au premier chant : les deux boutons sont là (« Précédent » éteint)
+  expect(await ids()).toEqual(expect.arrayContaining(['plprev', 'plnext']));
+  await page.evaluate(() => window.__gm.vr().menuPress('plprev'));
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__gm.on())).toBe(false);
+  expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[0]);
+  // en partie, mise en pause : on peut passer au chant suivant
+  await page.evaluate(() => window.__gm.vr().menuPress('play'));
+  await page.waitForFunction(() => window.__gm.on());
+  await page.keyboard.press('p');
+  await expect.poll(async () => await ids()).toContain('plnext');
+  await page.evaluate(() => window.__gm.vr().menuPress('plnext'));
+  await expect.poll(() => page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
+  await page.waitForFunction(() => window.__gm.on());
+  // au dernier chant, « Suivant » ne fait rien, « Précédent » revient
+  await page.keyboard.press('p');
+  await page.evaluate(() => window.__gm.vr().menuPress('plnext'));
+  expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
+  await page.evaluate(() => window.__gm.vr().menuPress('plprev'));
+  await expect.poll(() => page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[0]);
+});

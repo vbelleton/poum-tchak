@@ -134,9 +134,9 @@ test.describe('Parcours à deux mains', () => {
     await expect(page.locator('#pcBarTxt')).toContainText('sans clic');
     // le résultat s'affiche en plein écran, sans chercher
     await expect(page.locator('#mnRes')).toBeVisible();
-    await expect(page.locator('#mnRes')).toContainText('Étape réussie');
+    await expect(page.locator('#mnRes')).toContainText('Leçon réussie');
     // la façon de travailler de l'utilisateur est rendue
-    await page.locator('#mnRes').getByRole('button', { name: "Quitter l'étape" }).click();
+    await page.locator('#mnRes').getByRole('button', { name: 'Continuer' }).click();
     await rubrique(page, 'Mains');
     await expect(page.locator('#mnWay [aria-pressed="true"]')).toHaveText('Ensemble');
   });

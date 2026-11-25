@@ -5,7 +5,7 @@ test.describe('Démarrage et rubriques', () => {
     await page.goto('index.html');
     await expect(page.getByRole('tab', { name: 'Accueil', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#g-jouer')).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('.grp')).toHaveText(['Jouer', 'Apprendre', 'Créer', 'Réglages']);
+    await expect(page.locator('.grp')).toHaveText(['Jouer', 'Apprendre', 'Créer', 'Réglages', 'Chercher']);
     await expect(page.locator('.stage')).toBeHidden();
     await expect(page.locator('.dock')).toBeHidden();
     await expect(page.locator('#acContT')).toHaveText('Main droite seule : 1 coup par temps');
@@ -120,8 +120,8 @@ test.describe('Menu et batterie du haut', () => {
 
   test('rien ne bouge d\'une rubrique à l\'autre, et chacune s\'ouvre par son début', async ({ page }) => {
     const depart = await places(page);
-    // Jeux, Accueil et Réglages n'ont pas la batterie du haut : place aux choix.
-    for (const nom of ['Parcours', 'Pratique', 'Mains', 'Écoute', 'Mots', 'Rythme']) {
+    // Jeux, Accueil, Réglages, Parcours et Mains n'ont pas la batterie du haut : place aux choix, et au chemin.
+    for (const nom of ['Pratique', 'Écoute', 'Mots', 'Rythme']) {
       await rubrique(page, nom);
       expect(await places(page)).toEqual(depart);
     }
@@ -162,11 +162,12 @@ test.describe('Accueil, référencement et liens', () => {
     await expect(page.locator('#word')).toHaveText('Poum Tchak');
   });
 
-  test('première visite : l\'accueil mène au parcours et ne revient pas', async ({ page }) => {
+  test('première visite : l\'accueil lance la séance du jour et ne revient pas', async ({ page }) => {
     await rubrique(page, 'Accueil');
     await expect(page.locator('#welcome')).toBeVisible();
     await page.locator('#welcomeGo').click();
-    await expect(page.getByRole('tab', { name: 'Parcours', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#mnRes')).toContainText('Étape 1 sur');
+    await expect(page.locator('body')).toHaveAttribute('data-tab', 'reglages');
     await page.goto('index.html');
     await expect(page.locator('#p-accueil')).toBeVisible();
     await expect(page.locator('#welcome')).toBeHidden();

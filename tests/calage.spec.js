@@ -54,7 +54,7 @@ test.describe('Calage avant de jouer', () => {
     await expect(page.locator('#cbDo')).toContainText('Écoute');
     await taperCalage(page, 120);
     await expect(page.locator('#cbDo')).toHaveText("C'est calé !", { timeout: 4000 });
-    await expect(page.locator('#cbRes')).toContainText('moyenne de tes 2 derniers calages');
+    await expect(page.locator('#cbRes')).toContainText('moyenne de tes 2 derniers réglages');
     const moyenne = parseInt((await page.locator('#offVal').textContent()).replace('+', ''), 10);
     expect(Math.abs(moyenne - 70)).toBeLessThan(30);
     await page.locator('#cbForget').click();

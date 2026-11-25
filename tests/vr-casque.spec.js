@@ -250,10 +250,10 @@ test('casque Quest 2 simulé : le stick enfoncé cale la batterie sous les bague
   expect((await vr(page)).padH).toBeLessThan(h1 - 0.1);
 
   // la hauteur réglée dans « Ma batterie » s'ajoute au calage
-  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('kitmenu'); v.menuPress('haut+'); v.menuPress('haut+'); });
+  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('kitmenu'); v.menuPress('placemenu'); v.menuPress('haut+'); v.menuPress('haut+'); });
   e = await ecart();
   expect(Math.abs(e.dy - 0.01)).toBeLessThan(0.01);
-  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('haut-'); v.menuPress('haut-'); });
+  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('haut-'); v.menuPress('haut-'); v.menuPress('back'); });
 
   // l'inclinaison (jouer allongé) : le calage tient aussi, la batterie inclinée
   await page.evaluate(() => window.__gm.vr().simPitch(45));
