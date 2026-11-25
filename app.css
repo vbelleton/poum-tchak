@@ -1175,3 +1175,16 @@ body[data-tab="mains"] .stage{display:none}
 @keyframes fs-hit{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 5px var(--acc)}}
 .fs-hit{animation:fs-hit .9s 3;border-radius:12px;outline:2px solid var(--acc);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){.fs-hit{animation:none}}
+
+/* ---- Une seule navigation : en bas, toujours là. Le haut ne sert qu'à choisir une page de la partie. ---- */
+.fs{bottom:calc(var(--bnav-h) + env(safe-area-inset-bottom,0px));padding-bottom:24px}
+body.fs-on .bnav{z-index:41}
+body.fs-on .grp[aria-current=page]:not(#g-cherche){color:var(--muted)}
+body.fs-on .grp[aria-current=page]:not(#g-cherche) svg{background:transparent;color:inherit}
+.tabs{gap:2px;border-bottom:0}
+.tabs [role=tab],.tabs [role=tab][aria-selected=true]{background:transparent;border:0;border-radius:0;box-shadow:none;height:var(--nav-h);padding:0 14px;color:var(--muted);font-weight:700;position:relative}
+.tabs [role=tab][aria-selected=true]{color:var(--ink)}
+.tabs [role=tab][aria-selected=true]::after{content:"";position:absolute;left:12px;right:12px;bottom:4px;height:3px;border-radius:3px;background:var(--acc)}
+body[data-tab="reglages"] .navbar,body[data-tab="reglages"] .navbar+.bnav{border-bottom:0}
+body[data-tab="reglages"] .navbar .tabs{display:none}
+body[data-tab="reglages"] .navbar{position:static}
