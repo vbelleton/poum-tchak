@@ -33,6 +33,7 @@ test('aperçu VR : le charleston seul se joue à la main, et le menu Effets règ
 
 test('aperçu VR : en « Sans échec », moins de pads quand ça coince, la musique baisse, puis tout revient', async ({ page }) => {
   test.setTimeout(90_000);
+  await page.addInitScript(() => { localStorage.setItem('poumtchak.vr.decor', 'nuit'); localStorage.setItem('poumtchak.vr.fantome', 'non'); });
   await entrer(page);
   await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('affmenu'); v.menuPress('thin:oui'); v.menuPress('mixOn:oui'); v.menuPress('missSnd:muet'); v.menuPress('back'); v.menuPress('lvl:difficile'); window.__gm.vrApi.set('rh', 'rock'); v.menuPress('tol:sansechec'); for (let i = 0; i < 6; i++) v.menuPress('bpm+'); });
   await page.evaluate(() => window.__gm.vr().menuPress('play'));
@@ -45,19 +46,29 @@ test('aperçu VR : en « Sans échec », moins de pads quand ça coince, la musi
   expect(legeres.length).toBeGreaterThan(0);
   expect(legeres.filter((id) => id === 'poum' || id === 'tchak')).toEqual([]);
   expect(await page.evaluate(() => window.__gm.on())).toBe(true); // Sans échec : la partie continue
-  // on joue juste : les pads reviennent un cran, et la musique remonte
-  await page.evaluate(async () => {
-    const g = window.__gm, v = g.vr(), ch = g.chart();
-    let n = 0;
-    for (const note of ch.notes) {
-      if (note.t < g.now() - 0.04 || note.light || note.done) continue;
-      while (g.on() && g.now() < note.t - 0.005) await new Promise((f) => setTimeout(f, 2));
-      if (!g.on() || note.light) continue;
-      v.simStrike(note.lane);
-      if (++n >= 60 || (g.vrApi.opts().cut === 0 && g.vrApi.opts().mix > 0.95)) break;
+  // on joue juste : chaque note frappée à son instant exact, un peu à l'avance (le rendu du casque simulé
+  // est lent et irrégulier sur une machine chargée : le robot ne peut pas viser au moment même), jusqu'à ce que les pads et la musique reviennent
+  const fin = await page.evaluate(async () => {
+    const g = window.__gm, ch = g.chart(), t0 = performance.now();
+    let revient = false, n = 0, cut = g.vrApi.opts().cut, textes = '', trace = [String(cut)];
+    const tapé = new Set();
+    while (g.on() && performance.now() - t0 < 40_000) {
+      const now = g.now();
+      for (const note of ch.notes) {
+        if (note.t > now + 0.6) continue;
+        if (note.done || note.light || tapé.has(note) || note.t < now - 0.08) continue;
+        tapé.add(note); g.vrApi.hit(note.lane, note.t); n++;
+      }
+      const o = g.vrApi.opts();
+      if (o.cut < cut) { revient = true; textes += g.pops().map((p) => p.txt).join('|'); }
+      if (o.cut !== cut) trace.push(o.cut + '@' + g.now()); cut = o.cut;
+      if (revient && o.cut === 0 && o.mix > 0.9) break;
+      await new Promise((f) => setTimeout(f, 2));
     }
+    return { trace, revient, textes, n, ...g.vrApi.opts() };
   });
-  expect(await page.evaluate(() => window.__gm.vrApi.opts().mix)).toBeGreaterThan(0.9);
-  const pops = await page.evaluate(() => window.__gm.pops().map((p) => p.txt));
-  expect(pops.some((t) => /revien/.test(t))).toBe(true);
+  expect(fin.revient).toBe(true);
+  expect(fin.textes).toMatch(/revien/);
+  expect(fin.cut).toBe(0);
+  expect(fin.mix).toBeGreaterThan(0.9);
 });
