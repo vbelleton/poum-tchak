@@ -26,6 +26,16 @@ test('casque : déplacer un pad, déplacer la batterie, gardé au retour', async
   await v(() => window.__gm.vr().simStrike(6));
   await expect.poll(async () => (await vr()).checked).toContain(6);
 
+  // le tom médium (couloir 3) incliné de 40° vers soi et 20° sur le côté : il répond toujours, droit dessus
+  expect(await v(() => window.__gm.vr().simPadTilt(3, 40, 20))).toBe(true);
+  expect((await vr()).padTilt[3]).toBeGreaterThan(40);
+  await v(() => window.__gm.vr().simStrike(3));
+  await expect.poll(async () => (await vr()).checked).toContain(3);
+  // et une frappe le long de sa peau inclinée (de côté, à 6 cm du centre) touche bien le tom
+  await v(() => window.__gm.vr().simPath(3, [[0.06, 0.08, 0, -20], [0.06, 0.02, 0, -5], [0.06, -0.03, 0, 10], [0.06, 0.1, 0, 60]]));
+  await expect.poll(async () => v(() => window.__gm.vr().simHits())).toContain('doum');
+  expect((await v(() => JSON.parse(localStorage.getItem('poumtchak.vr.kitperso')))).doum.length).toBe(8);
+
   // toute la batterie : 30 cm plus loin, 10 cm plus haut, tournée de 30°
   await v(() => window.__gm.vr().simKitGrab(0, 0.1, -0.3, 30));
   const c = await vr();
@@ -44,6 +54,8 @@ test('casque : déplacer un pad, déplacer la batterie, gardé au retour', async
   await v(() => window.__gm.vr().menuPress('lay:perso'));
   expect((await vr()).padR[6]).toBeCloseTo(0.14, 3);
 
+  // l'inclinaison revient avec la disposition Perso
+  expect((await vr()).padTilt[3]).toBeGreaterThan(40);
   // remettre : pads d'origine, batterie devant soi
   await v(() => window.__gm.vr().menuPress('placemenu'));
   await v(() => window.__gm.vr().menuPress('resetkit'));
@@ -51,6 +63,7 @@ test('casque : déplacer un pad, déplacer la batterie, gardé au retour', async
   await v(() => window.__gm.vr().menuPress('resetpads'));
   const d = await vr();
   expect(d.layout).toBe('standard');
+  expect(d.padTilt[3]).toBe(0);
   expect(d.padsWorld[6][0]).toBeCloseTo(a.padsWorld[6][0], 2);
 });
 
@@ -83,12 +96,18 @@ test('casque Quest 2 simulé : prendre un pad à la poignée, puis la batterie �
   await images(3);
   await page.evaluate(() => { const c = window.__dev.controllers.right.position; c.set(c.x + 0.2, c.y + 0.05, c.z); });
   await images(3);
+  const b0 = await vr();
+  // la main tourne de 30° vers la gauche (autour de l'axe avant) : le pad s'incline avec elle
+  await page.evaluate(() => { const q = window.__dev.controllers.right.quaternion, a = Math.PI / 12; q.set(0, 0, Math.sin(a), Math.cos(a)); });
+  await images(3);
   await page.evaluate(() => window.__dev.controllers.right.updateButtonValue('squeeze', 0));
   await images(3);
   const b = await vr();
   expect(b.layout).toBe('perso');
-  expect(b.padsWorld[4][0] - a.padsWorld[4][0]).toBeCloseTo(0.2, 1);
-  expect(b.padsWorld[4][1] - a.padsWorld[4][1]).toBeCloseTo(0.05, 1);
+  expect(b0.padsWorld[4][0] - a.padsWorld[4][0]).toBeCloseTo(0.2, 1);
+  expect(b0.padsWorld[4][1] - a.padsWorld[4][1]).toBeCloseTo(0.05, 1);
+  expect(b.padTilt[4]).toBeGreaterThan(20);
+  expect(b.padTilt[1]).toBe(0);
   expect(b.padsWorld[1]).toEqual(a.padsWorld[1]);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.vr.kitperso')).toum)).toBeTruthy();
 
