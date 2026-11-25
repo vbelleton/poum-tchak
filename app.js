@@ -3344,13 +3344,18 @@ function plsEdit(id,focus){
     '<button type="button" class="ib" data-a="up" data-i="'+i+'" aria-label="Monter"'+(i?'':' disabled')+'>↑</button>'+
     '<button type="button" class="ib" data-a="down" data-i="'+i+'" aria-label="Descendre"'+(i<pl.items.length-1?'':' disabled')+'>↓</button>'+
     '<button type="button" class="ib" data-a="del" data-i="'+i+'" aria-label="Retirer de la playlist">✕</button></li>').join('')+'</ol>':'<p class="hint">Aucun chant pour l\'instant : ajoute-les dans l\'ordre où tu veux les jouer.</p>';
-  h+='<label class="lab" for="plAdd">Ajouter un chant</label><select class="sm" id="plAdd" style="width:100%"><option value="">Choisis un chant…</option>'+songs.map(s=>'<option value="'+plsEsc(s.id)+'">'+plsEsc(s.label)+'</option>').join('')+'</select></div>';
+  h+='<label class="lab" for="plAdd">Ajouter un chant</label>'+(songs.length>6?'<input type="search" id="plQ" placeholder="Chercher un chant…" autocomplete="off" aria-label="Chercher un chant à ajouter" style="width:100%;margin:0 0 6px">':'')+'<select class="sm" id="plAdd" style="width:100%"><option value="">Choisis un chant…</option>'+songs.map(s=>'<option value="'+plsEsc(s.id)+'">'+plsEsc(s.label)+'</option>').join('')+'</select></div>';
   h+='<div class="row pr-btns"><button type="button" class="btn" id="plOk">C\'est prêt</button><button type="button" class="btn ghost" id="plDel">Supprimer la playlist</button></div>';
   sheetOpen(h);
   if(focus)setTimeout(()=>{const f=$(focus);if(f)f.focus({preventScroll:true});},80);
   const done=()=>{sheetClose();gmRender();};
   $('#plX').addEventListener('click',done);$('#plOk').addEventListener('click',done);
   $('#plName').addEventListener('input',e=>{pl.name=e.target.value.trim().slice(0,60)||'Playlist';plsSave();});
+  if($('#plQ'))$('#plQ').addEventListener('input',e=>{
+    const f=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),ws=f(e.target.value).split(/\s+/).filter(Boolean),sel=$('#plAdd');
+    const L=songs.filter(x=>ws.every(w=>f(x.label).includes(w)));
+    sel.innerHTML='<option value="">'+(L.length?'Choisis un chant ('+L.length+')…':'Aucun chant trouvé')+'</option>'+L.map(s=>'<option value="'+plsEsc(s.id)+'">'+plsEsc(s.label)+'</option>').join('');
+  });
   $('#plAdd').addEventListener('change',e=>{if(!e.target.value)return;pl.items.push(e.target.value);plsSave();plsEdit(id,'#plAdd');});
   if($('#plList'))$('#plList').addEventListener('click',e=>{
     const b=e.target.closest('[data-a]');if(!b)return;

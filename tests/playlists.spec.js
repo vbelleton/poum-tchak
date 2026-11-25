@@ -90,6 +90,10 @@ test('aperçu VR : le menu passe au-dessus de la grosse caisse, et « Suivant �
   await page.evaluate(() => window.__gm.pls.fin());
   await expect.poll(() => page.evaluate(() => window.__gm.vr().menuIds())).toContain('plnext');
   await page.evaluate(() => window.__gm.vr().menuPress('plnext'));
+  // « Suivant › » montre le chant d'après sans lancer la partie
+  expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
+  expect(await page.evaluate(() => window.__gm.on())).toBe(false);
+  await page.evaluate(() => window.__gm.vr().menuPress('play'));
   await page.waitForFunction(() => window.__gm.on());
   expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
 });
@@ -179,12 +183,53 @@ test('aperçu VR : « Précédent » et « Suivant » sont dans le menu, et auss
   await page.keyboard.press('p');
   await expect.poll(async () => await ids()).toContain('plnext');
   await page.evaluate(() => window.__gm.vr().menuPress('plnext'));
+  // la partie s'arrête, on voit le chant d'après dans le menu, sans le lancer
   await expect.poll(() => page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
-  await page.waitForFunction(() => window.__gm.on());
+  expect(await page.evaluate(() => window.__gm.on())).toBe(false);
   // au dernier chant, « Suivant » ne fait rien, « Précédent » revient
-  await page.keyboard.press('p');
   await page.evaluate(() => window.__gm.vr().menuPress('plnext'));
   expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
   await page.evaluate(() => window.__gm.vr().menuPress('plprev'));
-  await expect.poll(() => page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[0]);
+  expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[0]);
+  expect(await page.evaluate(() => window.__gm.on())).toBe(false);
+});
+
+test('aperçu VR : chercher un chant au clavier, et la liste défile en restant appuyé', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('index.html?vr=apercu');
+  await rubrique(page, 'Jeux');
+  await page.locator('#gmVR').click();
+  await expect(page.locator('#vrPreview')).toBeVisible();
+  const vr = () => page.evaluate(() => window.__gm.vr().debug());
+  const rh = () => page.evaluate(() => window.__gm.vrApi.opts().rh);
+  await expect.poll(async () => (await vr()).placed).toBe(true);
+  // rester appuyé sur ▶ : le chant change plusieurs fois tout seul
+  const r0 = await rh();
+  await page.evaluate(() => window.__gm.vr().menuHold('src+'));
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__gm.vr().menuRelease());
+  const r1 = await rh();
+  const n = await page.evaluate(() => { const s = window.__gm.vrApi.sources(); return s.findIndex((x) => x.id === window.__gm.vrApi.opts().rh); });
+  expect(r1).not.toBe(r0);
+  expect(n).toBeGreaterThanOrEqual(3);
+  // le clavier : « rock » ne garde que les rythmes qui contiennent ces lettres
+  await page.evaluate(() => window.__gm.vr().menuPress('chantsmenu'));
+  for (const c of 'ROCK') await page.evaluate((c) => window.__gm.vr().menuPress('k:' + c), c);
+  const ids = await page.evaluate(() => window.__gm.vr().menuIds());
+  expect(ids).toContain('q:0');
+  await page.evaluate(() => window.__gm.vr().menuPress('q:0'));
+  expect(await rh()).toMatch(/rock/i);
+  expect(await page.evaluate(() => window.__gm.on())).toBe(false);
+  expect(await page.evaluate(() => window.__gm.vr().menuIds())).toContain('play');
+});
+
+test('téléphone : la playlist se remplit avec une recherche', async ({ page }) => {
+  await rubrique(page, 'Jeux');
+  await page.locator('#gmPlNew').click();
+  await expect(page.locator('#plQ')).toBeVisible();
+  const avant = await page.locator('#plAdd option').count();
+  await page.locator('#plQ').fill('xyzzy');
+  await expect(page.locator('#plAdd option')).toHaveCount(1);
+  await page.locator('#plQ').fill('');
+  expect(await page.locator('#plAdd option').count()).toBe(avant);
 });

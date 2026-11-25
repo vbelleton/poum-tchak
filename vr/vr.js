@@ -618,6 +618,8 @@ export async function enter(api,{preview=false,autostart=null}={}){
       if(!mode)return;
       const mv={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
       if(mv){e.preventDefault();menuMove(mv[0],mv[1]);}
+      else if(S.sub==='chants'&&e.key==='Backspace'){e.preventDefault();menuDo('kdel');}
+      else if(S.sub==='chants'&&e.key.length===1&&!e.ctrlKey&&!e.metaKey){e.preventDefault();menuDo('k:'+e.key.toUpperCase());}
       else if(e.key==='Enter'||e.key===' '){e.preventDefault();menuDo(S.focus);}
       else if(e.key==='Escape'){e.preventDefault();if(mode==='pause')pause(false);else if(S.mini)S.mini=false;else if(S.sub)subBack();else exit();}
     };
@@ -626,11 +628,13 @@ export async function enter(api,{preview=false,autostart=null}={}){
       const r=cv.getBoundingClientRect(),ray=new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);
       const m=menuAt(ray.ray.origin,ray.ray.direction);
-      if(m&&m.hit){menuDo(m.id);return;}
+      if(m&&m.hit){menuDo(m.id);if(m.id&&REPEAT.test(m.id)){S.hold={st:'ptr',btn:0,id:m.id,last:performance.now(),n:0};S.ptrHeld=true;}return;}
       const hit=ray.intersectObjects(S.pads.map(p=>p.mesh),false)[0];
       if(hit)strike(S.pads.find(p=>p.mesh===hit.object),api.atPerf(e.timeStamp||performance.now()),1);
     };
     cv.addEventListener('pointerdown',S.ptrH);
+    S.ptrUp=()=>{if(S)S.ptrHeld=false;};
+    window.addEventListener('pointerup',S.ptrUp);
     cv.addEventListener('pointermove',e=>{
       if(!S)return;
       const r=cv.getBoundingClientRect(),ray=new THREE.Raycaster();
@@ -668,6 +672,7 @@ function cleanup(){
   if(s.afterExit)setTimeout(s.afterExit,0);
   if(s.spin)s.spin.dispose();
   if(s.keyH)document.removeEventListener('keydown',s.keyH);
+  if(s.ptrUp)window.removeEventListener('pointerup',s.ptrUp);
   if(s.resizeH)removeEventListener('resize',s.resizeH);
   if(s.preview&&s.canvas.parentNode)s.canvas.parentNode.removeChild(s.canvas);
   s.scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){[].concat(o.material).forEach(m=>{if(m.map)m.map.dispose();m.dispose();});}});
@@ -1202,13 +1207,13 @@ function buttons(t){
     const mode=menuMode();
     /* un bouton est lu une fois par image : on date le coup de maintenant, pas de l'instant
        d'affichage prévu de l'image (qui peut être un peu dans le futur) */
-    if(down(0)&&mode&&S.hover.get(st)){pulse(st,0.3,15);menuDo(S.hover.get(st));if(!S)return;}
+    if(down(0)&&mode&&S.hover.get(st)){const hid=S.hover.get(st);pulse(st,0.3,15);menuDo(hid);if(!S)return;if(REPEAT.test(hid))S.hold={st,btn:0,id:hid,last:t,n:0};}
     if(down(3))recenter();
     else if(down(0)){const p=S.api.opts().hhFoot&&st.hand==='left'?S.pads.find(x=>x.P.id==='tss'):S.pads[0];p.hitT=performance.now();strike(p,S.api.atPerf(Math.min(t,performance.now())),1);pulse(st,0.8,35);}
     if(!padGrab(st,now[1],down(1),t)&&st.hand==='right')menuGrab(st);
     if(st.drag)continue; /* le stick de cette manette règle la taille du pad tenu */
     if(down(4)){
-      if(mode){menuDo(S.focus);if(!S)return;}
+      if(mode){const fid=S.focus;menuDo(fid);if(!S)return;if(REPEAT.test(fid))S.hold={st,btn:4,id:fid,last:t,n:0};}
       else if(S.api.gm.on&&S.api.skip&&S.api.skip()){pulse(st,0.5,25);banner('Passé ⏭','ok',false);}
     }
     const ax=gp.axes&&gp.axes.length>2?gp.axes[2]:0,ay=gp.axes&&gp.axes.length>3?gp.axes[3]:0;
@@ -1239,6 +1244,14 @@ function buttons(t){
     }else if(Math.abs(ax)<0.3&&Math.abs(ay)<0.3){st.navT=0;st.navN=0;}
     continue_buttons(st,down,mode);if(!S)return;
   }
+}
+/* Rester appuyé sur ◀ ▶ ▲ ▼ ‹ › : au bout d'un instant, la liste défile toute seule, de plus en plus vite. */
+function holdTick(t){
+  const h=S.hold;if(!h)return;
+  const held=h.st==='ptr'?!!S.ptrHeld:!!(S.btnPrev.get(h.st)||[])[h.btn];
+  const id=h.btn===0?(h.st==='ptr'?S.hover.get('souris'):S.hover.get(h.st)):S.focus;
+  if(!held||id!==h.id||!menuMode()){S.hold=null;return;}
+  if(t-h.last>=(h.n<1?450:h.n<6?230:110)){h.last=t;h.n++;if(!S.busy)menuDo(h.id);}
 }
 /* B/Y : pause en partie, rouvrir le menu masqué, revenir du sous-menu, sinon quitter */
 function continue_buttons(st,down,mode){
@@ -1323,7 +1336,7 @@ function loop(t,frame){
     for(const st of S.sticks){const gp=st.src&&st.src.gamepad;if(gp)S.btnPrev.set(st,gp.buttons.map(b=>b.pressed));}
     if(S.spin.update(t))stopSpin();
   }
-  else if(S.placed){sticks(t);if(frame){rays();buttons(t);if(S)headKick(t,frame);}}
+  else if(S.placed){sticks(t);if(frame){rays();buttons(t);if(S)headKick(t,frame);}if(S&&S.hold)holdTick(t);}
   /* casque retiré ou menu du système ouvert : pause */
   if(S&&S.session&&gm.on&&!S.paused&&S.session.visibilityState&&S.session.visibilityState!=='visible')pause(true);
   if(!S)return;  /* les coups d'abord, puis les notes ratées */
@@ -1496,11 +1509,15 @@ function draw(t){
    - « pause » (en partie, après B/Y) : Reprendre, Recommencer, Menu.
    On vise avec la manette et on appuie sur la gâchette, ou on se déplace au stick et on valide avec A/X ;
    en aperçu, souris ou clavier. Tout est dessiné sur un canvas : chaque bouton garde son rectangle (en cm). */
-const MW=124,MH=108;
+const MW=124,MH=120;
+/* boutons qui défilent tout seuls quand on reste appuyé dessus */
+const REPEAT=/^(src[-+]|plprev|plnext|qup|qdn|bpm[-+]|ex[-+])$/;
+const KEYROWS=['1234567890','AZERTYUIOP','QSDFGHJKLM'];
+const qFold=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const KICKS={gachette:'Gâchette',auto:'Automatique',tete:'Hoche la tête'};
 const KICK_HINT={gachette:'Gâchette d\'une main (ou la pédale MIDI)',auto:'La grosse caisse joue toute seule : tu fais les mains',tete:'Un petit coup de tête vers le bas = grosse caisse'};
 function menuMode(){const gm=S.api.gm;return gm.on?(S.paused?'pause':null):S.mini?'mini':S.sub||'main';}
-function subBack(){if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
+function subBack(){if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
 function menuItems(mode){
   const {api}=S,it=[];
   if(mode==='mini'){it.push({id:'open',x:MW/2-16,y:MH-14,w:32,h:10,txt:'☰ Menu',big:true});return it;}
@@ -1557,6 +1574,23 @@ function menuItems(mode){
     it.push({id:'back',x:MW-28,y:63,w:23,h:10,txt:'‹ Retour'});
     return it;
   }
+  if(mode==='chants'){
+    const q=S.q||'',ws=qFold(q).split(/\s+/).filter(Boolean),src=api.sources();
+    const L=src.filter(x=>ws.every(w=>qFold(x.label).includes(w)));
+    S.qList=L;S.qOff=Math.max(0,Math.min(S.qOff||0,Math.max(0,L.length-5)));
+    it.push({t:'say',x:5,y:17,w:MW-10,h:6.5,txt:'Recherche : '+q+(Math.floor(performance.now()/500)%2?' ':'▏')});
+    const kw=(MW-10)/10;
+    KEYROWS.forEach((r,j)=>[...r].forEach((c,k)=>it.push({id:'k:'+c,x:5+k*kw,y:25+j*7.5,w:kw-1,h:6.5,txt:c})));
+    [...'WXCVBN'].forEach((c,k)=>it.push({id:'k:'+c,x:5+k*kw,y:47.5,w:kw-1,h:6.5,txt:c}));
+    it.push({id:'k: ',x:5+6*kw,y:47.5,w:2*kw-1,h:6.5,txt:'Espace'});
+    it.push({id:'kdel',x:5+8*kw,y:47.5,w:kw-1,h:6.5,txt:'⌫'});
+    it.push({id:'kclr',x:5+9*kw,y:47.5,w:kw-1,h:6.5,txt:'Vider'});
+    for(let r=0;r<5;r++){const x=L[S.qOff+r];if(x)it.push({id:'q:'+(S.qOff+r),x:5,y:56+r*7,w:MW-26,h:6.2,txt:x.label,on:x.id===api.opts().rh});}
+    it.push({id:'qup',x:MW-19,y:56,w:14,h:16,txt:'▲'});
+    it.push({id:'qdn',x:MW-19,y:74,w:14,h:16,txt:'▼'});
+    it.push({id:'back',x:30,y:93,w:MW-60,h:9,txt:'‹ Retour',big:true});
+    return it;
+  }
   if(mode==='spin'){
     [['spinthumb','Thumb Around'],['spinrev','Reverse Thumb Around'],['spintwirl','Entre les doigts'],['spinmoul','Moulinet'],
      ['spinreb','Rebond (main ouverte, puis doigts)'],['spinprise','Ma prise (pour les mains du jeu)'],['spinstart','Pratique libre']].forEach(([id,txt],i)=>
@@ -1603,8 +1637,10 @@ function menuItems(mode){
     return it;
   }
   row(19,'Chant');
+  const pn0=api.plNow&&api.plNow();
   it.push({id:'src-',x:30,y:19,w:8,h:H,txt:'◀'});
-  it.push({t:'val',x:39.5,y:19,w:MW-56,h:H,txt:cur.label+'  ('+(i+1)+'/'+src.length+')'});
+  it.push({t:'val',x:39.5,y:19,w:MW-72,h:H,txt:pn0?pn0.name+' · '+(pn0.i+1)+'/'+pn0.n+' : '+pn0.title:cur.label+'  ('+(i+1)+'/'+src.length+')'});
+  it.push({id:'chantsmenu',x:MW-31,y:19,w:16.5,h:H,txt:'Chercher'});
   it.push({id:'src+',x:MW-14,y:19,w:8,h:H,txt:'▶'});
   row(27,'Notes');seg(27,'lvl',o.levels,o.lvl);
   row(35,'Tolérance');seg(35,'tol',o.tols,o.tol);
@@ -1625,20 +1661,20 @@ function menuItems(mode){
   it.push({id:'mainsmenu',x:68.5,y:67,w:14,h:H,txt:'Mains ›'});
   it.push({id:'spinmenu',x:83.5,y:67,w:14,h:H,txt:'Spin ›'});
   it.push({id:'affmenu',x:98.5,y:67,w:14,h:H,txt:'Affichage ›'});
-  it.push({id:'import',x:113,y:67,w:MW-118,h:H,txt:'+ Chants'});
+  it.push({id:'import',x:94,y:88,w:MW-100,h:8,txt:'+ Chants'});
   it.push({id:'play',x:30,y:76,w:22,h:10,txt:S.busy?'Chargement…':'Jouer',big:true});
   const pn=api.plNow&&api.plNow();
   it.push({id:'rec',x:54,y:76,w:20,h:10,txt:api.rec()?'■ Garder':'● Écrire',on:api.rec()});
   /* playlist : « Précédent » et « Suivant » toujours là, éteints quand il n'y a pas de chant de ce côté */
   if(pn){
-    it.push({id:'plprev',x:30,y:87,w:22,h:9,txt:'‹ Précédent',dim:!pn.prev});
-    it.push({id:'plnext',x:54,y:87,w:20,h:9,txt:'Suivant ›',big:pn.done&&!!pn.next,dim:!pn.next});
+    it.push({id:'plprev',x:30,y:88,w:30,h:8,txt:'‹ Chant précédent',dim:!pn.prev});
+    it.push({id:'plnext',x:62,y:88,w:30,h:8,txt:'Chant suivant ›',big:pn.done&&!!pn.next,dim:!pn.next});
   }
   it.push({id:'mini',x:MW-49,y:76,w:21,h:10,txt:'Masquer'});
   it.push({id:'quit',x:MW-27,y:76,w:21,h:10,txt:'Quitter'});
   return it;
 }
-const FOCUS0={place:'back',main:'play',pause:'resume',mini:'open',kit:'back',mains:'mplay',exo:'explay',spin:'spinthumb'};
+const FOCUS0={chants:'k:E',place:'back',main:'play',pause:'resume',mini:'open',kit:'back',mains:'mplay',exo:'explay',spin:'spinthumb'};
 function drawMenu(mode){
   const {api}=S,p=S.menu;
   S.items=menuItems(mode);
@@ -1651,6 +1687,12 @@ function drawMenu(mode){
     title='Drumstick Spin';
     status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:'Mets tes mains devant le casque, mains suivies activées',c:'#97A1B2'};
     foot=[{t:'Thumb Around : le pouce pivote, lâche la pince, puis rattrape',c:'#C9D1DC'}];
+  }
+  else if(mode==='chants'){
+    const n=(S.qList||[]).length;
+    title='Chercher un chant';
+    status={t:n+' résultat'+(n>1?'s':'')+(S.qOff||n>5?'  ·  '+(Math.min(n,(S.qOff||0)+1))+'–'+Math.min(n,(S.qOff||0)+5):''),c:'#97A1B2'};
+    foot=[{t:'Vise une lettre, gâchette. ▲ ▼ : reste appuyé, ça défile tout seul.',c:'#C9D1DC'}];
   }
   else if(mode==='place'){
     title='Installer ma batterie';
@@ -1673,7 +1715,8 @@ function drawMenu(mode){
       nc>=S.pads.length?{t:'Tous les pads répondent ✓',c:'#7BE3A6'}:{t:'Vérifie tes pads : frappe chacun une fois ('+nc+'/'+S.pads.length+')',c:'#E8ECF2'},
       S.preview?{t:'Souris, ou flèches + Entrée · Échap : quitter · P : pause · B F D J K L : frapper',c:'#C9D1DC'}:
         {t:'Vise + gâchette, ou stick droit + A · stick gauche : se déplacer (poignée : incliner) · stick enfoncé : recaler · B/Y : quitter',c:'#C9D1DC'},
-      {t:api.midiText(),c:'#7BE3A6'}
+      {t:api.midiText(),c:'#7BE3A6'},
+      ...(mode==='main'?[{t:'◀ ▶ ‹ › : reste appuyé, la liste défile toute seule · Chercher : un clavier pour trouver un chant',c:'#97A1B2'}]:[])
     ];
   }
   const key=JSON.stringify([mode,S.items.map(x=>[x.txt,x.on]),hov,S.focus,status,foot]);
@@ -1699,7 +1742,7 @@ function drawMenu(mode){
     cx.strokeStyle=h||f?'#FFFFFF':b.on?'#8D9CFF':'#39414F';cx.lineWidth=h||f?5:2;cx.stroke();
     text(b.txt,cxm,cym+0.2,b.big?4.6:3.1,b.dim?'#5A6372':b.big?'#0B0E14':'#E8ECF2',b.big?800:700,b.w-1);
   }
-  foot.forEach((f,j)=>text(f.t,MW/2,91+j*5.5,2.8,f.c,600,MW-6));
+  {const y0=mode==='pause'?(api.plNow&&api.plNow()?86:75):mode==='chants'?104:100;foot.forEach((f,j)=>text(f.t,MW/2,y0+j*5.5,2.8,f.c,600,MW-6));}
   p.tex.needsUpdate=true;
 }
 /* Le stick (ou les flèches) déplace le bouton choisi : haut/bas d'une ligne, gauche/droite dans la ligne. */
@@ -1737,7 +1780,18 @@ function menuDo(id){
     if(!pn||!(id==='plnext'?pn.next:pn.prev))return;
     if(api.gm.on){pause(false);api.stop();}
     S.result=null;S.msg='';
-    if(id==='plnext'?api.plGo():api.plBack())start();
+    /* on regarde le chant d'à côté : rien ne démarre, « Jouer » valide */
+    if(id==='plnext'?api.plGo():api.plBack()){const n=api.plNow();S.msg=n?'Chant '+(n.i+1)+'/'+n.n+' : '+n.title+' · touche Jouer pour le lancer':'';}
+    return;
+  }
+  if(id==='chantsmenu'){S.sub='chants';S.q='';S.qOff=0;S.focus='k:E';return;}
+  if(id&&id.startsWith('k:')){S.q=((S.q||'')+id.slice(2)).slice(0,30);S.qOff=0;return;}
+  if(id==='kdel'){S.q=(S.q||'').slice(0,-1);S.qOff=0;return;}
+  if(id==='kclr'){S.q='';S.qOff=0;return;}
+  if(id==='qup'||id==='qdn'){S.qOff=Math.max(0,(S.qOff||0)+(id==='qdn'?1:-1));return;}
+  if(id&&id.startsWith('q:')){
+    const x=(S.qList||[])[+id.slice(2)];
+    if(x){api.set('rh',x.id);S.sub=false;S.focus='play';S.msg='Chant choisi : '+x.label+' · touche Jouer pour le lancer';}
     return;
   }
   if(id==='resume'){pause(false);return;}
@@ -1872,6 +1926,8 @@ export function simMenuMove(dx,dy,dz){if(S){S.menu.mesh.position.x+=dx;S.menu.me
 export function simRoll(deg){if(S)setRoll(deg*Math.PI/180);}
 export function simPitch(deg){if(S)setPitch(deg*Math.PI/180);}
 export function simTurn(dir){if(S)turnBy(dir>0?-TURN:TURN);}
+export function menuHold(id){if(S&&S.menu.mesh.visible){S.hover.set('souris',id);menuDo(id);S.hold={st:'ptr',btn:0,id,last:performance.now(),n:0};S.ptrHeld=true;}}
+export function menuRelease(){if(S){S.ptrHeld=false;}}
 export function menuPress(id){if(S&&S.menu.mesh.visible)menuDo(id);}
 export function menuIds(){return S?S.items.filter(b=>b.id).map(b=>b.id):[];}
 
