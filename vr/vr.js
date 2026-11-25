@@ -1488,7 +1488,7 @@ function draw(t){
     if(p.P.kick)m.position.z+=0.2;
   });
   /* score et jauge */
-  S.hud.mesh.visible=!!on;
+  S.hud.mesh.visible=!!on&&!S.paused;
   /* après une partie : le panneau des progrès, à droite du menu, tourné comme lui */
   const hist=!on&&S.result&&S.hist&&S.hist.length&&S.menu.mesh.visible?S.hist:null;
   S.histP.mesh.visible=!!hist;
