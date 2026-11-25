@@ -1509,6 +1509,11 @@ function menuItems(mode){
     it.push({id:'restart',x:20,y:44,w:(MW-44)/2,h:9,txt:'Recommencer'});
     it.push({id:'menu',x:24+(MW-44)/2,y:44,w:(MW-44)/2,h:9,txt:'Arrêter (menu)'});
     /* travailler un passage : reculer, avancer, boucler sur 4 mesures */
+    const pnp=api.plNow&&api.plNow();
+    if(pnp){
+      it.push({id:'plprev',x:20,y:68,w:(MW-44)/2,h:9,txt:'‹ Chant précédent',dim:!pnp.prev});
+      it.push({id:'plnext',x:24+(MW-44)/2,y:68,w:(MW-44)/2,h:9,txt:'Chant suivant ›',dim:!pnp.next});
+    }
     const bm=api.bars&&api.bars();
     if(bm){
       const w=(MW-44)/3;
@@ -1623,9 +1628,12 @@ function menuItems(mode){
   it.push({id:'import',x:113,y:67,w:MW-118,h:H,txt:'+ Chants'});
   it.push({id:'play',x:30,y:76,w:22,h:10,txt:S.busy?'Chargement…':'Jouer',big:true});
   const pn=api.plNow&&api.plNow();
-  if(pn&&pn.next)it.push({id:'plnext',x:54,y:76,w:20,h:10,txt:'Suivant ›',big:pn.done});
-  if(pn&&pn.prev)it.push({id:'plprev',x:30,y:87,w:22,h:9,txt:'‹ Précédent'});
-  else it.push({id:'rec',x:54,y:76,w:20,h:10,txt:api.rec()?'■ Garder':'● Écrire',on:api.rec()});
+  it.push({id:'rec',x:54,y:76,w:20,h:10,txt:api.rec()?'■ Garder':'● Écrire',on:api.rec()});
+  /* playlist : « Précédent » et « Suivant » toujours là, éteints quand il n'y a pas de chant de ce côté */
+  if(pn){
+    it.push({id:'plprev',x:30,y:87,w:22,h:9,txt:'‹ Précédent',dim:!pn.prev});
+    it.push({id:'plnext',x:54,y:87,w:20,h:9,txt:'Suivant ›',big:pn.done&&!!pn.next,dim:!pn.next});
+  }
   it.push({id:'mini',x:MW-49,y:76,w:21,h:10,txt:'Masquer'});
   it.push({id:'quit',x:MW-27,y:76,w:21,h:10,txt:'Quitter'});
   return it;
@@ -1674,7 +1682,7 @@ function drawMenu(mode){
   cx.clearRect(0,0,cv.width,cv.height);
   const box=(x,y,w,h,r)=>{cx.beginPath();if(cx.roundRect)cx.roundRect(x*k,y*k,w*k,h*k,r*k);else cx.rect(x*k,y*k,w*k,h*k);};
   if(mode!=='mini'){
-    const h=mode==='pause'?70:MH-1;
+    const h=mode==='pause'?(api.plNow&&api.plNow()?82:70):MH-1;
     cx.fillStyle='rgba(11,14,20,0.92)';box(0.5,0.5,MW-1,h,5);cx.fill();cx.strokeStyle='#39414F';cx.lineWidth=3;cx.stroke();
   }
   cx.textAlign='center';cx.textBaseline='middle';
@@ -1686,10 +1694,10 @@ function drawMenu(mode){
     if(b.t==='val'){text(b.txt,cxm,cym,3.2,'#E8ECF2',700,b.w-1);continue;}
     if(b.t==='say'){cx.fillStyle='#161B24';box(b.x,b.y,b.w,b.h,1.4);cx.fill();text(b.txt,cxm,cym+0.2,3.6,'#F2BB4A',800,b.w-2);continue;}
     const h=hov.includes(b.id),f=S.focus===b.id;
-    cx.fillStyle=b.big?(h||f?'#9BF0BF':'#7BE3A6'):b.on?'#2F4BD0':h?'#39414F':'#1D232E';
+    cx.fillStyle=b.dim?'#141922':b.big?(h||f?'#9BF0BF':'#7BE3A6'):b.on?'#2F4BD0':h?'#39414F':'#1D232E';
     box(b.x,b.y,b.w,b.h,1.6);cx.fill();
     cx.strokeStyle=h||f?'#FFFFFF':b.on?'#8D9CFF':'#39414F';cx.lineWidth=h||f?5:2;cx.stroke();
-    text(b.txt,cxm,cym+0.2,b.big?4.6:3.1,b.big?'#0B0E14':'#E8ECF2',b.big?800:700,b.w-1);
+    text(b.txt,cxm,cym+0.2,b.big?4.6:3.1,b.dim?'#5A6372':b.big?'#0B0E14':'#E8ECF2',b.big?800:700,b.w-1);
   }
   foot.forEach((f,j)=>text(f.t,MW/2,91+j*5.5,2.8,f.c,600,MW-6));
   p.tex.needsUpdate=true;
@@ -1724,6 +1732,14 @@ function menuDo(id){
   const {api}=S,o=api.opts();
   if(!id||S.busy)return;
   S.focus=id;S.autoNext=0;
+  if(id==='plnext'||id==='plprev'){
+    const pn=api.plNow&&api.plNow();
+    if(!pn||!(id==='plnext'?pn.next:pn.prev))return;
+    if(api.gm.on){pause(false);api.stop();}
+    S.result=null;S.msg='';
+    if(id==='plnext'?api.plGo():api.plBack())start();
+    return;
+  }
   if(id==='resume'){pause(false);return;}
   if(id==='restart'){pause(false);api.stop();S.result=null;start(S.kind);return;}
   if(id==='menu'){pause(false);api.stop();return;}
@@ -1732,7 +1748,6 @@ function menuDo(id){
   if(id==='open'){S.mini=false;return;}
   S.result=null;S.msg='';S.recalAt=0;
   if(id==='play'){start();return;}
-  if(id==='plnext'){if(api.plGo())start();return;}
   if(id==='recal'){S.recalAt=performance.now()+3000;return;}
   S.result=null;S.msg='';
   if(id==='rec'){const was=api.rec(),r=api.recToggle();S.msg=was?(r?'Gardé dans Mes grooves : « '+r+' ». Choisis-le dans Chant pour le rejouer.':'Rien d\'enregistré.'):'Un clic par temps : compte 4, puis joue. « ■ Garder » pour finir.';return;}
@@ -1751,7 +1766,6 @@ function menuDo(id){
   if(/^rep:/.test(id)){api.setExo('rep',+id.slice(4));return;}
   if(id==='spinmenu'){S.sub='spin';S.focus='spinstart';return;}
   if(id==='affmenu'){S.sub='aff';S.focus='back';return;}
-  if(id==='plprev'){if(api.plBack&&api.plBack())start();return;}
   if(id==='spinstart'){startSpin(null);return;}
   if(id==='spinthumb'){startSpin('thumb');return;}
   if(id==='spinrev'){startSpin('reverse');return;}
