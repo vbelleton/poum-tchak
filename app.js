@@ -3193,7 +3193,7 @@ const GM_CTL={glisser:'Glisser',incliner:'Incliner',frappe:'Frapper'};
 const GM_CTL_HINT={glisser:'Glisse le doigt pour amener la balle sur la tuile. Le coup sonne quand elle atterrit.',
   incliner:'Incline le téléphone à gauche ou à droite. Le coup sonne quand la balle atterrit.',
   frappe:'Tape à gauche (poum) ou à droite (tchak) au bon moment : c\'est le mode qui travaille le placement.'};
-const gm={on:false,midi:false,words:'oui',popAt:'pads',ambi:'rien',thin:false,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,
+const gm={on:false,midi:false,words:'oui',popAt:'pads',ambi:'rien',thin:false,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,
   songs:[],song:null,src:null,curBpm:90,count:[],busy:false,chart:null,t0:0,bi:0,cli:0,timer:0,raf:0,sc:null,gauge:1,flash:[],bursts:[],pops:[],nextMiss:0,ended:false,w:0,h:0,dpr:1,col:{}};
 try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(GM_INFO[o.game]&&o.game!=='vr')gm.game=o.game;
@@ -3211,8 +3211,10 @@ try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(['pads','haut','cache'].includes(o.popAt))gm.popAt=o.popAt;
   if(['rien','visuel','sons'].includes(o.ambi))gm.ambi=o.ambi;
   gm.thin=o.thin===true;
+  if(GM_MISS_SND[o.missSnd])gm.missSnd=o.missSnd;
+  gm.mixOn=o.mixOn===true;
 }}catch(e){}
-function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin}));}catch(e){}}
+function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin,missSnd:gm.missSnd,mixOn:gm.mixOn}));}catch(e){}}
 /* Reprise : par jeu, rythme ou chant, et nombre de notes. Le score d'alors est gardé avec le point de
    contrôle, et la mesure compte en numéro plutôt qu'en secondes pour survivre à un changement de tempo. */
 const GM_CK_KEY='poumtchak.jeux.reprises';
@@ -3749,7 +3751,7 @@ function gmStart(song,buffer,opt={}){
   const from=ck?c.bars[ck.at]:0;
   gm.ckFrom=ck?gmCkLabel(ck):null;
   ns.forEach(n=>{n.done=n.t<from-0.03;n.res=n.done?'old':'';n.at=null;n.light=false;n.lp=0;});
-  gm.thinOn=false;gm.thinR=[];gm.missRun=0;gm.ambiAt=-99;gmPlLiveRender();
+  gm.thinOn=false;gm.thinR=[];gm.missRun=0;gm.ambiAt=-99;gm.mix=1;gm.mixR=[];gm.cut=0;gm.cutAt=-99;gm.cutR=[];gmPlLiveRender();
   gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};
   if(ck)Object.assign(gm.sc,ck.sc,{streak:0,offs:(ck.sc.offs||[]).slice()});
   gm.sx=0;gm.vx=0;gm.tilt0=null;gm.tiltSeen=false;gm.fallAt=null;
@@ -3907,14 +3909,14 @@ function gmHalt(why){
 function gmTick(){
   const c=gm.chart,lim=ctx.currentTime+0.12;
   while(gm.cli<gm.sched.length&&gmToCtx(gm.sched[gm.cli].t)<lim){const b=gm.sched[gm.cli++];if(!b.mute)clickSound(Math.max(ctx.currentTime,gmToCtx(b.t)),b.accent);}
-  while(gm.bi<c.backing.length&&gmToCtx(c.backing[gm.bi].t)<lim){const b=c.backing[gm.bi++];voice(b.id,Math.max(ctx.currentTime,gmToCtx(b.t)),VEL[b.vel]);}
+  while(gm.bi<c.backing.length&&gmToCtx(c.backing[gm.bi].t)<lim){const b=c.backing[gm.bi++];voice(b.id,Math.max(ctx.currentTime,gmToCtx(b.t)),VEL[b.vel]*(gm.mixOn?gm.mix:1));}
   if(gm.thinOn)for(let i=gm.nextMiss;i<c.notes.length;i++){const n=c.notes[i],ct=gmToCtx(n.t);if(ct>=lim)break;if(n.light&&!n.lp){n.lp=1;if(!gm.song)voice(n.id,Math.max(ctx.currentTime,ct),VEL[n.vel]||0.8);}}
   while(gm.buffer&&c.clips&&gm.clipI<c.clips.length&&gmToCtx(c.clips[gm.clipI].t)<ctx.currentTime+0.2)gmClip(c.clips[gm.clipI++]);
 }
 /* Écoute puis rejoue : un morceau du chant, avec un fondu très court pour éviter le clac. */
 function gmClip(cl){
   const at=Math.max(ctx.currentTime+0.01,gmToCtx(cl.t)),g=ctx.createGain(),src=ctx.createBufferSource(),end=at+cl.dur/gm.rate;
-  const v=cl.vol||0.65;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(v,at+0.015);g.gain.setValueAtTime(v,end-0.03);g.gain.linearRampToValueAtTime(0,end);
+  const v=(cl.vol||0.65)*(gm.mixOn?gm.mix:1);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(v,at+0.015);g.gain.setValueAtTime(v,end-0.03);g.gain.linearRampToValueAtTime(0,end);
   src.buffer=gm.buffer;src.playbackRate.value=gm.rate;src.connect(g);g.connect(master);src.start(at,cl.off,cl.dur);
   gm.clipSrcs.push(src);src.onended=()=>{gm.clipSrcs=gm.clipSrcs.filter(x=>x!==src);};
 }
@@ -3949,7 +3951,7 @@ function gmFaster(){
   gm.slowRate=Math.round((gm.slowRate+0.1)*10)/10;gmRateNow();
 }
 function gmAdapt(kind){
-  gmThinCheck(kind);
+  gmThinCheck(kind);gmCutCheck(kind);gmMixMove(kind);
   if(!gm.slow||gm.chart.kind==='echo'||gm.ended)return;
   const R=gm.recent;R.push(kind==='miss'||kind==='extra'?0:1);
   if(R.length>12)R.shift();
@@ -4085,9 +4087,14 @@ function gmHit(lane,at,withSound){
     const d=at-n.t;
     if(Math.abs(d)<Math.abs(bd)){bd=d;best=n;}
   }
-  const sc=gm.sc;
-  if(withSound)voice(best&&Math.abs(bd)<=win?best.id:GM_LANES[gm.game][lane].ids[0]||'tss',ctx.currentTime,(best?VEL[best.vel]:0.6)*(gm.song?0.75:1));
-  if(best&&Math.abs(bd)<=win){
+  const sc=gm.sc,ok=best&&Math.abs(bd)<=win;
+  /* un coup à côté (aucune note à ce moment) : le son du pad, plus doux, un son « raté » ou rien, au choix.
+     Avant la première note, ou pendant l'écoute de « Écoute puis rejoue », on entend toujours le pad. */
+  const free=!ok&&(at<gm.firstT-win||(gm.chart.rounds&&!gm.chart.rounds.some(x=>at>=x.play-win&&at<=x.end+win)));
+  const ms=ok||free?'pad':gm.missSnd;
+  if(withSound&&ms==='rate')gmMissSound(ctx.currentTime);
+  else if(withSound&&ms!=='muet')voice(ok?best.id:GM_LANES[gm.game][lane].ids[0]||'tss',ctx.currentTime,(best?VEL[best.vel]:0.6)*(gm.song?0.75:1)*(ms==='doux'?0.3:1));
+  if(ok){
     const v=gmVerdict(bd*1000,GM_TOL[gm.tol].win*(gm.chart.winK||1));
     best.done=true;best.res=v.k;best.at=at;
     sc[v.k]++;sc.offs.push(bd*1000);(sc.byLane||(sc.byLane={}))[lane]=(sc.byLane[lane]||[]).concat(bd*1000);gmGaugeMove(v.k);
@@ -4702,6 +4709,56 @@ function gmThinCheck(kind){
   }
   if(k){gm.thinOn=true;gm.pops.push({t:now,lane:gm.chart.nLanes>>1,txt:'Moins de notes',kind:'warn'});}
 }
+/* Le son d'un coup à côté : un « toc » sourd et court, comme une baguette sur le bord en bois. */
+const GM_MISS_SND={pad:'Son du pad',doux:'Plus doux',rate:'Son « raté »',muet:'Muet'};
+function gmMissSound(t){
+  if(!ctx)return;
+  const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();
+  o.type='square';o.frequency.setValueAtTime(190,t);o.frequency.exponentialRampToValueAtTime(90,t+0.09);
+  f.type='lowpass';f.frequency.value=700;
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.35,t+0.004);g.gain.exponentialRampToValueAtTime(0.0001,t+0.12);
+  o.connect(f);f.connect(g);g.connect(master||ctx.destination);o.start(t);o.stop(t+0.14);
+}
+/* La musique suit mon jeu : sur les 10 derniers coups, la part de coups justes règle le volume de
+   l'accompagnement (le chant, ou la batterie d'accompagnement) entre 35 % et 100 %. Rien ne change au score. */
+function gmMixMove(kind){
+  if(!gm.mixOn)return;
+  const R=gm.mixR||(gm.mixR=[]);R.push(kind==='miss'||kind==='extra'?0:kind==='approx'?0.6:1);if(R.length>10)R.shift();
+  if(R.length<4)return;
+  const form=R.reduce((a,b)=>a+b,0)/R.length;
+  gm.mix=0.35+0.65*Math.max(0,Math.min(1,(form-0.3)/0.55));
+  if(gm.srcGain&&ctx)gm.srcGain.gain.setTargetAtTime(0.9*gm.mix,ctx.currentTime,0.5);
+}
+/* Moins de pads quand ça coince (VR) : 4 ratés sur les 6 derniers coups, et les pads « en plus » (toms,
+   cymbales…) sont joués par l'appli : il reste grosse caisse, caisse claire et charleston, puis grosse
+   caisse et caisse claire. 11 coups justes sur 12 (et 2 mesures au moins) rendent un cran. Indépendant
+   du niveau de notes et de la tolérance : marche aussi en « Sans échec ». */
+const GM_CUT=[null,['poum','tchak','tss','tchaa'],['poum','tchak']];
+function gmCutApply(step){
+  const from=gmNow()+0.9,keep=GM_CUT[step];let k=0;
+  for(const n of gm.chart.notes){
+    if(n.t<from||n.done)continue;
+    const off=!!keep&&!keep.includes(n.id);
+    if(off&&!n.light){n.light=true;n.cut=true;n.lp=0;k++;}
+    else if(!off&&n.cut){n.light=false;n.cut=false;k++;}
+  }
+  return k;
+}
+function gmCutCheck(kind){
+  if(!gm.thin||gm.game!=='vr'||gm.chart.kind==='echo'||gm.loop||gm.chart.mains||gm.chart.exo)return;
+  const R=gm.cutR||(gm.cutR=[]);R.push(kind==='miss'||kind==='extra'?0:1);if(R.length>12)R.shift();
+  const now=gmNow(),lane=gm.chart.nLanes>>1;
+  if(now-gm.cutAt<2*gm.chart.barDur)return;
+  if(gm.cut<GM_CUT.length-1&&R.slice(-6).filter(x=>!x).length>=4){
+    /* un cran qui n'enlève rien (le chant n'a que ces pads) : on passe au suivant */
+    let s=gm.cut,k=0;while(!k&&s<GM_CUT.length-1){s++;k=gmCutApply(s);}
+    R.length=0;gm.cutAt=now;
+    if(k){gm.cut=s;gm.thinOn=true;gm.pops.push({t:now,lane,txt:s>1?'Juste grosse caisse et caisse claire':'Moins de pads',kind:'warn'});}
+  }else if(gm.cut>0&&R.length>=12&&R.filter(Boolean).length>=11){
+    R.length=0;gm.cutAt=now;gm.cut--;gmCutApply(gm.cut);
+    gm.pops.push({t:now,lane,txt:gm.cut?'Le charleston revient !':'Tous les pads reviennent !',kind:'ok'});gmCheer(gm.cut?1:2);
+  }
+}
 function gmPlLiveRender(){
   const c=plsCur();$('#gmPlTop').hidden=!c;$('#gmPlLive').hidden=!c||c.i+1>=c.L.length||gm.game==='vr';
   if(c)$('#gmPlTop').textContent='Playlist · chant '+(c.i+1)+'/'+c.L.length;
@@ -4967,7 +5024,7 @@ const vrApi={
     gm.paused=!!on;
     if(on)ctx.suspend().catch(()=>{});else ctx.resume().catch(()=>{});
   },
-  opts(){const s=gmCurSong(),c=plsCur();return {sound:state.sound,sounds:SOUNDS,kick:vrKick,hhFoot:vrHHFoot,rh:c?'pl:'+c.pl.id:gm.rh,lvl:gm.lvl,tol:gm.tol,bpm:gm.bpm,slow:gm.slow,echo:vrEcho,songBpm:s?Math.round(s.bpm):0,levels:GM_LEVELS,tols:Object.fromEntries(Object.entries(GM_TOL).map(([k,v])=>[k,v.label]))};},
+  opts(){const s=gmCurSong(),c=plsCur();return {sound:state.sound,sounds:SOUNDS,kick:vrKick,hhFoot:vrHHFoot,rh:c?'pl:'+c.pl.id:gm.rh,lvl:gm.lvl,tol:gm.tol,bpm:gm.bpm,slow:gm.slow,echo:vrEcho,ambi:gm.ambi,thin:gm.thin,mixOn:gm.mixOn,missSnd:gm.missSnd,missSnds:GM_MISS_SND,cut:gm.cut,mix:gm.mix,songBpm:s?Math.round(s.bpm):0,levels:GM_LEVELS,tols:Object.fromEntries(Object.entries(GM_TOL).map(([k,v])=>[k,v.label]))};},
   set(k,v){
     if(gm.on)return;
     if(k==='rh'&&typeof v==='string'){if(v.startsWith('pl:'))plsStart(v.slice(3));else{gm.rh=v;gm.pl=null;}}
@@ -4978,6 +5035,10 @@ const vrApi={
     else if(k==='echo'){vrEcho=!!v;try{localStorage.setItem(VR_ECHO_KEY,vrEcho?'1':'0');}catch(e){}}
     else if(k==='sound'&&SOUNDS[v])setSound(v,true);
     else if(k==='kick'&&['gachette','charley','auto','tete'].includes(v)){if(v==='charley'){v='gachette';vrHHFoot=true;}vrKick=v;try{localStorage.setItem(VR_KICK_KEY,v);localStorage.setItem(VR_HHF_KEY,vrHHFoot?'1':'0');}catch(e){}}
+    else if(k==='ambi'&&['rien','visuel','sons'].includes(v))gm.ambi=v;
+    else if(k==='thin')gm.thin=!!v;
+    else if(k==='mixOn')gm.mixOn=!!v;
+    else if(k==='missSnd'&&GM_MISS_SND[v])gm.missSnd=v;
     else if(k==='hhFoot'){vrHHFoot=!!v;try{localStorage.setItem(VR_HHF_KEY,vrHHFoot?'1':'0');}catch(e){}}
     gmSave();
   },
