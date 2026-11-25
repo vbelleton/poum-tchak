@@ -77,7 +77,7 @@ const LAYOUTS={standard:'Standard',gaucher:'Gaucher',compacte:'Compacte',large:'
 const PERSO_KEY='poumtchak.vr.kitperso';
 function loadPerso(){try{const o=JSON.parse(localStorage.getItem(PERSO_KEY)||'null');if(o&&typeof o==='object')return o;}catch(e){}return null;}
 function savePerso(){
-  const o={};for(const p of S.pads)o[p.P.id]=[p.P.x,p.P.y,p.P.z,p.P.r].map(v=>Math.round(v*1000)/1000);
+  const o={};for(const p of S.pads){const q=p.g.quaternion;o[p.P.id]=[p.P.x,p.P.y,p.P.z,p.P.r,q.x,q.y,q.z,q.w].map(v=>Math.round(v*1000)/1000);}
   try{localStorage.setItem(PERSO_KEY,JSON.stringify(o));}catch(e){}
 }
 const STYLES={pads:'Pads',noir:'Noir',rouge:'Rouge',bleu:'Bleu',bois:'Bois'};
@@ -85,13 +85,18 @@ const FINISH={noir:0x1B1C21,rouge:0x9A1E26,bleu:0x1F4596,bois:0x8F5D2C};
 const CYMBALS=new Set(['tss','psch']);
 const L_KEY='poumtchak.vr.disposition',ST_KEY='poumtchak.vr.style';
 function loadPick(key,set,def){try{const v=localStorage.getItem(key);if(set[v])return v;}catch(e){}return def;}
+/* l'orientation d'un pad (null : à plat). p.tilted évite les calculs pour un pad à plat. */
+function padTurn(p,q){
+  if(q)p.g.quaternion.copy(q);else p.g.quaternion.identity();
+  p.tilted=!!q&&Math.abs(p.g.quaternion.w)<0.99995;
+}
 function applyLayout(){
   const L=S.layout,f=L==='large'?1.2:1,pp=L==='perso'?loadPerso():null;
   for(const p of S.pads){
     const P=p.P;let x=P.bx,z=P.bz;
     const q=pp&&pp[P.id];
-    if(q){P.x=q[0];P.y=q[1];P.z=q[2];P.r=q[3];const k=P.r/P.br;p.g.scale.setScalar(k);p.lane.scale.x=k;continue;}
-    P.y=P.by;
+    if(q){P.x=q[0];P.y=q[1];P.z=q[2];P.r=q[3];const k=P.r/P.br;p.g.scale.setScalar(k);p.lane.scale.x=k;padTurn(p,q.length>=8&&!P.kick?new THREE.Quaternion(q[4],q[5],q[6],q[7]).normalize():null);continue;}
+    P.y=P.by;padTurn(p,null);
     if(L==='compacte'){x*=0.8;z*=0.85;}
     else if(L==='large'){x*=1.18;z*=1.1;}
     if(L==='gaucher')x=-x;
@@ -826,7 +831,9 @@ function padPose(p){
     else{
       p.g.position.set(P.x,S.padH+P.y,P.z);p.base.copy(p.g.position);
       p.dir.set(P.x*0.9,0.28,-1).normalize();
-      const h=S.padH+P.y,f=p.g.scale.y;P.stand.scale.y=h/f;P.stand.position.y=-h/2/f;
+      const h=S.padH+P.y,f=p.g.scale.y;P.stand.scale.y=h/f;P.stand.position.set(0,-h/2/f,0);
+      /* pad incliné : le pied reste droit, sous le centre du pad */
+      if(p.tilted){_qi.copy(p.g.quaternion).invert();P.stand.quaternion.copy(_qi);P.stand.position.applyQuaternion(_qi);}else P.stand.quaternion.identity();
     }
     /* la bande du couloir, à plat le long de la direction des notes */
     const mid=p.base.clone().addScaledVector(p.dir,FAR/2);
@@ -917,6 +924,7 @@ function menuGrab(st){
 function placing(){return S.sub==='place'&&!S.api.gm.on;}
 const _pw=new THREE.Vector3(),_pc=new THREE.Vector3(),_pq=new THREE.Quaternion(),_ps=new THREE.Vector3(),_pr=new THREE.Ray(),_pm=new THREE.Matrix4();
 const ctlOf=st=>st.ray||st.grip;
+const _kq=new THREE.Quaternion(),_pn=new THREE.Vector3();
 function padUnder(st){
   let best=null,bd=Infinity;
   st.tip.getWorldPosition(_pw);
@@ -936,7 +944,7 @@ function padGrab(st,held,pressed,t){
     if(!pressed||!placing()||S.twoGrip||!st.src)return false;
     const p=padUnder(st);if(!p)return false;
     const c=ctlOf(st);c.updateMatrixWorld(true);p.g.updateMatrixWorld(true);
-    st.drag={p,off:c.matrixWorld.clone().invert().multiply(p.g.matrixWorld),start:[p.P.x,p.P.y,p.P.z,p.P.r],t};
+    st.drag={p,off:c.matrixWorld.clone().invert().multiply(p.g.matrixWorld),start:[p.P.x,p.P.y,p.P.z,p.P.r],q0:p.tilted?p.g.quaternion.clone():null,t};
     p.padMat.emissiveIntensity=0.5;pulse(st,0.4,20);
     S.msg=S.api.word(p.P.id)+' : déplace-le, puis lâche';
     return true;
@@ -946,6 +954,12 @@ function padGrab(st,held,pressed,t){
   _pm.copy(c.matrixWorld).multiply(d.off).decompose(_pw,_pq,_ps);
   S.kit.updateMatrixWorld(true);S.kit.worldToLocal(_pw);
   movePad(p,_pw.x,_pw.y-S.padH,_pw.z);
+  /* l'orientation suit la main (pas pour la grosse caisse), au plus 80° de la position à plat */
+  if(!P.kick){
+    S.kit.getWorldQuaternion(_kq);_pq.premultiply(_kq.invert());
+    _pn.set(0,1,0).applyQuaternion(_pq);
+    if(_pn.y>0.17){padTurn(p,_pq);padPose(p);}
+  }
   /* le stick de la même manette : la taille */
   const gp=st.src.gamepad,ay=gp&&gp.axes&&gp.axes.length>3?gp.axes[3]:0,dt=Math.min(0.05,Math.max(0,(t-d.t)/1000));d.t=t;
   if(Math.abs(ay)>0.3)sizePad(p,P.r*(1-ay*0.8*dt));
@@ -964,7 +978,7 @@ function sizePad(p,r){
 function dropPad(st,cancel){
   const d=st.drag;if(!d)return;st.drag=null;
   const p=d.p;p.padMat.emissiveIntensity=0.12;
-  if(cancel){movePad(p,d.start[0],d.start[1],d.start[2]);sizePad(p,d.start[3]);}
+  if(cancel){padTurn(p,d.q0);movePad(p,d.start[0],d.start[1],d.start[2]);sizePad(p,d.start[3]);}
   toPerso();savePerso();
   S.msg=cancel?'':S.api.word(p.P.id)+' posé · disposition Perso gardée';
 }
@@ -1156,11 +1170,22 @@ function sticks(t){
 /* Entre deux pads proches (le second est à moins de 25 % plus loin, en rayons, que le premier), on choisit
    celui que le chant attend à ce moment ; si les deux, ou aucun, sont attendus, le plus proche. */
 const AMBIG=1.25;
-function owner(x,z,at){
+/* Un pad peut être incliné (Installer) : on lit la baguette dans le repère du pad, où sa peau est à plat.
+   padLoc : point de la batterie -> repère du pad (sans échelle) ; y = hauteur au-dessus du centre, le long de la normale. */
+const _qi=new THREE.Quaternion();
+function padLoc(p,v,out){
+  out.copy(v).sub(p.g.position);
+  if(p.tilted){_qi.copy(p.g.quaternion).invert();out.applyQuaternion(_qi);}
+  return out;
+}
+const _ol=new THREE.Vector3(),_ov=new THREE.Vector3();
+function owner(x,z,at,y){
   let best=null,bd=Infinity,sec=null,sd=Infinity;
   for(const p of S.pads){
     if(p.P.kick)continue;
-    const d=Math.hypot(x-p.g.position.x,z-p.g.position.z)/p.P.r;
+    let d;
+    if(p.tilted&&y!=null){padLoc(p,_ov.set(x,y,z),_ol);d=Math.hypot(_ol.x,_ol.z)/p.P.r;}
+    else d=Math.hypot(x-p.g.position.x,z-p.g.position.z)/p.P.r;
     if(d<bd){sec=best;sd=bd;bd=d;best=p;}
     else if(d<sd){sd=d;sec=p;}
   }
@@ -1189,6 +1214,8 @@ function hitPad(st,p,at,vy){
   pulse(st,0.35-vy/6,22);
   return true;
 }
+const _rn=new THREE.Vector3(),_rq=new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI/2,0,0));
+const _la=new THREE.Vector3(),_lb=new THREE.Vector3(),_lc=new THREE.Vector3();
 function sticksAt(st,t){
   /* un instant qui recule (deux horloges d'images, comme dans un simulateur) ferait perdre le coup :
      on garde des instants croissants */
@@ -1200,28 +1227,31 @@ function sticksAt(st,t){
       /* au plus un coup par baguette et par image : le premier pad traversé (le plus haut) */
       let done=false;
       for(const p of padsByHeight()){
-        const top=p.g.position.y+0.02,P=p.P;
+        const top=0.02,P=p.P;
+        /* la pointe avant (a), maintenant (b) et à l'image d'avant (c), dans le repère du pad */
+        const a=padLoc(p,st.prev,_la),b=padLoc(p,cur,_lb);
         const armed=st.armed.get(p)!==false;
         if(!armed){
-          if(cur.y>top+REARM||Math.hypot(cur.x-p.g.position.x,cur.z-p.g.position.z)>P.r*1.6)st.armed.set(p,true);
+          if(b.y>top+REARM||Math.hypot(b.x,b.z)>P.r*1.6)st.armed.set(p,true);
           continue;
         }
         if(done)continue;
-        const vyNow=dt>0?(cur.y-st.prev.y)/dt:0;
+        const vyNow=dt>0?(b.y-a.y)/dt:0;
+        const vyPrev=st.p2&&st.prevT>st.p2T?(a.y-padLoc(p,st.p2,_lc).y)/((st.prevT-st.p2T)/1000):0;
         /* coup rapide qui remonte avant de traverser (entre deux images) : la pointe descendait vite,
            elle remonte maintenant, et son point le plus bas est tout près de la surface */
-        if(st.prev.y>top&&st.prev.y<top+0.03&&(st.vy||0)<MIN_VY*1.5&&vyNow>=0&&owner(st.prev.x,st.prev.z,S.api.atPerf(st.prevT))===p){
+        if(a.y>top&&a.y<top+0.03&&vyPrev<MIN_VY*1.5&&vyNow>=0&&owner(st.prev.x,st.prev.z,S.api.atPerf(st.prevT),st.prev.y)===p){
           if(!canHit(st,p,st.prevT))continue;
-          done=hitPad(st,p,st.prevT,st.vy);
+          done=hitPad(st,p,st.prevT,vyPrev);
           continue;
         }
-        if(st.prev.y>top&&cur.y<=top){
-          const f=(st.prev.y-top)/Math.max(1e-6,st.prev.y-cur.y);
-          const x=st.prev.x+(cur.x-st.prev.x)*f,z=st.prev.z+(cur.z-st.prev.z)*f;
-          if(owner(x,z,S.api.atPerf(st.prevT+(t-st.prevT)*f))!==p)continue;
-          const vy=dt>0?(cur.y-st.prev.y)/dt:-1;
+        if(a.y>top&&b.y<=top){
+          const f=(a.y-top)/Math.max(1e-6,a.y-b.y);
+          const x=st.prev.x+(cur.x-st.prev.x)*f,y=st.prev.y+(cur.y-st.prev.y)*f,z=st.prev.z+(cur.z-st.prev.z)*f;
+          if(owner(x,z,S.api.atPerf(st.prevT+(t-st.prevT)*f),y)!==p)continue;
+          const vy=dt>0?(b.y-a.y)/dt:-1;
           if(vy>MIN_VY)continue;
-          const vh=dt>0?Math.hypot(cur.x-st.prev.x,cur.z-st.prev.z)/dt:0;
+          const vh=dt>0?Math.hypot(b.x-a.x,b.z-a.z)/dt:0;
           if(-vy<SLOPE*vh){S.rejected=(S.rejected||0)+1;continue;}
           const atMs=st.prevT+(t-st.prevT)*f;
           if(!canHit(st,p,atMs))continue;
@@ -1229,7 +1259,7 @@ function sticksAt(st,t){
         }
       }
     }
-    if(st.prev){const dt=(t-st.prevT)/1000;st.vy=dt>0?(cur.y-st.prev.y)/dt:0;}
+    if(st.prev){const dt=(t-st.prevT)/1000;st.vy=dt>0?(cur.y-st.prev.y)/dt:0;st.p2=st.prev;st.p2T=st.prevT;}else st.p2=null;
     st.prev=cur;st.prevT=t;
   }
 }
@@ -1247,7 +1277,8 @@ function buttons(t){
     /* un bouton est lu une fois par image : on date le coup de maintenant, pas de l'instant
        d'affichage prévu de l'image (qui peut être un peu dans le futur) */
     if(down(0)&&mode&&S.hover.get(st)){const hid=S.hover.get(st);pulse(st,0.3,15);menuDo(hid);if(!S)return;if(REPEAT.test(hid))S.hold={st,btn:0,id:hid,last:t,n:0};}
-    if(down(3))recenter();
+    if(down(3)&&st.drag){padTurn(st.drag.p,null);padPose(st.drag.p);const p=st.drag.p;p.g.updateMatrixWorld(true);st.drag.off=ctlOf(st).matrixWorld.clone().invert().multiply(p.g.matrixWorld);S.msg=S.api.word(p.P.id)+' remis à plat';}
+    else if(down(3))recenter();
     else if(down(0)){const p=S.api.opts().hhFoot&&st.hand==='left'?S.pads.find(x=>x.P.id==='tss'):S.pads[0];p.hitT=performance.now();strike(p,S.api.atPerf(Math.min(t,performance.now())),1);pulse(st,0.8,35);}
     if(!padGrab(st,now[1],down(1),t)&&st.hand==='right')menuGrab(st);
     if(st.drag)continue; /* le stick de cette manette règle la taille du pad tenu */
@@ -1474,7 +1505,7 @@ function draw(t){
     const b=bursts[i];r.visible=!!b;if(!b)return;
     const p=pads[b.lane],a=(now-b.t)/0.3;
     r.position.copy(p.g.position);
-    if(p.P.kick){r.position.z+=0.2;r.rotation.set(0,0,0);}else{r.position.y+=0.03;r.rotation.set(Math.PI/2,0,0);}
+    if(p.P.kick){r.position.z+=0.2;r.rotation.set(0,0,0);}else{r.position.add(_rn.set(0,0.03,0).applyQuaternion(p.g.quaternion));r.quaternion.copy(p.g.quaternion).multiply(_rq);}
     r.scale.setScalar(p.P.r*(1+0.6*a));r.material.color.set(COL[b.id]||'#fff');r.material.opacity=1-a;
   });
   /* mots : Parfait, Bien, Raté… au-dessus du pad */
@@ -1651,7 +1682,7 @@ function menuItems(mode){
   }
   if(mode==='place'){
     ['Un pad : serre la poignée la baguette dedans (ou vise-le de loin), bouge, lâche.',
-     'En le tenant, stick haut / bas : plus grand / plus petit.',
+     'En le tenant : tourne la main pour l\'incliner · stick haut / bas : taille · stick enfoncé : à plat.',
      'Toute la batterie : serre les deux poignées, puis avance, monte ou tourne les mains.',
      'Frappe les pads pour essayer. Tout est gardé.'].forEach((l,j)=>it.push({t:'say',x:5,y:19+j*7,w:MW-10,h:6,txt:l}));
     row(50,'Hauteur, recul');
@@ -1963,6 +1994,11 @@ export function simPadMove(lane,dx,dy,dz,r){
   if(!S||!placing())return false;const p=S.pads[lane];if(!p)return false;
   toPerso();movePad(p,p.P.x+dx,p.P.y+dy,p.P.z+dz);if(r)sizePad(p,r);savePerso();return true;
 }
+/* Tests : incliner un pad de ax degrés vers l'avant (autour de x) et az sur le côté (autour de z). */
+export function simPadTilt(lane,ax,az){
+  if(!S||!placing())return false;const p=S.pads[lane];if(!p||p.P.kick)return false;
+  toPerso();padTurn(p,ax||az?new THREE.Quaternion().setFromEuler(new THREE.Euler(ax*Math.PI/180,0,az*Math.PI/180)):null);padPose(p);savePerso();return true;
+}
 export function simKitGrab(dx,dy,dz,deg){
   if(!S||!placing())return false;
   S.lift={mx:S.head.x,my:1,mz:S.head.z-0.4,ang:0,bx:S.base.x,bz:S.base.z,h0:S.hOff,y0:S.yOff};
@@ -1979,13 +2015,15 @@ export function menuIds(){return S?S.items.filter(b=>b.id).map(b=>b.id):[];}
 
 /* Tests automatiques et aperçu : un coup de baguette simulé sur le pad d'un couloir,
    au-dessus puis en dessous de sa surface, deux images de suite. */
+/* un point donné dans le repère du pad, renvoyé dans le repère de la batterie */
+function padPt(p,x,y,z){const v=new THREE.Vector3(x,y,z).applyQuaternion(p.g.quaternion).add(p.g.position);return [v.x,v.y,v.z];}
 export function simStrike(lane){
   if(!S)return false;
   const p=S.pads[lane];if(!p)return false;
   if(p.P.kick){strike(p,S.api.atPerf(performance.now()),1);return true;}
-  const c=p.g.position,t=performance.now(),top=c.y+0.02;
-  /* la pointe descend à 3 m/s et passe la surface du pad maintenant */
-  S.simQueue.push([c.x,top+0.03,c.z,t-10],[c.x,top-0.03,c.z,t+10],[c.x,top+0.2,c.z,t+60]);
+  const t=performance.now(),at=dy=>padPt(p,0,0.02+dy,0);
+  /* la pointe descend à 3 m/s (le long de la normale du pad) et passe sa surface maintenant */
+  S.simQueue.push([...at(0.03),t-10],[...at(-0.03),t+10],[...at(0.2),t+60]);
   return true;
 }
 /* Tests : la pointe de baguette simulée suit un chemin, en coordonnées relatives au centre d'un pad :
@@ -1993,10 +2031,10 @@ export function simStrike(lane){
 export function simPath(lane,pts){
   if(!S)return false;
   const p=S.pads[lane];if(!p)return false;
-  const c=p.g.position,t=performance.now(),top=c.y+0.02;
+  const t=performance.now();
   S.simStrict=true;S.hitLog=[];
   for(const st of S.sticks)if(st.sim){st.prev=null;st.last=null;st.armed.clear();}
-  for(const q of pts)S.simQueue.push([c.x+q[0],top+q[1],c.z+q[2],t+q[3]]);
+  for(const q of pts)S.simQueue.push([...padPt(p,q[0],0.02+q[1],q[2]),t+q[3]]);
   return true;
 }
 export function simHits(){return S?(S.hitLog||[]).slice():[];}
@@ -2015,7 +2053,7 @@ export function debug(){
   return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
-    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length};
+    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length};
 }
 /* Tests : le nombre d'images dessinées depuis l'entrée en VR. */
 export function frames(){return S?S.frames||0:0;}
