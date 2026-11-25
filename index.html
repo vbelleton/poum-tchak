@@ -72,7 +72,21 @@
   <button type="button" class="grp" id="g-apprendre" data-g="apprendre"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2.5 4 2.5 4H6"/></svg><span>Apprendre</span></button>
   <button type="button" class="grp" id="g-creer" data-g="creer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 12h18M9 5v14M15 5v14"/></svg><span>Créer</span></button>
   <button type="button" class="grp" id="g-reglages" data-g="reglages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Réglages</span></button>
+  <button type="button" class="grp grp-q" id="g-cherche" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg><span>Chercher</span></button>
 </div></nav>
+<div class="fs" id="fsBox" hidden role="dialog" aria-modal="true" aria-labelledby="fsT">
+  <div class="fs-in">
+    <h2 class="sr" id="fsT">Chercher une fonction</h2>
+    <div class="fs-top">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg>
+      <input type="search" id="fsQ" placeholder="Que cherches-tu ? (importer, playlist…)" autocomplete="off" enterkeyhint="go" aria-label="Que cherches-tu ?" aria-controls="fsRes">
+      <button type="button" class="btn ghost" id="fsX">Fermer</button>
+    </div>
+    <p class="hint fs-tip" id="fsTip">Écris ce que tu veux faire, avec tes mots. Touche un résultat : l'appli t'y emmène et le montre en couleur.</p>
+    <div class="fs-ex" id="fsEx" role="group" aria-label="Exemples"></div>
+    <ul class="fs-res" id="fsRes" aria-live="polite"></ul>
+  </div>
+</div>
 
 <header class="stage">
   <div class="in">
@@ -106,6 +120,7 @@
         <ol class="wl-steps"><li>Appuie sur <b>C'est parti</b> : la séance du jour t'emmène d'un écran à l'autre, quelques minutes par jour.</li><li>Écoute le clic, et <b>tape quand le point touche la ligne</b>.</li><li>Dès 50 % de réussite, la leçon est validée et tu gagnes des étoiles.</li></ol></div>
       <div class="row"><button type="button" class="btn" id="welcomeGo">C'est parti !</button><button type="button" class="btn ghost" id="welcomeNo">Je préfère explorer</button></div>
     </div>
+    <button type="button" class="fs-open" id="acFind"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg><span>Je cherche… (importer des chants, playlist, vitesse…)</span></button>
     <div class="ser-bar" data-ser></div>
     <div class="card ss-card" id="ssCard">
       <div class="ss-h"><b id="ssCardT">Ta séance du jour</b><span id="ssCardS"></span></div>
@@ -154,6 +169,7 @@
     <p class="hint" id="gmGameTxt"></p>
     </div>
     </details>
+    <div class="gm-quick"><button type="button" class="btn ghost" id="gmQImp"><b aria-hidden="true">＋</b> Importer des chants</button><button type="button" class="btn ghost" id="gmQPl">Mes playlists</button></div>
     <button type="button" class="btn ghost gm-how" id="gmHow"></button>
     <details class="gm-more" id="gmMore"><summary><span>Plus d'options<small>Vitesse, difficulté, droit à l'erreur, batterie électronique…</small></span></summary>
     <div class="gm-opts">
