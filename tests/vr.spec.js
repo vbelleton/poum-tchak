@@ -162,7 +162,7 @@ test('aperçu VR : ma batterie (sons, style, disposition) et se déplacer', asyn
   // « Ma batterie » : un sous-menu, Échap revient au menu
   await page.evaluate(() => window.__gm.vr().menuPress('kitmenu'));
   expect((await etat()).mode).toBe('kit');
-  expect(await page.evaluate(() => window.__gm.vr().menuIds())).toEqual(expect.arrayContaining(['sound:rock', 'sound:jazz', 'sound:electro', 'style:bois', 'lay:gaucher', 'lay:large', 'tilt+', 'haut-', 'dist+', 'pitch+', 'roll+', 'back']));
+  expect(await page.evaluate(() => window.__gm.vr().menuIds())).toEqual(expect.arrayContaining(['sound:rock', 'sound:jazz', 'sound:electro', 'style:bois', 'lay:gaucher', 'lay:large', 'tilt+', 'placemenu', 'pitch+', 'roll+', 'back']));
 
   // le son : gardé pour toute l'appli
   await page.evaluate(() => window.__gm.vr().menuPress('sound:jazz'));
