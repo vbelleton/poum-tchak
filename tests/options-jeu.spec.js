@@ -57,10 +57,10 @@ test.describe('Options de jeu', () => {
     await expect(page.locator('#gmPlLive')).toBeVisible();
     await page.locator('#gmQuit').click();
     await expect(page.locator('#gmPlPos')).toContainText('Chant 1 sur 2');
-    await expect(page.locator('#gmPlPrev')).toBeDisabled();
+    await expect(page.locator('#gmPlPrev')).toBeEnabled();
     await page.locator('#gmPlNext').click();
     await expect(page.locator('#gmPlPos')).toContainText('Chant 2 sur 2');
-    await expect(page.locator('#gmPlNext')).toBeDisabled();
+    await expect(page.locator('#gmPlNext')).toBeEnabled();
     await page.locator('#gmPlPrev').click();
     await expect(page.locator('#gmPlPos')).toContainText('Chant 1 sur 2');
   });
