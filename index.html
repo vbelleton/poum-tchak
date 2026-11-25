@@ -129,6 +129,16 @@
       <button type="button" class="btn ss-go" id="ssCardGo">Commencer la séance</button>
     </div>
     <button type="button" class="ac-cont" id="acCont"><span class="ac-k">Continuer ma leçon</span><b id="acContT"></b><span class="ac-s" id="acContS"></span></button>
+    <section class="ac-midi" id="acMidi" aria-labelledby="acMidiT">
+      <b id="acMidiT">Tu as une batterie électronique ?</b>
+      <p id="acMidiTxt">Joue sur tes vrais fûts : l'appli reconnaît chaque pad, mesure ta force de frappe et te dit, au millième de seconde, si tu es en avance ou en retard.</p>
+      <button type="button" class="btn" id="acMidiBtn" aria-pressed="false">Brancher ma batterie</button>
+      <div class="ac-midi-live" id="acMidiLive" hidden>
+        <div class="ac-midi-pads" id="acMidiPads"></div>
+        <div class="ac-midi-vel" aria-hidden="true"><i id="acMidiVel"></i></div>
+        <p class="ac-midi-hit" id="acMidiHit" role="status" aria-live="polite">Frappe tes pads : chacun s'allume ici.</p>
+      </div>
+    </section>
     <button type="button" class="btn ghost ac-lvl" id="acLevel">Tu sais déjà jouer un peu ? Passe le test de niveau</button>
     <div class="ac-tiles">
       <button type="button" class="ac-tile" data-go="jeux"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="11" rx="4"/><path d="M8 10.5v4M6 12.5h4"/><circle cx="15.5" cy="11.5" r=".6"/><circle cx="17.5" cy="14" r=".6"/></svg><b>Jouer un chant</b><span>Des notes descendent : tape au bon moment.</span></button>
