@@ -38,13 +38,12 @@ test('aperçu VR : en « Sans échec », moins de pads quand ça coince, la musi
   await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('affmenu'); v.menuPress('thin:oui'); v.menuPress('mixOn:oui'); v.menuPress('missSnd:muet'); v.menuPress('back'); v.menuPress('lvl:difficile'); window.__gm.vrApi.set('rh', 'rock'); v.menuPress('tol:sansechec'); for (let i = 0; i < 6; i++) v.menuPress('bpm+'); });
   await page.evaluate(() => window.__gm.vr().menuPress('play'));
   await expect.poll(() => page.evaluate(() => window.__gm.on())).toBe(true);
-  // on ne joue rien : les ratés font enlever des pads, et la musique baisse
+  // on ne joue rien : les ratés font alléger les notes (tous les pads restent), et la musique baisse
   await expect.poll(() => page.evaluate(() => window.__gm.vrApi.opts().cut), { timeout: 30_000 }).toBeGreaterThan(0);
   const o = await page.evaluate(() => window.__gm.vrApi.opts());
   expect(o.mix).toBeLessThan(0.6);
   const legeres = await page.evaluate(() => window.__gm.chart().notes.filter((n) => n.light).map((n) => n.id));
   expect(legeres.length).toBeGreaterThan(0);
-  expect(legeres.filter((id) => id === 'poum' || id === 'tchak')).toEqual([]);
   expect(await page.evaluate(() => window.__gm.on())).toBe(true); // Sans échec : la partie continue
   // on joue juste : chaque note frappée à son instant exact, un peu à l'avance (le rendu du casque simulé
   // est lent et irrégulier sur une machine chargée : le robot ne peut pas viser au moment même), jusqu'à ce que les pads et la musique reviennent

@@ -410,7 +410,8 @@ function ghostPlan(chart,mode){
   /* écoute : ce que joue la batterie (accompagnement) ; avec moi : aussi les notes à jouer */
   const ev=[];
   if(chart.kind==='echo')for(const x of chart.backing){const id=x.id==='tchaa'?'tss':x.id;ev.push({t:x.t,p:S.pads.find(q=>q.P.id===id)});}
-  if(mode==='avec')for(const n of chart.notes)ev.push({t:n.t,p:S.pads[n.lane]});
+  /* notes jouées par l'appli (allégées) : le fantôme ne les joue pas non plus */
+  if(mode==='avec')for(const n of chart.notes)if(!n.light)ev.push({t:n.t,p:S.pads[n.lane]});
   ev.sort((a,b)=>a.t-b.t);
   const per={left:[],right:[],kick:ev.filter(e=>e.p&&e.p.P.kick).map(e=>e.t)};let alt=0;
   /* le charleston passe au pied (pédale de gauche) seulement quand les deux mains sont prises au même
@@ -436,7 +437,7 @@ function updateGhost(now,show){
   if(!show){for(const h of G.hands){h.g.visible=false;h.ring.visible=false;}for(const k in G.feet)G.feet[k].pedal.visible=false;return;}
   now-=GH_DELAY;
   const ch=S.api.gm.chart;
-  if(G.chart!==ch||G.mode!==S.ghostMode||!G.plan){G.chart=ch;G.mode=S.ghostMode;G.plan=ghostPlan(ch,S.ghostMode);G.hands.forEach(h=>{h.i=0;});for(const k in G.feet)G.feet[k].i=0;
+  if(G.chart!==ch||G.mode!==S.ghostMode||!G.plan||G.ver!==S.api.gm.thinVer){G.ver=S.api.gm.thinVer;G.chart=ch;G.mode=S.ghostMode;G.plan=ghostPlan(ch,S.ghostMode);G.hands.forEach(h=>{h.i=0;});for(const k in G.feet)G.feet[k].i=0;
     /* la pédale du charleston sous le charleston (côté gauche), où qu'il soit placé */
     const hp=S.pads.find(q=>q.P.id==='tss');if(hp)G.feet.hhf.pedal.position.x=Math.max(-0.5,Math.min(-0.18,hp.g.position.x*0.7));}
   if(G.lastNow!=null&&now<G.lastNow-0.05){G.hands.forEach(h=>{h.i=0;});for(const k in G.feet)G.feet[k].i=0;} /* retour en arrière (boucle) */
@@ -1436,7 +1437,7 @@ function finished(){
   S.result={hands:S.api.hands?S.api.hands():null,p,stars:fell?0:S.api.stars(p),pts:sc.pts,fell,best:sc.best,n:sc.perfect+sc.good+sc.approx,miss:sc.miss,extra:sc.extra,quit:!fell&&!gm.ended};
   S.hist=S.result.quit||!S.api.history?null:S.api.history();
   /* playlist : le chant suivant part tout seul après quelques secondes (n'importe quel bouton du menu l'annule) */
-  if(pn&&pn.next&&!S.result.quit&&!S.result.fell)S.autoNext=performance.now()+AUTO_NEXT*1000;
+  if(pn&&pn.next&&!pn.last&&!S.result.quit&&!S.result.fell)S.autoNext=performance.now()+AUTO_NEXT*1000;
   for(const n of S.notes.values()){n.visible=false;S.pool.push(n);}S.notes.clear();
 }
 /* Après une partie : la courbe des dernières parties sur ce chant, au-dessus de la batterie */
@@ -1682,9 +1683,11 @@ function menuItems(mode){
     /* les effets de réussite et d'échec : ils ne changent ni la tolérance ni le niveau de notes */
     row(34,'Public');seg(34,'ambi',{rien:'Non',sons:'Applaudit et soupire'},o.ambi==='sons'?'sons':'rien');
     row(41.5,'Musique');seg(41.5,'mixOn',{non:'Volume fixe',oui:'Plus forte si je joue bien'},o.mixOn?'oui':'non');
-    row(49,'Si ça coince');seg(49,'thin',{non:'Tous les pads',oui:'Moins de pads'},o.thin?'oui':'non');
-    row(56.5,'Coup à côté');seg(56.5,'missSnd',o.missSnds,o.missSnd);
-    it.push({t:'say',x:5,y:65,w:MW-10,h:6,txt:'Ces effets marchent aussi en tolérance « Sans échec ».'});
+    row(49,'Si ça coince');seg(49,'thin',{non:'Toutes les notes',oui:'Moins de notes'},o.thin?'oui':'non');
+    row(56.5,'Quand alléger');seg(56.5,'thinSens',{tot:'Vite',normal:'Normal',tard:'Tard'},o.thinSens);
+    row(64,'Jusqu\'où');seg(64,'thinMax',{1:'Un peu',2:'Moyen',3:'Beaucoup'},String(o.thinMax));
+    row(71.5,'Coup à côté');seg(71.5,'missSnd',o.missSnds,o.missSnd);
+    it.push({t:'say',x:5,y:79,w:MW-10,h:6,txt:'Ces effets marchent aussi en tolérance « Sans échec ».'});
     it.push({id:'back',x:30,y:87,w:MW-60,h:9,txt:'‹ Retour',big:true});
     return it;
   }
@@ -1933,6 +1936,7 @@ function menuDo(id){
     const [k,v]=id.split(':');
     if(k==='words'||k==='popAt')setJeux(k,v);
     else if(k==='mixOn'||k==='thin')api.set(k,v==='oui');
+    else if(k==='thinSens'||k==='thinMax')api.set(k,v);
     else if(k==='style')setStyle(v);
     else if(k==='cal')setCal(v);
     else if(k==='decor')setDecor(v);

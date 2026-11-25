@@ -21,6 +21,26 @@ async function creer(page) {
 }
 
 test.describe('Playlists', () => {
+  test('précédent et suivant sans limite : on tourne dans la playlist', async ({ page }) => {
+    const ordre = await creer(page);
+    await page.evaluate(() => { window.__gm.pls.start(window.__gm.pls.sel()); window.__gm.pls.render(); });
+    await expect(page.locator('#gmPlNav')).toBeVisible();
+    const pos = () => page.locator('#gmPlPos').textContent();
+    expect(await pos()).toContain('Chant 1 sur 2');
+    await expect(page.locator('#gmPlPrev')).toBeEnabled();
+    for (let i = 0; i < 5; i++) {
+      await page.locator('#gmPlNext').click();
+      expect(await pos()).toContain(i % 2 === 0 ? 'Chant 2 sur 2' : 'Chant 1 sur 2');
+    }
+    await page.locator('#gmPlPrev').click();
+    expect(await pos()).toContain('Chant 1 sur 2');
+    await page.locator('#gmPlPrev').click();
+    expect(await pos()).toContain('Chant 2 sur 2');
+    expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
+    const r = await page.evaluate(() => { const a = window.__gm.vrApi; return [a.plGo(), a.plNow().i, a.plBack(), a.plNow().i, a.plBack(), a.plNow().i]; });
+    expect(r).toEqual([true, 0, true, 1, true, 0]);
+  });
+
   test('créer, renommer, réordonner, puis enchaîner les chants au bilan', async ({ page }) => {
     test.setTimeout(90_000);
     const ordre = await creer(page);
@@ -38,7 +58,9 @@ test.describe('Playlists', () => {
     expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
     await page.evaluate(() => window.__gm.pls.fin());
     await expect(page.locator('#mnRes')).toContainText('c\'était le dernier');
-    await expect(page.locator('#gmResNext')).toHaveCount(0);
+    // sans limite : après le dernier chant, on peut repartir au premier ou revenir au précédent
+    await expect(page.locator('#gmResNext')).toHaveCount(1);
+    await expect(page.locator('#gmResPrev')).toHaveCount(1);
   });
 
   test('choisir un autre chant quitte la playlist ; on peut la supprimer', async ({ page }) => {
@@ -70,7 +92,8 @@ test.describe('Playlists', () => {
     expect(r.avant.now.next).not.toBe('');
     expect(r.go).toBe(true);
     expect(r.apres.i).toBe(1);
-    expect(r.apres.next).toBe('');
+    expect(r.apres.next).not.toBe('');
+    expect(r.apres.last).toBe(true);
     expect(r.rh).toBe(ordre[1]);
   });
 });
@@ -171,11 +194,14 @@ test('aperçu VR : « Précédent » et « Suivant » sont dans le menu, et auss
   const ids = () => page.evaluate(() => window.__gm.vr().menuIds());
   await expect.poll(async () => (await vr()).placed).toBe(true);
   await page.evaluate(() => { const api = window.__gm.vrApi; api.set('rh', api.sources()[0].id); });
-  // hors partie, au premier chant : les deux boutons sont là (« Précédent » éteint)
+  // hors partie, au premier chant : les deux boutons sont là, sans limite (« Précédent » fait le tour)
   expect(await ids()).toEqual(expect.arrayContaining(['plprev', 'plnext']));
   await page.evaluate(() => window.__gm.vr().menuPress('plprev'));
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.__gm.on())).toBe(false);
+  expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
+  await page.evaluate(() => window.__gm.vr().menuPress('plnext'));
+  await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[0]);
   // en partie, mise en pause : on peut passer au chant suivant
   await page.evaluate(() => window.__gm.vr().menuPress('play'));
@@ -186,11 +212,11 @@ test('aperçu VR : « Précédent » et « Suivant » sont dans le menu, et auss
   // la partie s'arrête, on voit le chant d'après dans le menu, sans le lancer
   await expect.poll(() => page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
   expect(await page.evaluate(() => window.__gm.on())).toBe(false);
-  // au dernier chant, « Suivant » ne fait rien, « Précédent » revient
+  // au dernier chant, « Suivant » repart au premier, « Précédent » revient
   await page.evaluate(() => window.__gm.vr().menuPress('plnext'));
-  expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
-  await page.evaluate(() => window.__gm.vr().menuPress('plprev'));
   expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[0]);
+  await page.evaluate(() => window.__gm.vr().menuPress('plprev'));
+  expect(await page.evaluate(() => window.__gm.pls.rh())).toBe(ordre[1]);
   expect(await page.evaluate(() => window.__gm.on())).toBe(false);
 });
 
