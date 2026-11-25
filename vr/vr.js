@@ -354,7 +354,7 @@ const handSkin=()=>skinMat||(skinMat=new THREE.MeshStandardMaterial({color:0xE2B
 /* Les mains du batteur fantôme : pendant l'écoute de « Écoute puis rejoue », deux mains tiennent des baguettes
    et jouent chaque coup de la batterie, une main par côté (la caisse claire en alternance). */
 const GHOST_KEY='poumtchak.vr.fantome';
-const GH_REST=0.13,GH_UP=0.12,GH_DOWN=0.14;
+const GH_REST=0.11,GH_UP=0.12,GH_DOWN=0.11,GH_DELAY=0.05; /* GH_DELAY : le coup se voit un peu après l'instant du son, pas avant */
 function buildGhost(){
   const mat=new THREE.MeshStandardMaterial({color:0xBDEBFF,emissive:0x2C8FD6,emissiveIntensity:0.55,transparent:true,opacity:0.55,roughness:0.35,metalness:0.1,depthWrite:false});
   /* un halo : la même forme, un peu plus grande, vue de l'intérieur, en lumière additive */
@@ -422,6 +422,7 @@ const _gsm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 function updateGhost(now,show){
   const G=S.ghost;if(!G)return;
   if(!show){for(const h of G.hands){h.g.visible=false;h.ring.visible=false;}for(const k in G.feet)G.feet[k].pedal.visible=false;return;}
+  now-=GH_DELAY;
   const ch=S.api.gm.chart;
   if(G.chart!==ch||G.mode!==S.ghostMode||!G.plan){G.chart=ch;G.mode=S.ghostMode;G.plan=ghostPlan(ch,S.ghostMode);G.hands.forEach(h=>{h.i=0;});for(const k in G.feet)G.feet[k].i=0;
     /* la pédale du charleston sous le charleston (côté gauche), où qu'il soit placé */
@@ -454,10 +455,26 @@ function updateGhost(now,show){
     const x=pa.x+(pb.x-pa.x)*k,z=pa.z+(pb.z-pa.z)*k;
     const topY=pa.y+(pb.y-pa.y)*k+0.02;
     const rise=prev?_gsm((now-prev.t)/GH_UP):1,fall=next?_gsm((next.t-now)/GH_DOWN):1;
-    const lift=GH_REST*Math.min(rise,fall);
+    /* gestes cohérents : la main se lève d'autant plus que le temps libre est long, et monte en arc quand elle change de pad
+       (elle passe au-dessus des pads au lieu de glisser à ras), sans jamais dépasser ce que le temps permet */
+    const dxz=Math.hypot(pb.x-pa.x,pb.z-pa.z),free=Math.max(0,span-GH_UP-GH_DOWN);
+    const cap=Math.min(GH_REST*1.6,0.03+free*0.35),arc=prev&&next?Math.min(0.09,dxz*0.22)*Math.sin(Math.PI*Math.min(1,Math.max(0,(now-prev.t)/span))):0;
+    const lift=Math.min(cap,GH_REST)*Math.min(rise,fall)+arc*Math.min(1,free/0.15);
     h.tip=h.tip||new THREE.Vector3();h.tip.set(x,topY+lift,z);
     /* le bout de la baguette est à 0,35 m devant la poignée, inclinée de 0,5 rad vers le bas */
-    h.g.position.set(x,topY+lift+Math.sin(0.5)*(STICK-0.05),z+Math.cos(0.5)*(STICK-0.05));
+    /* orientation : la baguette part de l'épaule du joueur (sous sa tête, de son côté) et pointe vers le pad visé ;
+       sans casque (aperçu), on prend une épaule à 0,2 m de chaque côté, 0,5 m derrière le centre de la batterie */
+    if(!h.sh)h.sh=new THREE.Vector3();
+    if(S.camera){S.camera.getWorldPosition(h.sh);S.kit.worldToLocal(h.sh);
+      const fw=new THREE.Vector3();S.camera.getWorldDirection(fw);fw.y=0;if(fw.lengthSq()<1e-4)fw.set(0,0,-1);fw.normalize();
+      h.sh.x+=-fw.z*0.2*(h.side==='left'?-1:1);h.sh.z+=fw.x*0.2*(h.side==='left'?-1:1);}
+    else h.sh.set(h.side==='left'?-0.2:0.2,1,0.5);
+    let yaw=Math.atan2(-(x-h.sh.x),-(z-h.sh.z));
+    yaw=Math.max(-1.1,Math.min(1.1,yaw)); /* jamais de poignet tordu : au plus 63 degrés de chaque côté */
+    h.yaw=h.yaw==null?yaw:h.yaw+(yaw-h.yaw)*0.35; /* lissé : pas de saccade quand on change de pad */
+    h.g.rotation.y=h.yaw;
+    const back=Math.cos(0.5)*(STICK-0.05);
+    h.g.position.set(x+Math.sin(h.yaw)*back,topY+lift+Math.sin(0.5)*(STICK-0.05),z+Math.cos(h.yaw)*back);
     h.lift=lift;
     /* l'onde : 0,3 s après chaque coup, sur le pad frappé */
     const ra=prev?(now-prev.t)/0.3:2;h.ring.visible=ra>=0&&ra<1;
