@@ -2835,7 +2835,7 @@ function showTab(name,focus){
   save();
 }
 const grpLast={};
-$('.groups').addEventListener('click',e=>{const g=e.target.closest('.grp');if(!g)return;const k=g.dataset.g;showTab(grpLast[k]||TABS.find(t=>TAB_GROUP[t]===k));});
+$('.groups').addEventListener('click',e=>{const g=e.target.closest('.grp');if(!g||!g.dataset.g)return;const k=g.dataset.g;showTab(grpLast[k]||TABS.find(t=>TAB_GROUP[t]===k));});
 $('.tabs').addEventListener('click',e=>{const b=e.target.closest('[role=tab]');if(b)showTab(b.id.slice(2));});
 $('.tabs').addEventListener('keydown',e=>{
   const L=TABS.filter(t=>TAB_GROUP[t]===TAB_GROUP[state.tab]&&$('#t-'+t).offsetParent!==null),i=L.indexOf(state.tab);let j=-1;
@@ -7104,4 +7104,178 @@ if(state.sound==='kit'){
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setSound('kit',true));
   else setSound('kit',true);
 }
+/* ---------- Chercher une fonction ----------
+   Comme « Rechercher » dans Excel : on écrit ce qu'on veut faire, avec ses mots,
+   et l'appli emmène au bon endroit (page, plis ouverts) et le montre en couleur.
+   Une liste écrite à la main (avec des synonymes) passe d'abord, puis tout ce qui
+   a un titre dans les pages (étiquettes, boutons, plis), indexé à l'ouverture. */
+const FS_NORM=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/œ/g,'oe').replace(/[^a-z0-9]+/g,' ').trim();
+/* t : titre affiché, k : autres mots qui mènent ici, go : '#id', 'tab:page' ou '?texte' (titre h3/pli/étiquette qui commence par ce texte) */
+const FS_LIST=[
+  {t:'Importer des chants',k:'ajouter mes chants chanson musique morceau fichier zip mp3 poumtchak telecharger charger nouveau chant louange',go:'#gmImp'},
+  {t:'Créer une playlist',k:'nouvelle playlist liste enchainer plusieurs chants a la suite programme setlist',go:'#gmPlNew'},
+  {t:'Jouer une playlist',k:'playlists mes listes enchainer chant suivant',go:'#lab-gmPl'},
+  {t:'Mes chants',k:'chants importes choisir un chant supprimer retirer chanson',go:'#lab-gmCh'},
+  {t:'Chants libres, prêts à jouer',k:'chanson gratuite musique sans importer',go:'#gmFree'},
+  {t:'Choisir un jeu',k:'couloirs rebonds orbite ecoute puis rejoue changer de jeu partie',go:'#gmGames'},
+  {t:'Choisir la musique ou le rythme',k:'rythmes rock musique changer ma partie',go:'#gmMusic'},
+  {t:'Vitesse du jeu',k:'tempo bpm ralentir accelerer plus lent plus vite',go:'#lab-gmBpm'},
+  {t:'Difficulté : nombre de notes',k:'facile difficile niveau moins de notes',go:'#lab-gmLv'},
+  {t:'Droit à l\'erreur',k:'sans echec tolerance perdre jauge erreurs',go:'#lab-gmTol'},
+  {t:'Métronome',k:'clic tic tac battement',go:'#lab-gmClick'},
+  {t:'Jouer en VR',k:'casque quest meta realite virtuelle 3d',go:'#gmVR'},
+  {t:'Ma batterie électronique',k:'midi usb cable alesis nitro brancher e drum electronique',go:'#rgMidi'},
+  {t:'Régler le retard du son',k:'latence decalage bluetooth retard calage synchro en retard en avance',go:'#mnCal'},
+  {t:'Son de la batterie',k:'sons kit synthe rock jazz electro timbre',go:'?Son de la batterie'},
+  {t:'Mode simple',k:'simplifier moins de boutons facile interface',go:'#rgSimple'},
+  {t:'Sauvegarder ma progression',k:'sauvegarde restaurer exporter fichier changer de telephone backup',go:'#bkSave'},
+  {t:'Message de bienvenue',k:'accueil tuto revoir aide debut',go:'#rgHello'},
+  {t:'Séance du jour',k:'seance programme entrainement quotidien 5 10 20 minutes',go:'#ssCard'},
+  {t:'Test de niveau',k:'niveau evaluer je sais deja jouer',go:'#acLevel'},
+  {t:'Parcours : leçons pas à pas',k:'lecons apprendre etapes chapitres etoiles debutant',go:'tab:parcours'},
+  {t:'Mains : gauche et droite',k:'main gauche droite rudiments coups doigts baguettes',go:'tab:mains'},
+  {t:'Boucler un passage d\'un chant',k:'boucle repeter mesures difficiles passage',go:'#h-lp'},
+  {t:'Jouer sur l\'écran',k:'batterie tactile taper ecran pads kit',go:'#kitBtn'},
+  {t:'Défi : écoute, puis joue',k:'defi ecoute repeter',go:'#chalBtn'},
+  {t:'Créer un rythme',k:'grille composer ecrire rythme cases groove',go:'tab:rythme'},
+  {t:'Mes grooves',k:'enregistrer sauvegarder rythme partager lien grooves',go:'?Mes grooves'},
+  {t:'Écouter une musique et trouver son tempo',k:'micro ecouter tempo bpm reconnaitre',go:'#liveBtn'},
+  {t:'Reconnaître mes fûts',k:'calibration micro futs reconnaitre',go:'?Reconnaître mes fûts'},
+  {t:'Traduire les mots en rythme',k:'mots onomatopees poum tchak traduire consigne',go:'tab:mots'},
+  {t:'Dictionnaire des mots',k:'dictionnaire mots fondus',go:'?Dictionnaire'},
+  {t:'Exercices pour le casque VR',k:'exercices vr casque',go:'?Exercices pour le casque'},
+  {t:'Solfège rythmique',k:'solfege kodaly ta ti lire',go:'#h-solf'},
+  {t:'Installer Poum Tchak',k:'installer icone ecran d accueil application',go:'#inst'},
+  {t:'Crédits des chants libres',k:'credits licences auteurs',go:'?Crédits des chants libres'},
+];
+const FS_EX=['Importer des chants','Créer une playlist','Vitesse du jeu','Ma batterie électronique','Sauvegarder ma progression'];
+function fsFind(go){
+  if(go.startsWith('#'))return $(go);
+  if(go.startsWith('?')){const w=FS_NORM(go.slice(1));return [...document.querySelectorAll('.panel h3, .panel summary, .panel .lab')].find(e=>FS_NORM(e.textContent).startsWith(w))||null;}
+  return null;
+}
+/* Caché pour de bon (pas seulement dans une page ou un pli fermé) : on ne le propose pas. */
+function fsGone(el){
+  for(let e=el;e&&e!==document.body;e=e.parentElement){
+    if(e.classList.contains('panel'))return false;
+    if(e.hidden||(e.tagName!=='DETAILS'&&e.tagName!=='SUMMARY'&&e.style&&e.style.display==='none'))return true;
+  }
+  return false;
+}
+function fsSumLabel(s){
+  const k=s.querySelector('.gm-pick-k');if(k)return k.textContent.trim();
+  const sp=s.querySelector('span');
+  return ((sp&&sp.firstChild?sp.firstChild.textContent:s.textContent)||'').trim();
+}
+function fsPath(el,tab){
+  const parts=[];
+  for(let d=el.closest('details');d;d=d.parentElement&&d.parentElement.closest('details')){
+    const s=d.querySelector(':scope>summary');if(s&&!s.contains(el))parts.unshift(fsSumLabel(s));
+  }
+  const g=$('#g-'+TAB_GROUP[tab]),T=$('#t-'+tab);
+  return [g&&g.textContent.trim(),T&&T.textContent.trim(),...parts].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).join(' › ');
+}
+function fsIndex(){
+  const out=[],seen=new Set();
+  const add=(t,k,go,el,tab,prio)=>{
+    const key=FS_NORM(t)+'|'+tab;if(seen.has(key))return;seen.add(key);
+    out.push({t,k:k||'',go,tab,prio,path:el?fsPath(el,tab):(()=>{const g=$('#g-'+TAB_GROUP[tab]);return (g?g.textContent.trim()+' › ':'')+$('#t-'+tab).textContent.trim();})(),n:FS_NORM(t),nk:FS_NORM(k)});
+  };
+  FS_LIST.forEach(x=>{
+    if(x.go.startsWith('tab:')){const tab=x.go.slice(4);if(TABS.includes(tab))add(x.t,x.k,x.go,null,tab,2);return;}
+    const el=fsFind(x.go);if(!el||fsGone(el))return;
+    const p=el.closest('.panel');if(!p)return;
+    add(x.t,x.k,x.go,el,p.id.slice(2),2);
+  });
+  TABS.forEach(tab=>add($('#t-'+tab).textContent.trim(),'page',('tab:'+tab),null,tab,1));
+  document.querySelectorAll('.panel h3, .panel .lab, .panel details>summary, .panel button.btn, .panel button.tog, .panel .ac-tile b').forEach(el=>{
+    if(fsGone(el))return;
+    let t=el.tagName==='SUMMARY'?fsSumLabel(el):el.textContent.replace(/\s+/g,' ').trim();
+    if(el.closest('.ac-tile'))el=el.closest('.ac-tile');
+    if(t.length<4||t.length>70||/^[^a-zA-ZÀ-ÿ]/.test(t))return;
+    const p=el.closest('.panel');add(t,el.getAttribute('data-help')||'',el,el,p.id.slice(2),0);
+  });
+  return out;
+}
+let fsAll=[];
+function fsSearch(q){
+  const ws=FS_NORM(q).split(' ').filter(Boolean);if(!ws.length)return [];
+  const res=[];
+  fsAll.forEach(x=>{
+    const tw=x.n.split(' '),kw=x.nk.split(' ');let s=0;
+    for(const w of ws){
+      const short=w.length<3;
+      const inT=tw.some(v=>short?v===w:v.startsWith(w)),inK=kw.some(v=>short?v===w:v.startsWith(w));
+      /* une faute de frappe (une lettre en trop ou en moins) au milieu d'un mot assez long */
+      const near=!inT&&!inK&&w.length>=5&&[...tw,...kw].some(v=>v.length>=5&&(v.startsWith(w.slice(0,-1))||w.startsWith(v.slice(0,4))&&Math.abs(v.length-w.length)<=1));
+      if(inT)s+=3;else if(inK)s+=2;else if(near)s+=1;else if(!short)return;
+    }
+    if(!s)return;
+    if(x.n.startsWith(ws[0]))s+=1;
+    res.push({x,s:s+x.prio});
+  });
+  res.sort((a,b)=>b.s-a.s||a.x.t.length-b.x.t.length);
+  return res.slice(0,12).map(r=>r.x);
+}
+function fsRender(){
+  const q=$('#fsQ').value,ul=$('#fsRes');
+  const L=fsSearch(q);
+  $('#fsEx').hidden=!!q.trim();$('#fsTip').hidden=!!q.trim();
+  ul.innerHTML='';
+  if(q.trim()&&!L.length){ul.innerHTML='<li class="fs-none">Rien trouvé. Essaie un autre mot, par exemple « chant », « vitesse » ou « playlist ».</li>';return;}
+  L.forEach(x=>{
+    const li=document.createElement('li'),b=document.createElement('button');b.type='button';
+    const t=document.createElement('b');t.textContent=x.t;const s=document.createElement('small');s.textContent=x.path;
+    b.append(t,s);b.addEventListener('click',()=>{fsClose(true);fsGo(x.go);});
+    li.appendChild(b);ul.appendChild(li);
+  });
+}
+let fsFrom=null;
+function fsOpen(q){
+  gmHalt();
+  fsAll=fsIndex();
+  fsFrom=document.activeElement;
+  const box=$('#fsBox');box.hidden=false;document.body.classList.add('fs-on');
+  [...document.body.children].forEach(c=>{if(c!==box&&c.tagName!=='SCRIPT'&&c.id!=='prToast')c.inert=true;});
+  $('#fsQ').value=q||'';fsRender();
+  setTimeout(()=>$('#fsQ').focus(),30);
+}
+function fsClose(going){
+  const box=$('#fsBox');if(box.hidden)return;
+  box.hidden=true;document.body.classList.remove('fs-on');
+  [...document.body.children].forEach(c=>{c.inert=false;});
+  if(!going&&fsFrom&&fsFrom.isConnected)fsFrom.focus({preventScroll:true});
+}
+/* Emmène vers un élément : sa page, ses plis ouverts, puis il clignote en couleur. */
+function fsGo(go){
+  if(typeof go==='string'&&go.startsWith('tab:')){showTab(go.slice(4),true);return;}
+  const el=typeof go==='string'?fsFind(go):go;if(!el)return;
+  const p=el.closest('.panel');if(p&&state.tab!==p.id.slice(2))showTab(p.id.slice(2));
+  for(let d=el.closest('details');d;d=d.parentElement&&d.parentElement.closest('details'))d.open=true;
+  const tgt=el.matches('.lab,h3')?(el.closest('.gm-opts>div,.card,.kv-row')||el.parentElement):el;
+  requestAnimationFrame(()=>{
+    tgt.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+    tgt.classList.remove('fs-hit');void tgt.offsetWidth;tgt.classList.add('fs-hit');
+    setTimeout(()=>tgt.classList.remove('fs-hit'),3200);
+    const f=el.matches('button,input,select,summary,[tabindex]')?el:tgt.querySelector('button,input,select,summary');
+    if(f)f.focus({preventScroll:true});
+  });
+}
+$('#g-cherche').addEventListener('click',()=>fsOpen());
+$('#acFind').addEventListener('click',()=>fsOpen());
+$('#fsX').addEventListener('click',()=>fsClose());
+$('#fsQ').addEventListener('input',fsRender);
+$('#fsQ').addEventListener('keydown',e=>{if(e.key==='Enter'){const b=$('#fsRes button');if(b){e.preventDefault();b.click();}}});
+$('#fsBox').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();fsClose();}});
+FS_EX.forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.addEventListener('click',()=>{$('#fsQ').value=t;fsRender();$('#fsQ').focus();});$('#fsEx').appendChild(b);});
+/* Ctrl+K ou « / » sur un ordinateur */
+document.addEventListener('keydown',e=>{
+  if(!$('#fsBox').hidden)return;
+  const typing=/^(INPUT|TEXTAREA|SELECT)$/.test((e.target||{}).tagName||'');
+  if((e.key==='k'&&(e.ctrlKey||e.metaKey))||(e.key==='/'&&!typing)){e.preventDefault();fsOpen();}
+});
+/* Jeux : importer et les playlists, sans chercher dans les plis */
+$('#gmQImp').addEventListener('click',()=>$('#gmFile').click());
+$('#gmQPl').addEventListener('click',()=>fsGo('#lab-gmPl'));
+window.__fs={search:q=>{fsAll=fsIndex();return fsSearch(q).map(x=>({t:x.t,path:x.path}));}};
 })();

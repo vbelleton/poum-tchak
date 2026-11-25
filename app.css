@@ -73,7 +73,7 @@ body[data-tab="rythme"] .stage,body[data-tab="pratique"] .stage,body[data-tab="e
 /* Rubriques */
 .wrap{padding-block:14px 8px}
 /* Deux étages : les quatre grandes parties, puis les pages de la partie ouverte. */
-.groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;height:58px;align-items:center}
+.groups{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;height:58px;align-items:center}
 .grp{appearance:none;border:0;background:transparent;border-radius:12px;height:52px;padding:4px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-weight:800;font-size:13.5px;line-height:1.1;color:var(--muted);cursor:pointer;touch-action:manipulation;min-width:0}
 .grp svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .grp[aria-current=page]{background:var(--ink);color:var(--ink-inv)}
@@ -1130,3 +1130,26 @@ body.ss-on .navbar .tabs{display:none}
 .ec-cal{margin-top:20px}
 /* Mains : les deux grands pads suffisent, pas de batterie en haut */
 body[data-tab="mains"] .stage{display:none}
+
+/* Chercher une fonction (comme « Rechercher » dans Excel) */
+.grp svg{max-width:100%}
+.fs{position:fixed;inset:0;z-index:40;background:var(--bg);overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px))}
+.fs-in{max-width:640px;margin:0 auto}
+.fs-top{display:flex;align-items:center;gap:8px;background:var(--surface);border:2px solid var(--acc);border-radius:999px;padding:4px 4px 4px 14px;box-shadow:var(--sh)}
+.fs-top svg,.fs-open svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;color:var(--muted)}
+.fs-top input{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:17px;color:var(--ink);padding:8px 0;outline:0}
+.fs-top .btn{padding:8px 14px}
+.fs-tip{margin:10px 4px}
+.fs-ex{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.fs-ex button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:7px 12px;font:inherit;font-size:14px;cursor:pointer}
+.fs-res{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fs-res button{width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:16px;padding:12px 14px;font:inherit;cursor:pointer;box-shadow:var(--sh);display:grid;gap:2px}
+.fs-res button b{font-size:16px}
+.fs-res button small{color:var(--muted);font-size:13px}
+.fs-res .fs-none{color:var(--muted);padding:8px 4px}
+.fs-open{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 12px;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:11px 16px;font:inherit;font-size:15px;text-align:left;cursor:pointer;box-shadow:var(--sh)}
+.gm-quick{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.gm-quick .btn{flex:1 1 auto}
+@keyframes fs-hit{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 5px var(--acc)}}
+.fs-hit{animation:fs-hit .9s 3;border-radius:12px;outline:2px solid var(--acc);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){.fs-hit{animation:none}}

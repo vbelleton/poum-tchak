@@ -5,7 +5,7 @@ test.describe('Démarrage et rubriques', () => {
     await page.goto('index.html');
     await expect(page.getByRole('tab', { name: 'Accueil', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#g-jouer')).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('.grp')).toHaveText(['Jouer', 'Apprendre', 'Créer', 'Réglages']);
+    await expect(page.locator('.grp')).toHaveText(['Jouer', 'Apprendre', 'Créer', 'Réglages', 'Chercher']);
     await expect(page.locator('.stage')).toBeHidden();
     await expect(page.locator('.dock')).toBeHidden();
     await expect(page.locator('#acContT')).toHaveText('Main droite seule : 1 coup par temps');
