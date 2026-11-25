@@ -4926,6 +4926,9 @@ const vrApi={
   /* le menu du casque : tout ce qu'on peut choisir dans Jeux, sans retirer le casque */
   /* playlists : choisies dans la liste des chants ; à la fin d'un chant, « Suivant › » lance le prochain */
   plNow(){const c=plsCur(),n=plsNext();return c?{name:c.pl.name,i:c.i,n:c.L.length,title:plsTitle(gm.rh),next:n?plsTitle(n):'',prev:c.i>0?plsTitle(c.L[c.i-1]):'',done:!!gm.pl.done}:null;},
+  /* « Passer » : sauter un long moment sans rien à jouer (A/X dans le casque) */
+  ff(){const f=gm.on&&gm.chart&&gmFf(gmNow());return f?{sec:Math.round(f.t-gmNow())}:null;},
+  skip(){if(gm.on&&gmFf(gmNow())){gmSkipNow();return true;}return false;},
   plBack:()=>!gm.on&&plsBack(),
   plGo:()=>!gm.on&&plsAdvance(),
   sources(){
