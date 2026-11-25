@@ -330,7 +330,13 @@ test('casque Quest 2 simulé : voir mes mains autour des baguettes (Ma batterie)
   await page.locator('#gmVR').click();
   await expect.poll(async () => (await vr(page))?.placed).toBe(true);
   expect((await vr(page)).fists).toBe(0);
+  // sans prise enregistrée (Spin › Ma prise), pas de main devinée : les baguettes seules
   await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('kitmenu'); v.menuPress('hv:oui'); });
+  await page.waitForTimeout(300);
+  expect(await vr(page)).toMatchObject({ fists: 0, handVis: 'oui' });
+  expect((await vr(page)).msg).toContain('Ma prise');
+  // avec une prise, les mains apparaissent
+  await page.evaluate(() => { localStorage.setItem('poumtchak.vr.prise', JSON.stringify({ left: {}, right: {} })); const v = window.__gm.vr(); v.menuPress('hv:non'); v.menuPress('hv:oui'); });
   await expect.poll(async () => (await vr(page)).fists).toBe(2);
   expect(await page.evaluate(() => localStorage.getItem('poumtchak.vr.mainsvisibles'))).toBe('oui');
   await page.evaluate(() => window.__gm.vr().menuPress('hv:non'));
