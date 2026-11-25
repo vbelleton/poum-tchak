@@ -31,6 +31,8 @@ const PARTIE = {
 /** Ouvre une rubrique : sa grande partie dans le menu, puis son onglet. */
 async function rubrique(page, nom) {
   if (PARTIE[nom]) await page.locator('.grp', { hasText: PARTIE[nom] }).click();
+  // Réglages est seul dans sa partie : pas d'onglets en haut, le bouton du bas suffit.
+  if (nom === 'Réglages') { await expect(page.locator('#t-reglages')).toHaveAttribute('aria-selected', 'true'); return; }
   await page.getByRole('tab', { name: nom, exact: true }).click();
   await expect(page.getByRole('tab', { name: nom, exact: true })).toHaveAttribute('aria-selected', 'true');
 }

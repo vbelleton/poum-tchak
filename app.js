@@ -2835,7 +2835,7 @@ function showTab(name,focus){
   save();
 }
 const grpLast={};
-$('.groups').addEventListener('click',e=>{const g=e.target.closest('.grp');if(!g||!g.dataset.g)return;const k=g.dataset.g;showTab(grpLast[k]||TABS.find(t=>TAB_GROUP[t]===k));});
+$('.groups').addEventListener('click',e=>{const g=e.target.closest('.grp');if(!g||!g.dataset.g)return;const k=g.dataset.g;fsClose(true);showTab(grpLast[k]||TABS.find(t=>TAB_GROUP[t]===k));});
 $('.tabs').addEventListener('click',e=>{const b=e.target.closest('[role=tab]');if(b)showTab(b.id.slice(2));});
 $('.tabs').addEventListener('keydown',e=>{
   const L=TABS.filter(t=>TAB_GROUP[t]===TAB_GROUP[state.tab]&&$('#t-'+t).offsetParent!==null),i=L.indexOf(state.tab);let j=-1;
@@ -3049,6 +3049,7 @@ function sheetClose(){
   if(b.hidden)return;
   b.hidden=true;document.body.classList.remove('res-open');
   [...document.body.children].forEach(c=>{c.inert=false;});
+  $('#g-cherche').removeAttribute('aria-current');$('#g-cherche').setAttribute('aria-expanded','false');
   const f=sheetFrom;sheetFrom=null;
   if(f&&f.isConnected&&f.offsetParent)f.focus({preventScroll:true});else $('#main').focus({preventScroll:true});
 }
@@ -3536,7 +3537,9 @@ function acMidiHit(e){
   $('#acMidiVel').style.width=Math.round(100*v/127)+'%';
   $('#acMidiHit').textContent=(c?c.textContent:id)+' · force '+v+' sur 127'+(v>=110?' : bien appuyé !':v<40?' : tout doux':'');
 }
-$('#acMidiBtn').addEventListener('click',()=>midiAll(t=>{acMidiSync();if(!gm.midi)$('#acMidiHit').textContent=t;else if(/refus|Pas de MIDI/.test(t))$('#acMidiHit').textContent=t;}));
+function acMidiMsg(t){const m=$('#acMidiMsg');m.textContent=t||'';m.hidden=!t;}
+$('#acMidiBtn').addEventListener('click',()=>{acMidiMsg('');midiAll(t=>{acMidiSync();if(!gm.midi){acMidiMsg(t);}else if(/refus|Pas de MIDI/.test(t))acMidiMsg(t);else acMidiMsg('');});});
+if(!navigator.requestMIDIAccess)acMidiMsg('Ce navigateur ne sait pas parler à une batterie électronique. Sur iPhone, ouvre l\'appli dans « Web MIDI Browser » ; sur Android ou ordinateur, utilise Chrome.');
 $('#gmMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#gmMsg').textContent=t;}));
 $('#lpMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#lpMsg').textContent=t;}));
 $('#rgMidi').addEventListener('click',()=>midiAll(t=>{$('#rgMidiMsg').textContent=t;}));
@@ -7327,7 +7330,8 @@ function fsOpen(q){
   fsAll=fsIndex();
   fsFrom=document.activeElement;
   const box=$('#fsBox');box.hidden=false;document.body.classList.add('fs-on');
-  [...document.body.children].forEach(c=>{if(c!==box&&c.tagName!=='SCRIPT'&&c.id!=='prToast')c.inert=true;});
+  [...document.body.children].forEach(c=>{if(c!==box&&c.tagName!=='SCRIPT'&&c.id!=='prToast'&&!c.classList.contains('bnav'))c.inert=true;});
+  $('#g-cherche').setAttribute('aria-current','page');$('#g-cherche').setAttribute('aria-expanded','true');
   $('#fsQ').value=q||'';fsRender();
   setTimeout(()=>$('#fsQ').focus(),30);
 }
@@ -7335,6 +7339,7 @@ function fsClose(going){
   const box=$('#fsBox');if(box.hidden)return;
   box.hidden=true;document.body.classList.remove('fs-on');
   [...document.body.children].forEach(c=>{c.inert=false;});
+  $('#g-cherche').removeAttribute('aria-current');$('#g-cherche').setAttribute('aria-expanded','false');
   if(!going&&fsFrom&&fsFrom.isConnected)fsFrom.focus({preventScroll:true});
 }
 /* Emmène vers un élément : sa page, ses plis ouverts, puis il clignote en couleur. */
@@ -7352,7 +7357,7 @@ function fsGo(go){
     if(f)f.focus({preventScroll:true});
   });
 }
-$('#g-cherche').addEventListener('click',()=>fsOpen());
+$('#g-cherche').addEventListener('click',()=>{if($('#fsBox').hidden)fsOpen();else fsClose();});
 $('#acFind').addEventListener('click',()=>fsOpen());
 $('#fsX').addEventListener('click',()=>fsClose());
 $('#fsQ').addEventListener('input',fsRender);
