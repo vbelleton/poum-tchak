@@ -371,13 +371,27 @@ function buildGhost(){
     const ring=new THREE.Mesh(new THREE.TorusGeometry(1,0.05,8,40),ringMat.clone());ring.rotation.x=Math.PI/2;ring.visible=false;S.kit.add(ring);
     return {g,i:0,side,ring,fist};
   });
-  /* le pied : une pédale au sol devant soi, et une chaussure qui appuie à chaque coup de grosse caisse */
-  const pedal=new THREE.Group(),plate=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.015,0.27),mat);plate.position.set(0,0.008,0);pedal.add(plate);
-  const shoe=new THREE.Group();
-  const sole=new THREE.Mesh(new THREE.CapsuleGeometry(0.045,0.17,6,12),mat);sole.rotation.x=Math.PI/2;sole.scale.set(1,1,0.6);sole.position.set(0,0.035,0);shoe.add(sole);
-  const ankle=new THREE.Mesh(new THREE.CapsuleGeometry(0.04,0.14,6,12),mat);ankle.position.set(0,0.13,0.1);ankle.rotation.x=-0.25;shoe.add(ankle);
-  shoe.position.set(0,0.015,0.13);pedal.add(shoe);pedal.position.set(0.1,0,-0.42);pedal.visible=false;S.kit.add(pedal);
-  S.ghost={hands,pedal,shoe,chart:null,hits:[],kicks:[],ki:0,press:0};
+  /* les pieds : deux pédales au sol, bien visibles (plus opaques, une jambe jusqu'au genou, un éclair au sol
+     à chaque appui). À droite la grosse caisse, à gauche la pédale du charleston. */
+  const footMat=new THREE.MeshStandardMaterial({color:0xD8F4FF,emissive:0x3FA9F5,emissiveIntensity:0.9,transparent:true,opacity:0.8,roughness:0.35,depthWrite:false});
+  const flashMat=new THREE.MeshBasicMaterial({color:0x8FDDFF,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+  const makeFoot=(x,z,tint)=>{
+    const m=tint?footMat.clone():footMat;if(tint){m.emissive.setHex(tint);}
+    const pedal=new THREE.Group(),plate=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.02,0.3),m);plate.position.set(0,0.01,0);pedal.add(plate);
+    const shoe=new THREE.Group();
+    const sole=new THREE.Mesh(new THREE.CapsuleGeometry(0.055,0.2,6,12),m);sole.rotation.x=Math.PI/2;sole.scale.set(1,1,0.6);sole.position.set(0,0.04,0);shoe.add(sole);
+    const ankle=new THREE.Mesh(new THREE.CapsuleGeometry(0.05,0.16,6,12),m);ankle.position.set(0,0.15,0.11);ankle.rotation.x=-0.25;shoe.add(ankle);
+    /* la jambe jusqu'au genou : on la voit au-dessus des pads, même quand la pédale est cachée */
+    const shin=new THREE.Mesh(new THREE.CapsuleGeometry(0.05,0.3,6,12),m);shin.position.set(0,0.36,0.2);shin.rotation.x=-0.45;shoe.add(shin);
+    const knee=new THREE.Mesh(new THREE.SphereGeometry(0.065,14,10),m);knee.position.set(0,0.52,0.28);shoe.add(knee);
+    shoe.position.set(0,0.015,0.13);pedal.add(shoe);
+    const flash=new THREE.Mesh(new THREE.CircleGeometry(0.2,32),flashMat.clone());flash.rotation.x=-Math.PI/2;flash.position.set(0,0.004,0);pedal.add(flash);
+    pedal.position.set(x,0,z);pedal.visible=false;pedal.traverse(o=>{o.renderOrder=4;});S.kit.add(pedal);
+    return {pedal,shoe,flash,i:0,press:0,presses:0,at:-9};
+  };
+  const kickF=makeFoot(0.1,-0.42,0),hhF=makeFoot(-0.25,-0.4,0xF5C23F);
+  const pedal=kickF.pedal,shoe=kickF.shoe;
+  S.ghost={hands,pedal,shoe,feet:{kick:kickF,hhf:hhF},chart:null,hits:[],kicks:[],ki:0,press:0};
 }
 /* les coups à jouer pour chaque main : [{t, pad}], dans l'ordre */
 function ghostPlan(chart,mode){
@@ -387,15 +401,17 @@ function ghostPlan(chart,mode){
   if(mode==='avec')for(const n of chart.notes)ev.push({t:n.t,p:S.pads[n.lane]});
   ev.sort((a,b)=>a.t-b.t);
   const per={left:[],right:[],kick:ev.filter(e=>e.p&&e.p.P.kick).map(e=>e.t)};let alt=0;
-  /* trop de notes autour : le charleston passe au pied (pédale), les mains gardent le reste */
-  const dense=t=>ev.reduce((n,e)=>n+(e.p&&!e.p.P.kick&&Math.abs(e.t-t)<0.6?1:0),0)>=4;
+  /* le charleston passe au pied (pédale de gauche) seulement quand les deux mains sont prises au même
+     moment (au moins deux autres coups de main à moins de 70 ms). Seul, il se joue à la main. */
+  const isHH=p=>p&&(p.P.id==='tss'||p.P.id==='tchaa');
+  const busy=t=>ev.reduce((n,e)=>n+(e.p&&!e.p.P.kick&&!isHH(e.p)&&Math.abs(e.t-t)<0.07?1:0),0)>=2;
   const foot=new Set();
-  if(S.ghostKick)for(const e of ev)if(e.p&&(e.p.P.id==='tss'||e.p.P.id==='tchaa')&&dense(e.t))foot.add(e.t);
-  per.kick=per.kick.concat([...foot]).sort((a,b)=>a-b);
+  if(S.ghostKick)for(const e of ev)if(isHH(e.p)&&busy(e.t))foot.add(e.t);
+  per.hhf=[...foot].sort((a,b)=>a-b);
   for(const e of ev){
     const p=e.p,x={t:e.t};
     if(!p||p.P.kick)continue;
-    if(foot.has(e.t)&&(p.P.id==='tss'||p.P.id==='tchaa'))continue;
+    if(foot.has(e.t)&&isHH(p))continue;
     const cx=p.P.bx!=null?p.P.x:p.g.position.x;
     const hand=Math.abs(cx)<0.2?(alt++%2?'left':'right'):cx<0?'left':'right';
     per[hand].push({t:x.t,pad:p});
@@ -405,18 +421,24 @@ function ghostPlan(chart,mode){
 const _gsm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 function updateGhost(now,show){
   const G=S.ghost;if(!G)return;
-  if(!show){for(const h of G.hands){h.g.visible=false;h.ring.visible=false;}G.pedal.visible=false;return;}
+  if(!show){for(const h of G.hands){h.g.visible=false;h.ring.visible=false;}for(const k in G.feet)G.feet[k].pedal.visible=false;return;}
   const ch=S.api.gm.chart;
-  if(G.chart!==ch||G.mode!==S.ghostMode||!G.plan){G.chart=ch;G.mode=S.ghostMode;G.plan=ghostPlan(ch,S.ghostMode);G.hands.forEach(h=>{h.i=0;});G.ki=0;}
-  if(G.lastNow!=null&&now<G.lastNow-0.05){G.hands.forEach(h=>{h.i=0;});G.ki=0;} /* retour en arrière (boucle) */
+  if(G.chart!==ch||G.mode!==S.ghostMode||!G.plan){G.chart=ch;G.mode=S.ghostMode;G.plan=ghostPlan(ch,S.ghostMode);G.hands.forEach(h=>{h.i=0;});for(const k in G.feet)G.feet[k].i=0;
+    /* la pédale du charleston sous le charleston (côté gauche), où qu'il soit placé */
+    const hp=S.pads.find(q=>q.P.id==='tss');if(hp)G.feet.hhf.pedal.position.x=Math.max(-0.5,Math.min(-0.18,hp.g.position.x*0.7));}
+  if(G.lastNow!=null&&now<G.lastNow-0.05){G.hands.forEach(h=>{h.i=0;});for(const k in G.feet)G.feet[k].i=0;} /* retour en arrière (boucle) */
   G.lastNow=now;
-  /* le pied : enfoncé de 80 ms avant le coup jusqu'à 60 ms après */
-  {const ks=G.plan.kick;let near=false,press=0;
-   while(G.ki<ks.length&&ks[G.ki]<now-0.2)G.ki++;
-   for(let j=Math.max(0,G.ki-1);j<ks.length&&ks[j]<now+0.3;j++){const d=now-ks[j];if(d>-0.08&&d<0.06)press=1;if(d>-1&&d<1)near=true;}
-   if(press&&!G.press)G.presses=(G.presses||0)+1;
-   G.press=press;G.pedal.visible=S.ghostKick&&near;
-   G.shoe.rotation.x=-0.32*press;}
+  /* les pieds : enfoncés de 80 ms avant le coup jusqu'à 60 ms après, visibles 1,5 s autour d'un coup */
+  for(const k in G.feet){
+    const F=G.feet[k],ks=G.plan[k]||[];let near=false,press=0;
+    while(F.i<ks.length&&ks[F.i]<now-0.2)F.i++;
+    for(let j=Math.max(0,F.i-1);j<ks.length&&ks[j]<now+1.5;j++){const d=now-ks[j];if(d>-0.08&&d<0.06)press=1;if(d>-1.5&&d<1.5)near=true;}
+    if(press&&!F.press){F.presses++;F.at=now;}
+    F.press=press;F.pedal.visible=S.ghostKick&&near;
+    F.shoe.rotation.x=-0.32*press;
+    const fa=(now-F.at)/0.35;F.flash.material.opacity=fa>=0&&fa<1?0.75*(1-fa):0;F.flash.scale.setScalar(0.7+0.6*Math.max(0,Math.min(1,fa)));
+  }
+  G.press=G.feet.kick.press;G.presses=G.feet.kick.presses;
   for(const h of G.hands){
     const hits=G.plan[h.side];
     if(!hits.length){h.g.visible=false;h.ring.visible=false;continue;}
@@ -1393,7 +1415,7 @@ function draw(t){
       const dt=nt.t-now;
       if(dt>lead)break;
       if(dt<-0.3)continue;
-      if(nt.done&&nt.res!=='miss')continue;
+      if(nt.done&&nt.res!=='miss'||nt.light)continue;
       const p=pads[nt.lane];if(!p)continue;
       const m=gemFor(nt,p);seen.add(nt);
       const d=Math.max(-0.25,dt/lead)*FAR;
@@ -1599,8 +1621,14 @@ function menuItems(mode){
     return it;
   }
   if(mode==='aff'){
-    row(19,'Mots');seg(19,'words',{oui:'Oui',non:'Non'},S.jeux.words);
-    row(30,'Verdicts');seg(30,'popAt',{pads:'Sur les pads',haut:'En haut',cache:'Cachés'},S.jeux.popAt);
+    row(17,'Mots');seg(17,'words',{oui:'Oui',non:'Non'},S.jeux.words);
+    row(24.5,'Verdicts');seg(24.5,'popAt',{pads:'Sur les pads',haut:'En haut',cache:'Cachés'},S.jeux.popAt);
+    /* les effets de réussite et d'échec : ils ne changent ni la tolérance ni le niveau de notes */
+    row(34,'Public');seg(34,'ambi',{rien:'Non',sons:'Applaudit et soupire'},o.ambi==='sons'?'sons':'rien');
+    row(41.5,'Musique');seg(41.5,'mixOn',{non:'Volume fixe',oui:'Plus forte si je joue bien'},o.mixOn?'oui':'non');
+    row(49,'Si ça coince');seg(49,'thin',{non:'Tous les pads',oui:'Moins de pads'},o.thin?'oui':'non');
+    row(56.5,'Coup à côté');seg(56.5,'missSnd',o.missSnds,o.missSnd);
+    it.push({t:'say',x:5,y:65,w:MW-10,h:6,txt:'Ces effets marchent aussi en tolérance « Sans échec ».'});
     it.push({id:'back',x:30,y:87,w:MW-60,h:9,txt:'‹ Retour',big:true});
     return it;
   }
@@ -1653,14 +1681,14 @@ function menuItems(mode){
   row(59,'Mode');
   {const gm2=S.ghostMode,B=[['slow',(o.slow?'✓ ':'')+'Ralentir',o.slow,16],['echo',(o.echo?'✓ ':'')+'Écoute+rejoue',!!o.echo,21],['myhands',(S.handVis==='oui'?'✓ ':'')+'Mes mains',S.handVis==='oui',16],
      ['ghost','Fantôme : '+GHOST_MODES[gm2],gm2!=='non',gm2==='non'?36:23]];
-   if(gm2!=='non')B.push(['ghostkick',(S.ghostKick?'✓ ':'')+'Kick',S.ghostKick,13]);
+   if(gm2!=='non')B.push(['ghostkick',(S.ghostKick?'✓ ':'')+'Pieds',S.ghostKick,13]);
    let x=30;B.forEach(([id,txt,on,w])=>{it.push({id,x,y:59,w:w-1.5,h:H,txt,on:!!on});x+=w;});}
   row(67,'Aller à');
   it.push({id:'kitmenu',x:30,y:67,w:17,h:H,txt:'Batterie ›'});
   it.push({id:'exomenu',x:48.5,y:67,w:19,h:H,txt:'Exercices ›'});
   it.push({id:'mainsmenu',x:68.5,y:67,w:14,h:H,txt:'Mains ›'});
   it.push({id:'spinmenu',x:83.5,y:67,w:14,h:H,txt:'Spin ›'});
-  it.push({id:'affmenu',x:98.5,y:67,w:14,h:H,txt:'Affichage ›'});
+  it.push({id:'affmenu',x:98.5,y:67,w:14,h:H,txt:'Effets ›'});
   it.push({id:'import',x:94,y:88,w:MW-100,h:8,txt:'+ Chants'});
   it.push({id:'play',x:30,y:76,w:22,h:10,txt:S.busy?'Chargement…':'Jouer',big:true});
   const pn=api.plNow&&api.plNow();
@@ -1848,6 +1876,7 @@ function menuDo(id){
   else{
     const [k,v]=id.split(':');
     if(k==='words'||k==='popAt')setJeux(k,v);
+    else if(k==='mixOn'||k==='thin')api.set(k,v==='oui');
     else if(k==='style')setStyle(v);
     else if(k==='cal')setCal(v);
     else if(k==='decor')setDecor(v);
@@ -1969,7 +1998,7 @@ export function debug(){
   return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
-    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length};
+    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length};
 }
 /* Tests : le nombre d'images dessinées depuis l'entrée en VR. */
 export function frames(){return S?S.frames||0:0;}
