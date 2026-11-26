@@ -5871,50 +5871,52 @@ const PC_STEPS=[
   PM('g1',0,1,-1,50,'Même chose avec la main gauche. Elle est souvent en retard : écoute bien le clic.'),
   PM('gd1',0,1,1,50,'Les deux mains ensemble, comme si elles n\'en faisaient qu\'une.'),
   PJ('c0j',0,'couloirs','rock','facile',60,'Ton premier jeu : tape chaque note quand elle touche la ligne. Prends ton temps.'),
-  PJ('c0b',0,'couloirs','disco','facile',70,'Le boss du chapitre : un coup à chaque temps, sans lâcher. Réussi, le chapitre suivant s\'ouvre.',1),
-  PJ('c1j',1,'couloirs','rock','facile',70,'Poum sur 1 et 3, tchak sur 2 et 4. Dis-le en jouant : « poum, tchak, poum, tchak ».'),
-  PJ('c1e',1,'ecoute','rock','facile',70,'Écoute le motif deux fois, puis rejoue-le de mémoire.'),
+  PJ('c0m',0,'couloirs','rock','moyen',70,'Deux pads cette fois : la grosse caisse et la caisse claire. Pas de panique, la jauge est généreuse.'),
+  PJ('c0b',0,'couloirs','disco','moyen',70,'Le boss du chapitre : la grosse caisse sur chaque temps, la caisse claire entre. Réussi, le chapitre suivant s\'ouvre.',1),
+  PJ('c1j',1,'couloirs','rock','moyen',75,'Poum sur 1 et 3, tchak sur 2 et 4. Dis-le en jouant : « poum, tchak, poum, tchak ».'),
+  PJ('c1e',1,'ecoute','rock','moyen',75,'Écoute le motif deux fois, puis rejoue-le de mémoire.'),
   PT('t1',1,1,'Lis la consigne comme ton prof la dirait : grosse caisse et caisse claire.'),
-  PJ('c1b',1,'couloirs','rock','facile',85,'Le boss : poum-tchak un peu plus vite.',1),
+  PJ('c1b',1,'couloirs','rock','moyen',85,'Le boss : poum-tchak un peu plus vite.',1),
   PM('d2',2,-1,2,50,'Main droite, deux coups par temps. Dis « ti-ti » en jouant.'),
   PM('g2',2,2,-1,50,'Main gauche, deux coups par temps.'),
   PM('g1d2',2,1,2,50,'La gauche garde le temps, la droite fait le double. Le premier coup tombe ensemble.'),
   PM('g2d1',2,2,1,50,'On inverse : la droite garde le temps, la gauche double.'),
   PM('g2d2',2,2,2,60,'Les deux mains en croches, ensemble, un peu plus vite.'),
-  PJ('c2b',2,'couloirs','rock','moyen',70,'Le boss : le charley entre, en croches.',1),
-  PJ('c3j',3,'couloirs','rock','moyen',85,'Le rythme rock, un peu plus vite. Garde le charley régulier.'),
-  PJ('c3e',3,'ecoute','rock','moyen',75,'Écoute et rejoue le rythme rock.'),
-  PJ('c3b',3,'couloirs','rock','difficile',75,'Le boss : le rythme rock complet, toutes les notes.',1),
+  PJ('c2j',2,'couloirs','rock','moyen',80,'Le rock à deux pads, un peu plus vite : de quoi te chauffer avant le charley.'),
+  PJ('c2b',2,'couloirs','rock','difficile',75,'Le boss : le charley entre, en croches. Trois pads en même temps !',1),
+  PJ('c3j',3,'couloirs','rock','difficile',85,'Le rythme rock, un peu plus vite. Garde le charley régulier.'),
+  PJ('c3e',3,'ecoute','rock','difficile',80,'Écoute et rejoue le rythme rock.'),
+  PJ('c3b',3,'couloirs','rock','difficile',90,'Le boss : le rythme rock complet, toutes les notes.',1),
   PT('t2',4,2,'Le charley arrive, et avec lui les mots fondus : « pouts », « tchats ».'),
   PT('c4b',4,2,'Le boss : 5 consignes justes du premier coup.',5,1),
   PM('d3',5,-1,3,45,'Trois coups bien égaux par temps : « tri-o-let ». Ne te presse pas sur le dernier.'),
   PM('g3',5,3,-1,45,'Les triolets à la main gauche.'),
   PM('g1d3',5,1,3,45,'La gauche garde le temps, la droite fait les triolets.'),
   PM('g3d1',5,3,1,45,'On inverse : triolets à gauche.'),
-  PJ('c5j',5,'couloirs','shuffle','moyen',70,'Le shuffle : ça balance, « pa-dam, pa-dam ».'),
-  PJ('c5b',5,'couloirs','shuffle','difficile',70,'Le boss : le shuffle complet.',1),
+  PJ('c5j',5,'couloirs','shuffle','moyen',75,'Le shuffle : ça balance, « pa-dam, pa-dam ».'),
+  PJ('c5b',5,'couloirs','shuffle','difficile',80,'Le boss : le shuffle complet.',1),
   PM('d4',6,-1,4,45,'Quatre coups par temps : « ti-ri-ti-ri ». Garde les baguettes basses.'),
   PM('g4',6,4,-1,45,'Les doubles croches à gauche.'),
   PM('g1d4',6,1,4,45,'La gauche garde le temps, la droite en doubles.'),
   PM('g2d4',6,2,4,45,'Croches à gauche, doubles à droite : la gauche tombe sur 1 coup sur 2 de la droite.'),
   PM('g4d2',6,4,2,45,'On inverse.'),
-  PJ('c6j',6,'couloirs','disco','moyen',90,'Le disco : la grosse caisse sur chaque temps.'),
-  PJ('c6e',6,'ecoute','funk','moyen',70,'Écoute et rejoue un bout de funk.'),
-  PJ('c6b',6,'couloirs','funk','difficile',70,'Le boss : le funk complet.',1),
+  PJ('c6j',6,'couloirs','disco','difficile',95,'Le disco : la grosse caisse sur chaque temps.'),
+  PJ('c6e',6,'ecoute','funk','difficile',75,'Écoute et rejoue un bout de funk.'),
+  PJ('c6b',6,'couloirs','funk','difficile',80,'Le boss : le funk complet.',1),
   PT('t3',7,3,'Consignes avec toms, crash et petit roulement.'),
   PT('c7b',7,3,'Le boss : 5 consignes difficiles justes du premier coup.',5,1),
-  PJ('c8v',8,'couloirs','valse','moyen',90,'La valse : « poum, tchak, tchak », trois temps.'),
-  PJ('c8s',8,'couloirs','68','moyen',70,'Le 6/8 : six petits coups, deux grands temps.'),
-  PJ('c8e',8,'ecoute','bossa','moyen',70,'Écoute et rejoue la bossa.'),
-  PJ('c8b',8,'couloirs','bossa','difficile',70,'Le boss : la bossa complète.',1),
+  PJ('c8v',8,'couloirs','valse','difficile',90,'La valse : « poum, tchak, tchak », trois temps.'),
+  PJ('c8s',8,'couloirs','68','difficile',75,'Le 6/8 : six petits coups, deux grands temps.'),
+  PJ('c8e',8,'ecoute','bossa','difficile',75,'Écoute et rejoue la bossa.'),
+  PJ('c8b',8,'couloirs','bossa','difficile',80,'Le boss : la bossa complète.',1),
   PM('g2d3',9,2,3,40,'Deux contre trois : seul le premier coup de chaque temps tombe ensemble. Écoute d\'abord, puis joue.'),
   PM('g3d2',9,3,2,40,'Trois contre deux.'),
   PM('g1dv',9,1,0,40,'La droite change à chaque temps : 1, 2, 3 puis 4 coups. La gauche reste sur le temps.'),
   PM('gvd1',9,0,1,40,'On inverse : c\'est la gauche qui change.'),
   PM('g3d4',9,3,4,40,'Le plus dur : trois contre quatre. Très lentement, en mode Modèle + clic d\'abord.'),
-  PJ('c9b',9,'couloirs','funk','difficile',85,'Le grand boss final : le funk complet, plus vite. Bravo d\'être arrivé là !',1)
+  PJ('c9b',9,'couloirs','funk','difficile',95,'Le grand boss final : le funk complet, plus vite. Bravo d\'être arrivé là !',1)
 ];
-const pc={done:{},cr:{},chest:{},cur:PC_STEPS[0].id,active:null,bpm:0};
+const pc={done:{},cr:{},chest:{},cur:PC_STEPS[0].id,active:null,bpm:0,nf:false};
 try{
   const o=JSON.parse(localStorage.getItem(PC_KEY)||'null');
   if(o&&o.done&&typeof o.done==='object')Object.keys(o.done).forEach(k=>{if(PC_STEPS.some(x=>x.id===k))pc.done[k]=+o.done[k]||1;});
@@ -5922,10 +5924,11 @@ try{
   if(o&&o.cr&&typeof o.cr==='object')Object.keys(o.cr).forEach(k=>{if(pc.done[k])pc.cr[k]=Math.max(2,Math.min(3,+o.cr[k]||2));});
   Object.keys(pc.done).forEach(k=>{if(!pc.cr[k])pc.cr[k]=2;});
   if(o&&o.chest&&typeof o.chest==='object')Object.assign(pc.chest,o.chest);
+  if(o&&o.nf)pc.nf=true;
   /* ancien parcours : la leçon en cours n'est plus forcément la première à faire */
   if(o&&!o.cr){const f=PC_STEPS.find(x=>!pc.done[x.id]);if(f)pc.cur=f.id;}
 }catch(e){}
-const pcSave=()=>{try{localStorage.setItem(PC_KEY,JSON.stringify({done:pc.done,cr:pc.cr,chest:pc.chest,cur:pc.cur}));}catch(e){}};
+const pcSave=()=>{try{localStorage.setItem(PC_KEY,JSON.stringify({done:pc.done,cr:pc.cr,chest:pc.chest,cur:pc.cur,nf:pc.nf}));}catch(e){}};
 const pcStep=id=>PC_STEPS.find(x=>x.id===id);
 const pcIdx=id=>PC_STEPS.findIndex(x=>x.id===id);
 function pcHand(v){return v===-1?'au repos':v===0?'1 → 4 coups':v+(v>1?' coups':' coup');}
@@ -6167,7 +6170,10 @@ function pcBar(txt,kind,btns){
 }
 function pcRestoreMode(){if(pc.mode!=null){mn.mode=pc.mode;pc.mode=null;mnRender();}}
 /* un jeu du parcours emprunte les réglages des Jeux : on les rend après */
-function pcRestoreGm(){if(pc.gmPrev){Object.assign(gm,pc.gmPrev);pc.gmPrev=null;gmRender();}}
+function pcRestoreGm(){if(pc.gmPrev){Object.assign(gm,pc.gmPrev);pc.gmPrev=null;gmSave();gmRender();}}
+/* Le parcours devient plus dur par ses notes (pads, densité, vitesse), jamais par le chrono : le droit à l'erreur est
+   toujours « Indulgent » (fenêtre de timing large, jauge lente à vider), ou « Sans échec » si on l'a choisi. */
+const pcTolFor=()=>pc.nf||gm.tol==='sansechec'?'sansechec':'indulgent';
 function pcQuit(){
   pcRestoreMode();pcRestoreGm();if(gm.on)gmHalt();
   pc.active=null;$('#pcBar').hidden=true;$('#p-mains').classList.remove('pc-on');pcLesMode(false);
@@ -6196,9 +6202,9 @@ function pcStart(id,bpm){
     mn.goal={ok:PC_OK,consec:two?0:MN_CONSEC,cb:(r,x)=>pcMainsDone(st,r,x),abort:()=>pcRestoreMode()||pcBar(head+'Pas de souci, on s\'arrête là. Tu peux reprendre quand tu veux'+(state.bpm<pc.bpm?', à '+state.bpm+' BPM, un peu plus lent.':'.'),'',[['Reprendre'+(state.bpm<pc.bpm?' à '+state.bpm+' BPM':''),()=>pcStart(id,state.bpm)],pcQuitBtn])};
     withCalib(mnSrc(),mnPlay);
   }else if(st.type==='jeu'){
-    if(!pc.gmPrev)pc.gmPrev={game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl};
+    if(!pc.gmPrev)pc.gmPrev={game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl,tol:gm.tol};
     showTab('jeux');
-    gm.game=st.game;gm.rh=st.rh;gm.lvl=st.lvl;gm.bpm=bpm||st.bpm;gm.pl=null;gmRender();
+    gm.tol=pcTolFor();gm.game=st.game;gm.rh=st.rh;gm.lvl=st.lvl;gm.bpm=bpm||st.bpm;gm.pl=null;gmRender();
     pcBar(head+'Il faut 1 étoile (50 %). Bonne partie !','',[['Jouer',()=>gmLaunch(null)],pcQuitBtn]);
     gmLaunch(null);
   }else{
@@ -6288,10 +6294,10 @@ function pcLvFail(head,p){
 const pcVrOk=st=>st.type==='jeu'||(st.type==='mains'&&st.l!==0&&st.r!==0);
 let pcVrSave=null;
 function pcVrPrep(st,bpm){
-  if(!pc.gmPrev)pc.gmPrev={game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl};
+  if(!pc.gmPrev)pc.gmPrev={game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl,tol:gm.tol};
   if(!pcVrSave)pcVrSave={echo:vrEcho,mains:{...vrMainsCfg}};
   pc.cur=st.id;pc.active=st.id;pc.skip=null;pc.lv=null;pc.win=null;pcSave();
-  gm.pl=null;gm.bpm=bpm||st.bpm;
+  gm.pl=null;gm.bpm=bpm||st.bpm;gm.tol=pcTolFor();
   if(st.type==='jeu'){gm.rh=st.rh;gm.lvl=st.lvl;vrEcho=st.game==='ecoute';pc.vrKind='jeu';}
   else{vrMainsCfg={l:st.l,r:st.r,chain:false};vrEcho=false;pc.vrKind='mains';}
 }
@@ -6345,7 +6351,7 @@ function pcGameDone(st,stars,p,fell){
     if(pcLvFail(head,fell?0:p))return pcShowBar();
     const slow=Math.max(40,bpm-5);pc.skip=null;
     pcBar(head+(fell?'La jauge s\'est vidée. ':sts+' '+p+' %. ')+'Il faut 1 étoile (50 %). '+(bpm>slow?'Essaie un peu plus lent.':''),'ko',[
-      ['Recommencer',()=>pcStart(st.id,bpm)],...(bpm>slow?[['Plus lent (−5)',()=>pcStart(st.id,slow),true]]:[]),pcQuitBtn]);
+      ['Recommencer',()=>pcStart(st.id,bpm)],...(pc.nf||gm.tol==='sansechec'?[]:[['Recommencer sans échec',()=>{pc.nf=true;pcSave();pcStart(st.id,bpm);},true]]),...(bpm>slow?[['Plus lent (−5)',()=>pcStart(st.id,slow),true]]:[]),pcQuitBtn]);
   }
   if(gm.vr&&pcVrSave)pcVrDone(st,stars,bpm,fell,p);
   pcShowBar();
@@ -6358,7 +6364,7 @@ function pcTradDone(st){
     ...(last?[]:[['Étape suivante : '+pcTitle(nx),()=>pcStart(nx.id)]]),pcQuitBtn]);
 }
 pcRender();prRender();
-if(navigator.webdriver)window.__pc={ok:(id,bpm,cr)=>{pcRestoreGm();pcSucceed(pcStep(id||pc.active),bpm,cr);},game:(stars,p)=>pcGameDone(pcStep(pc.active),stars,p,false),gm:()=>({game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,on:gm.on}),skip:()=>pc.skip,lv:()=>pc.lv,active:()=>pc.active,xp:()=>ser.xp};
+if(navigator.webdriver)window.__pc={ok:(id,bpm,cr)=>{pcRestoreGm();pcSucceed(pcStep(id||pc.active),bpm,cr);},game:(stars,p)=>pcGameDone(pcStep(pc.active),stars,p,false),gm:()=>({game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,on:gm.on,tol:gm.tol}),steps:()=>PC_STEPS.map(x=>({id:x.id,ch:x.ch,type:x.type,lvl:x.lvl,bpm:x.bpm})),skip:()=>pc.skip,lv:()=>pc.lv,active:()=>pc.active,xp:()=>ser.xp};
 
 /* ---------- Dictionnaire éditable ---------- */
 let lastD=null,refocus=null;

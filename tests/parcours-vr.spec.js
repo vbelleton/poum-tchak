@@ -25,11 +25,11 @@ test('aperçu VR : une leçon de jeu du parcours se joue dans le casque', async 
   await expect(page.locator('#p-parcours')).toBeVisible();
   await expect(page.locator('#pcBackBtns')).toBeVisible();
   await expect(page.locator('#pcBackTip')).toContainText('Leçon validée');
-  await expect(page.locator('#pcBackTip')).toContainText('Boss · Jeu : le disco');
+  await expect(page.locator('#pcBackTip')).toContainText('Jeu : le rock (notes moyennes)');
   expect(await page.evaluate(() => window.__pc.gm())).toMatchObject({ rh: 'rock', game: 'couloirs' }); // réglages rendus
   await page.locator('#pcBackBtns').getByRole('button', { name: 'Jouer en VR 🥽' }).click();
   await expect.poll(() => page.evaluate(() => window.__gm.on()), { timeout: 15_000 }).toBe(true);
-  expect(await page.evaluate(() => window.__pc.gm())).toMatchObject({ game: 'vr', rh: 'disco', bpm: 70 });
+  expect(await page.evaluate(() => window.__pc.gm())).toMatchObject({ game: 'vr', rh: 'rock', bpm: 70 });
 
 });
 
