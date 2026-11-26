@@ -4815,6 +4815,7 @@ function gmFinish(fell){
   const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined});
   prToast(rec.up);
   if(!pc.active)ssDone('jeux');
+  if(pcsAct&&gm.rh==='chant:'+pcsAct.id&&!gm.vr){pcsDone(fell?0:pcStars(p),p,fell);return;}
   {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
   gmRender();
   const stars=fell?0:gmStars(p),offs=sc.offs.slice().sort((a,b)=>a-b),med=offs.length?offs[offs.length>>1]:0;
@@ -6028,11 +6029,52 @@ function pcSkillsOpen(){
 const PCS_KEY='poumtchak.pc.chants';
 let pcsIds=[];try{pcsIds=(JSON.parse(localStorage.getItem(PCS_KEY)||'[]')||[]).filter(x=>typeof x==='string');}catch(e){}
 const pcsSave=()=>{try{localStorage.setItem(PCS_KEY,JSON.stringify(pcsIds));}catch(e){}};
-function pcsPlay(id){
+/* Chaque chant se travaille en 4 marches, qui montent en notes (pads) ; l'indulgence est toujours celle du Parcours. */
+const PCS_ST=[{game:'ecoute',lvl:'facile',t:'Écouter et rejouer',d:'Écoute le chant, puis rejoue ses notes principales.'},
+  {game:'couloirs',lvl:'facile',t:'Les notes principales',d:'Les notes qui portent le chant, sur un pad.'},
+  {game:'couloirs',lvl:'moyen',t:'Plus de notes',d:'Deux pads : la structure du chant se dessine.'},
+  {game:'couloirs',lvl:'difficile',t:'Le chant en entier',d:'Toutes les notes du chant, comme sur le disque.'}];
+const PCSP_KEY='poumtchak.pc.chantsprog',PCSO_KEY='poumtchak.pc.chantsseul';
+let pcsProg={};try{pcsProg=JSON.parse(localStorage.getItem(PCSP_KEY)||'{}')||{};}catch(e){}
+let pcsOnly=true;try{pcsOnly=localStorage.getItem(PCSO_KEY)!=='0';}catch(e){}
+let pcsAct=null,pcsFull=false;
+const pcsSaveProg=()=>{try{localStorage.setItem(PCSP_KEY,JSON.stringify(pcsProg));}catch(e){}};
+const pcsSongs=()=>pcsIds.map(id=>gmAllSongs().find(x=>x.id===id)).filter(Boolean);
+const pcsStars=(id,i)=>(pcsProg[id]&&pcsProg[id][i])||0;
+/* la prochaine marche : le premier chant choisi pas encore fini ; une fois tous finis, la marche « entier » la moins réussie */
+function pcsNext(){
+  const L=pcsSongs();if(!L.length)return null;
+  for(const sg of L){const i=PCS_ST.findIndex((x,k)=>!pcsStars(sg.id,k));if(i>=0)return {sg,i,fresh:true};}
+  const w=L.slice().sort((a,b)=>pcsStars(a.id,3)-pcsStars(b.id,3))[0];return {sg:w,i:3,fresh:false};
+}
+const pcsOn=()=>pcsOnly&&pcsSongs().length>0;
+function pcsStart(id,i){
   if(gm.on)gmHalt();
+  const S=PCS_ST[i];
+  if(!pc.gmPrev)pc.gmPrev={game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl,tol:gm.tol};
+  pcsAct={id,i};
   showTab('jeux');
-  gm.game='couloirs';gm.rh='chant:'+id;gm.pl=null;gmSave();gmRender();
+  gm.game=S.game;gm.rh='chant:'+id;gm.lvl=S.lvl;gm.tol=pcTolFor();gm.pl=null;gmRender();
   gmLaunch(null);
+}
+const pcsPlay=id=>{const n=pcsNext(),i=Math.max(0,PCS_ST.findIndex((x,k)=>!pcsStars(id,k)));pcsStart(id,i<0?3:i);};
+function pcsDone(stars,p,fell){
+  const {id,i}=pcsAct;pcsAct=null;pcRestoreGm();
+  const sg=gmAllSongs().find(x=>x.id===id);
+  const ok=!fell&&stars>=PC_STARS_OK;
+  if(ok){pcsProg[id]=pcsProg[id]||[];pcsProg[id][i]=Math.max(pcsProg[id][i]||0,stars);pcsSaveProg();serAdd(i===3?20:10);ssDone('parcours');}
+  pcSongsRender();
+  const nx=pcsNext();
+  const t=sg?sg.title:'ce chant';
+  sheetOpen('<div class="pr-sec pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><div><h3></h3><p class="pr-txt" id="pcsTxt"></p></div></div><div class="row pr-btns" id="pcsBtns"></div>');
+  const h=document.querySelector('#pcsTxt').closest('div').querySelector('h3');h.textContent=ok?'Marche réussie ! '+pcStarTxt(stars):'Pas encore';
+  $('#pcsTxt').textContent=t+' · '+PCS_ST[i].t+' : '+(fell?'la jauge s\'est vidée.':p+' %.')+(ok?'':' Il faut 50 % : réessaie, la jauge est généreuse.');
+  const host=$('#pcsBtns');
+  const add=(lab,fn,ghost)=>{const b=document.createElement('button');b.type='button';b.className='btn'+(ghost?' ghost':'');b.textContent=lab;b.addEventListener('click',()=>{sheetClose();fn();});host.appendChild(b);};
+  if(ok&&nx)add('Continuer : '+nx.sg.title+' · '+PCS_ST[nx.i].t,()=>pcsStart(nx.sg.id,nx.i));
+  if(!ok)add('Recommencer',()=>pcsStart(id,i));
+  if(!ok&&!pc.nf&&gm.tol!=='sansechec')add('Recommencer sans échec',()=>{pc.nf=true;pcSave();pcsStart(id,i);},true);
+  add('Retour au Parcours',()=>{showTab('parcours');},true);
 }
 function pcsPick(){
   const all=gmAllSongs();
@@ -6045,10 +6087,27 @@ function pcsPick(){
 }
 function pcSongsRender(){
   const box=$('#pcSongs');if(!box)return;
-  const list=pcsIds.map(id=>gmAllSongs().find(x=>x.id===id)).filter(Boolean);
+  const list=pcsSongs();
+  document.body.classList.toggle('pcs-only',pcsOn()&&!pcsFull);
   box.innerHTML='<div class="pc-more-row"><h3 class="pc-more">Mes chants à bosser</h3><button type="button" class="btn ghost" id="pcsEdit">'+(list.length?'Modifier':'Choisir')+'</button></div>';
-  if(!list.length){box.insertAdjacentHTML('beforeend','<p class="hint">Choisis les chants que tu as à travailler : ils seront ici, prêts à jouer.</p>');}
-  else{const ul=document.createElement('ul');ul.className='pcs-ul';list.forEach(sg=>{const li=document.createElement('li'),t=document.createElement('span'),b=document.createElement('button');t.textContent=sg.title;b.type='button';b.className='btn';b.textContent='Jouer';b.setAttribute('aria-label','Jouer '+sg.title);b.addEventListener('click',()=>pcsPlay(sg.id));li.append(t,b);ul.appendChild(li);});box.appendChild(ul);}
+  if(!list.length){box.insertAdjacentHTML('beforeend','<p class="hint">Choisis les chants que tu as à travailler : tout le Parcours et la séance du jour se mettent à leur service.</p>');}
+  else{
+    const nx=pcsNext();
+    box.insertAdjacentHTML('beforeend','<div class="pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><p class="tip" id="pcsTip"></p></div><div class="row"><button type="button" class="btn" id="pcsGo"></button></div>');
+    $('#pcsTip').textContent=nx.fresh?'Prochaine marche : '+nx.sg.title+' · '+PCS_ST[nx.i].t+'. '+PCS_ST[nx.i].d:'Tous tes chants sont à fond ! Rejoue-les en entier pour viser 3 étoiles.';
+    $('#pcsGo').textContent=(nx.fresh?'Travailler : ':'Rejouer : ')+nx.sg.title;
+    $('#pcsGo').addEventListener('click',()=>pcsStart(nx.sg.id,nx.i));
+    const ul=document.createElement('ul');ul.className='pcs-ul';
+    list.forEach(sg=>{const li=document.createElement('li'),t=document.createElement('span'),d=document.createElement('span'),b=document.createElement('button');
+      t.textContent=sg.title;d.className='pcs-dots';d.setAttribute('aria-label',PCS_ST.filter((x,k)=>pcsStars(sg.id,k)).length+' marches sur 4');
+      d.innerHTML=PCS_ST.map((x,k)=>'<i'+(pcsStars(sg.id,k)?' class="on"':'')+'></i>').join('');
+      b.type='button';b.className='btn ghost';b.textContent='Jouer';b.setAttribute('aria-label','Jouer '+sg.title);b.addEventListener('click',()=>pcsPlay(sg.id));
+      li.append(t,d,b);ul.appendChild(li);});
+    box.appendChild(ul);
+    const tg=document.createElement('label');tg.className='pcs-it';const c=document.createElement('input');c.type='checkbox';c.checked=pcsOnly;c.id='pcsOnly';const tx=document.createElement('span');tx.textContent='Ne travailler que mes chants (séance, « Continuer » et Parcours)';tg.append(c,tx);box.appendChild(tg);
+    c.addEventListener('change',()=>{pcsOnly=c.checked;try{localStorage.setItem(PCSO_KEY,pcsOnly?'1':'0');}catch(e){}pcsFull=false;pcSongsRender();acRender();});
+    if(pcsOn()){const f=document.createElement('button');f.type='button';f.className='btn ghost';f.id='pcsFull';f.textContent=pcsFull?'Cacher le chemin d\'étapes':'Voir le chemin d\'étapes';f.addEventListener('click',()=>{pcsFull=!pcsFull;pcSongsRender();});box.appendChild(f);}
+  }
   $('#pcsEdit').addEventListener('click',pcsPick);
 }
 function pcRender(){
@@ -6392,7 +6451,7 @@ function pcTradDone(st){
     ...(last?[]:[['Étape suivante : '+pcTitle(nx),()=>pcStart(nx.id)]]),pcQuitBtn]);
 }
 pcRender();prRender();
-if(navigator.webdriver)window.__pc={ok:(id,bpm,cr)=>{pcRestoreGm();pcSucceed(pcStep(id||pc.active),bpm,cr);},game:(stars,p)=>pcGameDone(pcStep(pc.active),stars,p,false),gm:()=>({game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,on:gm.on,tol:gm.tol}),steps:()=>PC_STEPS.map(x=>({id:x.id,ch:x.ch,type:x.type,lvl:x.lvl,bpm:x.bpm})),skip:()=>pc.skip,lv:()=>pc.lv,active:()=>pc.active,xp:()=>ser.xp};
+if(navigator.webdriver)window.__pc={ok:(id,bpm,cr)=>{pcRestoreGm();pcSucceed(pcStep(id||pc.active),bpm,cr);},game:(stars,p)=>pcGameDone(pcStep(pc.active),stars,p,false),gm:()=>({game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,on:gm.on,tol:gm.tol}),pcs:()=>({next:pcsNext()&&{id:pcsNext().sg.id,i:pcsNext().i},prog:pcsProg,only:pcsOn()}),pcsDone:(id,i,stars,p)=>{pcsAct={id,i};pcsDone(stars,p,false);},steps:()=>PC_STEPS.map(x=>({id:x.id,ch:x.ch,type:x.type,lvl:x.lvl,bpm:x.bpm})),skip:()=>pc.skip,lv:()=>pc.lv,active:()=>pc.active,xp:()=>ser.xp};
 
 /* ---------- Dictionnaire éditable ---------- */
 let lastD=null,refocus=null;
@@ -7039,7 +7098,8 @@ function ssRh(){
 function ssPlan(dur){
   const d=Math.floor(Date.now()/864e5);
   const k=(SS_PLANS[dur]||SS_PLANS[5]).map(x=>x==='*'?SS_DISCOVER[d%SS_DISCOVER.length]:x);
-  return ss.setup?k:['setup'].concat(k);
+  const kk=pcsOn()?['mains','parcours','jeux']:k;
+  return ss.setup?kk:['setup'].concat(kk);
 }
 const ssCur=()=>ss.on&&ss.keys&&!ss.fin?ss.keys[ss.i]:null;
 function ssStart(dur){
@@ -7049,6 +7109,7 @@ function ssStart(dur){
   ss.on=true;ssSave();ssGo(ss.i);
 }
 function ssStepTxt(k){
+  if(k==='parcours'&&pcsOn()){const n=pcsNext();return n.sg.title+' : '+PCS_ST[n.i].t+'. '+PCS_ST[n.i].d;}
   if(k==='parcours'){const st=pcStep(pc.cur);return pcTitle(st)+'. '+st.tip;}
   return SS[k].d;
 }
@@ -7065,12 +7126,12 @@ function ssGo(i){
 }
 function ssAct(k){
   if(k==='mains'){mn.walk=false;$('#mnWalk').checked=false;mn.mode='ensemble';mn.sel={l:1,r:1};mnRender();withCalib(mnSrc(),mnPlay);}
-  else if(k==='parcours')pcStart(pc.cur);
+  else if(k==='parcours'){if(pcsOn()){const n=pcsNext();pcsStart(n.sg.id,n.i);}else pcStart(pc.cur);}
   else if(k==='mots')trNew();
   else if(k==='rythme'){const p=PATTERNS.find(x=>x.id===ssRh());if(p)applyPattern(p);}
   else if(k==='pratique')$('#chalBtn').click();
   else if(k==='ecoute'){if(!state.live)$('#liveBtn').click();}
-  else if(k==='jeux'){gm.game='couloirs';gm.rh=ssRh();gm.pl=null;gmRender();}
+  else if(k==='jeux'){gm.game='couloirs';gm.rh=pcsOn()?'chant:'+pcsNext().sg.id:ssRh();gm.pl=null;gmRender();}
 }
 /* une étape est faite : la barre passe au vert, et l'écran de fin ouvert propose la suite */
 function ssDone(k){
@@ -7155,11 +7216,12 @@ function acRender(){
   $('#acCont').querySelector('.ac-k').textContent=n?'Continuer ma leçon':'Ma première leçon';
   $('#acContT').textContent=pcTitle(st);
   $('#acContS').textContent='Leçon '+(i+1)+' sur '+PC_STEPS.length+(n?' · '+n+' réussie'+(n>1?'s':''):'');
+  if(pcsOn()){const nx=pcsNext();$('#acCont').querySelector('.ac-k').textContent='Travailler mes chants';$('#acContT').textContent=nx.sg.title;$('#acContS').textContent=PCS_ST[nx.i].t;}
   serRender();
   $('#acLevel').hidden=n>=PC_STEPS.length;
   if(ssReady)ssRender();
 }
-$('#acCont').addEventListener('click',()=>pcStart(pc.cur));
+$('#acCont').addEventListener('click',()=>{if(pcsOn()){const n=pcsNext();pcsStart(n.sg.id,n.i);}else pcStart(pc.cur);});
 $('#acLevel').addEventListener('click',pcLevelOpen);
 document.querySelectorAll('.ac-tile').forEach(b=>b.addEventListener('click',()=>{
   const v=b.dataset.go;

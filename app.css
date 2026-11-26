@@ -1196,3 +1196,10 @@ body[data-tab="reglages"] .navbar{position:static}
 .pcs-ul li{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pcs-ul .btn{min-height:40px;font-size:14px}
 .pcs-it{display:flex;align-items:center;gap:10px;min-height:44px}
+
+body.pcs-only #pcList{display:none}
+.pcs-dots{display:inline-flex;gap:4px;margin-left:auto}
+.pcs-dots i{width:10px;height:10px;border-radius:50%;background:var(--line,#ccc)}
+.pcs-dots i.on{background:var(--c-poum,#E8453C)}
+.pcs-ul li{flex-wrap:wrap}
+.pc-songs .row{margin-top:10px}
