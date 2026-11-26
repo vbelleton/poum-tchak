@@ -440,8 +440,7 @@ function gmKeeps(game,lvl,lane,step,m){
   if(step%sub)return false;
   if(game==='couloirs'&&lvl==='facile'&&lane>1)return false;
   if(game==='couloirs'&&lvl==='moyen'&&lane>2)return false;
-  if(game==='vr'&&lvl==='facile'&&lane>1)return false;
-  if(game==='vr'&&lvl==='moyen'&&lane>2)return false;
+  /* casque : tous les pads gardent des notes à tous les niveaux ; le niveau n'allège que la quantité (temps / croches / tout) */
   return true;
 }
 function gmChart(bars,meterKey,bpm,swing,game,lvl,nBars){

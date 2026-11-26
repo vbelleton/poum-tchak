@@ -41,8 +41,8 @@ test('aperçu VR : vérifier les pads, jouer aux baguettes, revenir', async ({ p
 
   await page.evaluate(() => window.__gm.vr().menuPress('play'));
   await expect.poll(() => page.evaluate(() => window.__gm.on())).toBe(true);
-  // Peu de notes : grosse caisse et caisse claire seulement
-  expect((await vr()).active.sort()).toEqual([0, 1]);
+  // Peu de notes : moins de notes sur chaque pad, mais la grosse caisse et la caisse claire y sont
+  expect((await vr()).active).toEqual(expect.arrayContaining([0, 1]));
 
   // le robot frappe chaque note à son instant, avec la baguette simulée (ou la gâchette pour la grosse caisse)
   const joue = await page.evaluate(async () => {

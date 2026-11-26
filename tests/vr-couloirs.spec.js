@@ -66,8 +66,7 @@ test('casque simulé : en « Moyen », tous les couloirs restent là ; option Ef
   await expect.poll(() => page.evaluate(() => window.__gm.on())).toBe(true);
   await expect.poll(async () => (await vr(page)).active.length).toBeGreaterThan(0);
   const d = await vr(page);
-  expect(d.active.length).toBeLessThan(d.pads.length); // des pads sans note à ce niveau
-  expect(d.lanes).toBe(d.pads.length);                 // mais tous les couloirs se voient
+  expect(d.lanes).toBe(d.pads.length);                 // tous les couloirs se voient
   expect(d.active).toContain(0);                        // et la grosse caisse a ses notes
 });
 
@@ -90,7 +89,7 @@ test('casque simulé : option « Ceux du chant » : seuls les couloirs avec des 
   expect(d.lanes).toBe(d.active.length);
 });
 
-test('casque simulé : Écoute puis rejoue, le fantôme ne frappe que les pads à rejouer (pas le crash ni le charley retirés)', async ({ page }) => {
+test('casque simulé : Écoute puis rejoue, le fantôme ne frappe que les pads à rejouer (ceux qui ont des notes)', async ({ page }) => {
   await casque(page, { 'poumtchak.vr.fantome': 'ecoute' });
   await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('lvl:facile'); v.menuPress('echo'); });
   await page.evaluate(() => window.__gm.vr().menuPress('play'));
@@ -99,6 +98,4 @@ test('casque simulé : Écoute puis rejoue, le fantôme ne frappe que les pads �
   const d = await vr(page);
   const ids = d.active.map((l) => d.pads[l]);
   for (const id of d.ghostPads) expect(ids).toContain(id);
-  expect(d.ghostPads).not.toContain('psch');
-  expect(d.ghostPads).not.toContain('tss');
 });
