@@ -23,7 +23,9 @@ async function couloirsVisibles(page) {
   await expect.poll(async () => (await vr(page)).notes, { timeout: 10_000 }).toBeGreaterThan(0);
   const d = await vr(page);
   expect(d.active.length).toBeGreaterThan(0);
-  expect(d.lanes).toBe(d.active.length);
+  // par défaut : tous les couloirs de la batterie, grosse caisse comprise
+  expect(d.lanesMode).toBe('tous');
+  expect(d.lanes).toBe(d.pads.length);
 }
 
 test('casque simulé : les couloirs se voient pendant un chant', async ({ page }) => {
@@ -55,4 +57,45 @@ test('aperçu VR : sans prise enregistrée, ni mes mains ni celles du fantôme ;
   // la prise arrive (Spin › Ma prise) : le fantôme reprend ses mains
   await page.evaluate(() => { localStorage.setItem('poumtchak.vr.prise', JSON.stringify({ left: {}, right: {} })); const v = window.__gm.vr(); v.menuPress('myhands'); v.menuPress('myhands'); });
   await expect.poll(async () => (await vr(page)).ghost.map((h) => h.fist)).toEqual([true, true]);
+});
+
+test('casque simulé : en « Moyen », tous les couloirs restent là ; option Effets › Couloirs « Ceux du chant »', async ({ page }) => {
+  await casque(page);
+  await page.evaluate(() => window.__gm.vr().menuPress('lvl:moyen'));
+  await page.evaluate(() => window.__gm.vr().menuPress('play'));
+  await expect.poll(() => page.evaluate(() => window.__gm.on())).toBe(true);
+  await expect.poll(async () => (await vr(page)).active.length).toBeGreaterThan(0);
+  const d = await vr(page);
+  expect(d.lanes).toBe(d.pads.length);                 // tous les couloirs se voient
+  expect(d.active).toContain(0);                        // et la grosse caisse a ses notes
+});
+
+test('casque simulé : Effets › Couloirs, choix gardé', async ({ page }) => {
+  await casque(page);
+  await page.evaluate(() => window.__gm.vr().menuPress('affmenu'));
+  expect(await page.evaluate(() => window.__gm.vr().menuIds())).toEqual(expect.arrayContaining(['lanes:tous', 'lanes:joues']));
+  await page.evaluate(() => window.__gm.vr().menuPress('lanes:joues'));
+  expect(await page.evaluate(() => localStorage.getItem('poumtchak.vr.couloirs'))).toBe('joues');
+  expect((await vr(page)).lanesMode).toBe('joues');
+});
+
+test('casque simulé : option « Ceux du chant » : seuls les couloirs avec des notes', async ({ page }) => {
+  await casque(page, { 'poumtchak.vr.couloirs': 'joues' });
+  await page.evaluate(() => window.__gm.vr().menuPress('lvl:moyen'));
+  await page.evaluate(() => window.__gm.vr().menuPress('play'));
+  await expect.poll(() => page.evaluate(() => window.__gm.on())).toBe(true);
+  await expect.poll(async () => (await vr(page)).notes, { timeout: 10_000 }).toBeGreaterThan(0);
+  const d = await vr(page);
+  expect(d.lanes).toBe(d.active.length);
+});
+
+test('casque simulé : Écoute puis rejoue, le fantôme ne frappe que les pads à rejouer (ceux qui ont des notes)', async ({ page }) => {
+  await casque(page, { 'poumtchak.vr.fantome': 'ecoute' });
+  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('lvl:facile'); v.menuPress('echo'); });
+  await page.evaluate(() => window.__gm.vr().menuPress('play'));
+  await expect.poll(() => page.evaluate(() => window.__gm.on())).toBe(true);
+  await expect.poll(async () => (await vr(page)).ghostPads.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  const d = await vr(page);
+  const ids = d.active.map((l) => d.pads[l]);
+  for (const id of d.ghostPads) expect(ids).toContain(id);
 });

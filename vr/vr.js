@@ -366,6 +366,8 @@ const handSkin=()=>skinMat||(skinMat=new THREE.MeshStandardMaterial({color:0xE2B
 /* Les mains du batteur fantôme : pendant l'écoute de « Écoute puis rejoue », deux mains tiennent des baguettes
    et jouent chaque coup de la batterie, une main par côté (la caisse claire en alternance). */
 const GHOST_KEY='poumtchak.vr.fantome';
+/* Couloirs : tous (par défaut, la batterie complète, même ceux sans note à ce niveau) ou seulement ceux du chant */
+const LANES_KEY='poumtchak.vr.couloirs',LANES={tous:'Tous',joues:'Ceux du chant'};
 const GH_REST=0.11,GH_UP=0.12,GH_DOWN=0.11,GH_DELAY=0.05; /* GH_DELAY : le coup se voit un peu après l'instant du son, pas avant */
 function buildGhost(){
   const mat=new THREE.MeshStandardMaterial({color:0xBDEBFF,emissive:0x2C8FD6,emissiveIntensity:0.55,transparent:true,opacity:0.55,roughness:0.35,metalness:0.1,depthWrite:false});
@@ -409,7 +411,10 @@ function buildGhost(){
 function ghostPlan(chart,mode){
   /* écoute : ce que joue la batterie (accompagnement) ; avec moi : aussi les notes à jouer */
   const ev=[];
-  if(chart.kind==='echo')for(const x of chart.backing){const id=x.id==='tchaa'?'tss':x.id;ev.push({t:x.t,p:S.pads.find(q=>q.P.id===id)});}
+  /* le fantôme ne joue que ce que le joueur a à jouer : les pads retirés à ce niveau (crash en « Moyen »…)
+     restent dans le son, mais aucune main ne les frappe. La grosse caisse reste au pied. */
+  const mine=p=>p&&(p.P.kick||S.active.has(p.P.lane));
+  if(chart.kind==='echo')for(const x of chart.backing){const id=x.id==='tchaa'?'tss':x.id,p=S.pads.find(q=>q.P.id===id);if(mine(p))ev.push({t:x.t,p});}
   /* notes jouées par l'appli (allégées) : le fantôme ne les joue pas non plus */
   if(mode==='avec')for(const n of chart.notes)if(!n.light)ev.push({t:n.t,p:S.pads[n.lane]});
   ev.sort((a,b)=>a.t-b.t);
@@ -502,6 +507,7 @@ function setGhost(v){
   if(!GHOST_MODES[v])v=v==='oui'?'ecoute':'non';
   S.ghostMode=v;S.ghostOn=v!=='non';try{localStorage.setItem(GHOST_KEY,v);}catch(e){}
 }
+function setLanes(v){if(!LANES[v])return;S.lanes=v;try{localStorage.setItem(LANES_KEY,v);}catch(e){}}
 function setGhostKick(v){
   S.ghostKick=v==='oui';try{localStorage.setItem(GHOST_KEY+'kick',v);}catch(e){}
 }
@@ -654,7 +660,7 @@ export async function enter(api,{preview=false,autostart=null}={}){
   const camera=new THREE.PerspectiveCamera(70,1,0.03,40);
   S={api,renderer,scene,camera,session,preview,kit:new THREE.Group(),sticks:[],srcs:[],pads:[],notes:new Map(),
      pool:[],ticks:[],rings:[],pops:[],placed:false,padH:0.78,floorY:0,lastT:0,wasOn:false,result:null,msg:'',
-     busy:false,active:new Set(),checked:new Set(),tilt:loadTilt(),hOff:loadHeight(),dOff:loadDist(),sOff:loadNum(SIDE_KEY,3),yOff:loadNum(YAW_KEY,Math.PI),pitch:loadPitch(),roll:loadRoll(),layout:loadPick(L_KEY,LAYOUTS,'standard'),decor:loadPick(DC_KEY,DECORS,'chapelle'),handVis:loadPick(HV_KEY,HANDVIS,'non'),ghostMode:loadGhostMode(),ghostOn:loadGhostMode()!=='non',ghostKick:(()=>{try{return localStorage.getItem(GHOST_KEY+'kick')!=='non';}catch(e){return true;}})(),style:loadPick(ST_KEY,STYLES,'pads'),sub:false,head:null,jeux:jeuxOpt(),cal:loadPick(CAL_KEY,CALS,'mains'),fit:null,recalAt:0,paused:false,mini:false,focus:'play',btnPrev:new Map(),simQueue:[],keyH:null,ptrH:null,resizeH:null,canvas:renderer.domElement};
+     busy:false,active:new Set(),checked:new Set(),tilt:loadTilt(),hOff:loadHeight(),dOff:loadDist(),sOff:loadNum(SIDE_KEY,3),yOff:loadNum(YAW_KEY,Math.PI),pitch:loadPitch(),roll:loadRoll(),layout:loadPick(L_KEY,LAYOUTS,'standard'),decor:loadPick(DC_KEY,DECORS,'chapelle'),handVis:loadPick(HV_KEY,HANDVIS,'non'),ghostMode:loadGhostMode(),lanes:loadPick(LANES_KEY,LANES,'tous'),ghostOn:loadGhostMode()!=='non',ghostKick:(()=>{try{return localStorage.getItem(GHOST_KEY+'kick')!=='non';}catch(e){return true;}})(),style:loadPick(ST_KEY,STYLES,'pads'),sub:false,head:null,jeux:jeuxOpt(),cal:loadPick(CAL_KEY,CALS,'mains'),fit:null,recalAt:0,paused:false,mini:false,focus:'play',btnPrev:new Map(),simQueue:[],keyH:null,ptrH:null,resizeH:null,canvas:renderer.domElement};
   scene.add(S.kit);
   buildWorld();buildGhost();buildDecors();applyLayout();applyStyle();applyDecor();
   if(preview){
@@ -1378,6 +1384,7 @@ async function start(mains){
   S.busy=false;
   if(S.api.gm.on){
     S.active=new Set(S.api.gm.chart.notes.map(n=>n.lane));
+    if(S.ghost)S.ghost.plan=null; /* le fantôme refait son plan avec les pads de cette partie */
     for(const n of S.notes.values()){n.visible=false;S.pool.push(n);}S.notes.clear();
   }
 }
@@ -1459,7 +1466,7 @@ function draw(t){
   for(const p of pads){
     let a=(performance.now()-(p.hitT||-1e9))/1000;
     if(on&&gm.flash[p.P.lane]!=null)a=Math.min(a,now-gm.flash[p.P.lane]);
-    const used=!on||S.active.has(p.P.lane);
+    const used=!on||S.lanes==='tous'||S.active.has(p.P.lane);
     p.padMat.emissiveIntensity=(used?0.14:0.04)+(a<0.15?0.9*(1-a/0.15):0);
     p.lane.visible=!!on&&used;
     p.lab.mesh.material.opacity=used?1:0.35;
@@ -1488,7 +1495,7 @@ function draw(t){
     for(const b of gm.count.concat(gm.chart.beats)){
       const dt=b.t-now;if(dt<0||dt>lead)continue;
       for(const p of pads){
-        if(!S.active.has(p.P.lane)||k>=S.ticks.length)continue;
+        if(!(S.lanes==='tous'||S.active.has(p.P.lane))||k>=S.ticks.length)continue;
         const m=S.ticks[k++];m.visible=true;
         m.position.copy(p.base).addScaledVector(p.dir,dt/lead*FAR);
         m.scale.set(p.P.kick?KICK_W:p.P.r*1.4,b.accent?2.5:1,1);
@@ -1503,7 +1510,7 @@ function draw(t){
     if(S.ebc!==gm.chart||(S.ebi>0&&bk[S.ebi-1].t>now+0.05)){S.ebc=gm.chart;S.ebi=0;while(S.ebi<bk.length&&bk[S.ebi].t<now-0.05)S.ebi++;}
     while(S.ebi<bk.length&&bk[S.ebi].t<=now){
       const x=bk[S.ebi++],id=x.id==='tchaa'?'tss':x.id,p=pads.find(q=>q.P.id===id);
-      if(p){p.hitT=performance.now();S.echoFlashes=(S.echoFlashes||0)+1;}
+      if(p&&(p.P.kick||S.active.has(p.P.lane))){p.hitT=performance.now();S.echoFlashes=(S.echoFlashes||0)+1;}
     }
   }
   {const ec2=on&&gm.chart&&gm.chart.kind==='echo'?api.echoNow():null;
@@ -1687,8 +1694,9 @@ function menuItems(mode){
     row(56.5,'Quand alléger');seg(56.5,'thinSens',{tot:'Vite',normal:'Normal',tard:'Tard'},o.thinSens);
     row(64,'Jusqu\'où');seg(64,'thinMax',{1:'Un peu',2:'Moyen',3:'Beaucoup'},String(o.thinMax));
     row(71.5,'Coup à côté');seg(71.5,'missSnd',o.missSnds,o.missSnd);
-    it.push({t:'say',x:5,y:79,w:MW-10,h:6,txt:'Ces effets marchent aussi en tolérance « Sans échec ».'});
+    row(79,'Couloirs');seg(79,'lanes',LANES,S.lanes);
     it.push({id:'back',x:30,y:87,w:MW-60,h:9,txt:'‹ Retour',big:true});
+    it.push({t:'say',x:5,y:98,w:MW-10,h:6,txt:'Ces effets marchent aussi en tolérance « Sans échec ».'});
     return it;
   }
   if(mode==='place'){
@@ -1937,6 +1945,7 @@ function menuDo(id){
     if(k==='words'||k==='popAt')setJeux(k,v);
     else if(k==='mixOn'||k==='thin')api.set(k,v==='oui');
     else if(k==='thinSens'||k==='thinMax')api.set(k,v);
+    else if(k==='lanes')setLanes(v);
     else if(k==='style')setStyle(v);
     else if(k==='cal')setCal(v);
     else if(k==='decor')setDecor(v);
@@ -2065,7 +2074,7 @@ export function debug(){
   return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
-    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length};
+    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
 }
 /* Tests : le nombre d'images dessinées depuis l'entrée en VR. */
 export function frames(){return S?S.frames||0:0;}
