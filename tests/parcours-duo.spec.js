@@ -5,12 +5,12 @@ test.describe('Parcours en chemin', () => {
   test('au départ, seule la première leçon est ouverte, et la série est à zéro', async ({ page }) => {
     await rubrique(page, 'Parcours');
     await expect(page.locator('.pc-chb')).toHaveCount(10);
-    await expect(page.locator('.pc-st.lock')).toHaveCount(55); // 45 leçons + 10 coffres
+    await expect(page.locator('.pc-st.lock')).toHaveCount(57); // 47 leçons + 10 coffres
     await expect(page.locator('.pc-st').first()).not.toHaveClass(/lock/);
     await expect(page.locator('#p-parcours [data-ser]')).toContainText('🔥 0');
     await expect(page.locator('#pcNext .pc-tchaki svg')).toBeVisible(); // la mascotte donne le conseil
     // une leçon verrouillée se choisit quand même
-    await page.locator('.pc-st').nth(5 + 1).click();
+    await page.locator('.pc-st').nth(7).click();
     await expect(page.locator('#pcNext .lockmsg')).toBeVisible();
   });
 
@@ -20,7 +20,7 @@ test.describe('Parcours en chemin', () => {
     await expect(page.locator('#p-parcours [data-ser]')).toContainText('🔥 1');
     await expect(page.locator('#p-parcours [data-ser]')).toContainText('⭐ 10');
     await expect(page.locator('#p-parcours [data-ser]')).toContainText('🎯 1/2');
-    await expect(page.locator('.pc-st.lock')).toHaveCount(54);
+    await expect(page.locator('.pc-st.lock')).toHaveCount(56);
     await expect(page.locator('.pc-st.done').first()).toHaveAttribute('aria-label', /1 étoile sur 3/);
     // rejouée à 90 % : 3 étoiles, on garde la meilleure
     await page.evaluate(() => window.__pc.ok('d1', 50, 3));
@@ -66,8 +66,8 @@ test.describe('Parcours en chemin', () => {
     await page.evaluate(() => window.__pc.ok(null, 90));
     await page.evaluate(() => { location.hash = '#parcours'; });
     await expect(page.locator('#p-parcours')).toBeVisible();
-    // chapitres 1 et 2 : 5 + 4 leçons
-    await expect(page.locator('.pc-st.done')).toHaveCount(9);
+    // chapitres 1 et 2 : 5 + 5 leçons
+    await expect(page.locator('.pc-st.done')).toHaveCount(10);
     await expect(page.locator('#pcNext h3')).toContainText('Main droite seule : 2 coups');
     expect(await page.evaluate(() => window.__pc.xp())).toBe(30);
     await expect(page.locator('.pc-chest.ready')).toHaveCount(2);
@@ -104,7 +104,7 @@ test.describe('Parcours en chemin', () => {
     expect(await page.evaluate(() => [window.__pc.active(), window.__pc.skip(), window.__pc.lv()])).toEqual(['c1b', 1, 1]);
     await page.evaluate(() => window.__pc.ok(null, 90));
     await page.evaluate(() => { location.hash = '#parcours'; });
-    await expect(page.locator('.pc-st.done')).toHaveCount(9);
+    await expect(page.locator('.pc-st.done')).toHaveCount(10);
     expect(await page.evaluate(() => window.__pc.lv())).toBe(null);
   });
 

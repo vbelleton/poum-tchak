@@ -13,7 +13,7 @@ frappés ensemble ont leur mot fondu (grosse caisse + caisse claire = « pak »)
 En bas, la lecture (cachée dans Parcours et Mots, où elle ne sert pas) : clic, tempo en BPM (battements par minute, 60 = un clic par seconde) (saisie directe, − et + qui défilent si on
 reste appuyé, Tap) et Jouer. Entre les deux, sept rubriques :
 
-- **Parcours** : une étape à la fois, façon Duolingo : 10 chapitres et 46 étapes
+- **Parcours** : une étape à la fois, façon Duolingo : 10 chapitres et 48 étapes
   (le temps, croches, triolets, doubles croches, mélanges…), avec des leçons à
   jouer (une main, les deux, traduire un rythme) et des jeux, un boss en fin de
   chapitre, des coffres, une série quotidienne, un test de niveau pour sauter

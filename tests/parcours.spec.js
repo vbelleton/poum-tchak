@@ -4,11 +4,11 @@ const { test, expect, rubrique } = require('./outils/base');
 const SENS = { poum: ['poum'], tchak: ['tchak'], pak: ['poum', 'tchak'], '.': [] };
 
 test.describe('Parcours', () => {
-  test('la première étape et les 46 étapes en 10 chapitres, avec un coffre par chapitre', async ({ page }) => {
+  test('la première étape et les 48 étapes en 10 chapitres, avec un coffre par chapitre', async ({ page }) => {
     await rubrique(page, 'Parcours');
     await expect(page.locator('#pcNext h3')).toHaveText('Main droite seule : 1 coup par temps');
-    await expect(page.locator('#pcProgTxt')).toHaveText('0 sur 46 étapes');
-    await expect(page.locator('.pc-st')).toHaveCount(56);
+    await expect(page.locator('#pcProgTxt')).toHaveText('0 sur 48 étapes');
+    await expect(page.locator('.pc-st')).toHaveCount(58);
     await expect(page.locator('.pc-chest')).toHaveCount(10);
     await expect(page.locator('.pc-st.boss')).toHaveCount(10);
     await expect(page.locator('.pc-ch')).toHaveCount(10);
@@ -24,7 +24,7 @@ test.describe('Parcours', () => {
     await expect(page.locator('#mnL .mn-dot')).toHaveCount(0); // main gauche au repos
     await expect(page.locator('#mnR .mn-dot')).toHaveCount(4);
     await expect(page.locator('#bpmIn')).toHaveValue('50');
-    await expect(page.locator('#pcBar')).toContainText('Étape 1/46');
+    await expect(page.locator('#pcBar')).toContainText('Étape 1/48');
     // la main droite joue en rythme jusqu'à la fin
     await page.evaluate(async () => {
       const pad = document.querySelector('#mnPadR');
@@ -45,7 +45,7 @@ test.describe('Parcours', () => {
     await expect(page.locator('#pcBarBtns')).toContainText('Étape suivante : Main gauche seule');
     await page.reload();
     await rubrique(page, 'Parcours');
-    await expect(page.locator('#pcProgTxt')).toHaveText('1 sur 46 étapes');
+    await expect(page.locator('#pcProgTxt')).toHaveText('1 sur 48 étapes');
     await expect(page.locator('#pcNext h3')).toHaveText('Main gauche seule : 1 coup par temps');
     await expect(page.locator('.pc-st.done')).toHaveCount(1);
   });
@@ -66,7 +66,7 @@ test.describe('Parcours', () => {
 
   test('une étape de traduction : 3 consignes justes du premier coup', async ({ page }) => {
     await rubrique(page, 'Parcours');
-    await page.locator('.pc-st').nth(8).click();
+    await page.locator('.pc-st').nth(9).click();
     await expect(page.locator('#pcNext h3')).toContainText('Traduire 3 consignes (facile)');
     await page.locator('#pcGo').click();
     await expect(page.locator('#p-mots')).toBeVisible();
@@ -89,7 +89,7 @@ test.describe('Parcours', () => {
 
   test('voir la réponse ne compte pas', async ({ page }) => {
     await rubrique(page, 'Parcours');
-    await page.locator('.pc-st').nth(8).click();
+    await page.locator('.pc-st').nth(9).click();
     await page.locator('#pcGo').click();
     await page.locator('#trShow').click();
     await expect(page.locator('#pcBar')).toContainText('0 sur 3');
@@ -146,7 +146,7 @@ test.describe('Parcours : jamais d\'échec', () => {
   test('une étape qu\'on ne réussit pas ralentit, sans message d\'échec', async ({ page }) => {
     test.setTimeout(60_000);
     await rubrique(page, 'Parcours');
-    await page.locator('.pc-st').nth(15).click(); // 2 contre 2 à 60
+    await page.locator('.pc-st').nth(16).click(); // 2 contre 2 à 60
     await page.locator('#pcGo').click();
     await expect(page.locator('#bpmIn')).toHaveValue('60');
     await expect.poll(async () => +(await page.locator('#bpmIn').inputValue()), { timeout: 30000 }).toBeLessThan(60);
