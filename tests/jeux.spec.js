@@ -3,12 +3,13 @@ const { test, expect, rubrique } = require('./outils/base');
 const { fichierChant } = require('./outils/chant');
 
 /** Lance une partie courte et rapide : 16 mesures à 200 BPM, soit moins de 20 s. */
-async function lancer(page, jeu, notes = 'Peu', commande = 'Frapper', tolerance = 'Normal') {
+async function lancer(page, jeu, notes = 'Peu', commande = 'Frapper', tolerance = 'Normal', deux = false) {
   await rubrique(page, 'Jeux');
   await page.locator(`#gmGames [data-v="${jeu}"]`).click();
   await page.locator('#gmLv').getByRole('button', { name: notes }).click();
   await page.locator('#gmTol').getByRole('button', { name: tolerance }).click();
   if (jeu === 'rebonds') await page.locator('#gmCtl').getByRole('button', { name: commande }).click();
+  if (deux) { await page.locator('#gmTwoBtn').click(); await expect(page.locator('#gmTwoBtn')).toHaveAttribute('aria-pressed', 'true'); }
   for (let i = 0; i < 25; i++) await page.locator('#gmUp').click();
   await expect(page.locator('#gmBpm')).toHaveText('215 BPM');
   await page.locator('#gmGo').click();
@@ -893,5 +894,31 @@ test.describe('Pourquoi une partie s\'est arrêtée', () => {
     await page.locator('#gmGo').click();
     await page.locator('#gmQuit').click();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.jeux.arret')).r)).toBe('quitter');
+  });
+});
+
+test.describe('Rebonds : deux balles', () => {
+  test('un doigt par balle : la deuxième arrive après 8 tuiles et le robot à deux pouces ne rate rien', async ({ page }) => {
+    test.setTimeout(60_000);
+    await lancer(page, 'rebonds', 'Peu', 'Glisser', 'Normal', true);
+    const res = await page.evaluate(async () => {
+      const cv = document.querySelector('#gmCv');
+      const r = cv.getBoundingClientRect();
+      const notes = window.__gm.notes();
+      const move = (id, k, lane) => cv.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'touch', pointerId: id,
+        clientX: r.left + r.width * (k ? 0.5 : 0) + r.width * 0.5 * (lane ? 0.67 : 0.33), clientY: 400 }));
+      /* les deux pouces posés : chacun dirige sa balle, qui va sur la tuile de sa prochaine note */
+      cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 11, clientX: r.left + r.width * 0.2, clientY: 400 }));
+      cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 12, clientX: r.left + r.width * 0.8, clientY: 400 }));
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i], k = i >= 8 ? (i - 8) % 2 : 0;
+        move(k ? 12 : 11, k, n.lane);
+        while (window.__gm.on() && window.__gm.now() < n.t + 0.03) await new Promise((f) => setTimeout(f, 3));
+        if (!window.__gm.on()) break;
+      }
+      return window.__gm.sc().miss;
+    });
+    expect(res).toBe(0);
+    await expect(page.locator('#mnRes')).toBeVisible({ timeout: 8000 });
   });
 });

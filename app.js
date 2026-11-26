@@ -3210,7 +3210,7 @@ const GM_CTL_HINT={glisser:'Glisse le doigt pour amener la balle sur la tuile. L
 /* Alléger : « quand » = combien de ratés sur les 6 derniers coups ; « jusqu'où » = nombre de crans (1 note par temps, par 2 temps, par mesure). */
 const GM_THIN_SENS={tot:{n:3,l:'Vite'},normal:{n:4,l:'Normal'},tard:{n:5,l:'Tard'}};
 const GM_THIN_MAX={1:'Un peu',2:'Moyen',3:'Beaucoup'};
-const gm={on:false,midi:false,words:'oui',popAt:'pads',ambi:'rien',thin:false,thinSens:'normal',thinMax:2,thinVer:0,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,
+const gm={on:false,midi:false,words:'oui',popAt:'pads',ambi:'rien',thin:false,thinSens:'normal',thinMax:2,thinVer:0,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,two:false,sx2:0,vx2:0,tA:-9,tB:-9,
   songs:[],song:null,src:null,curBpm:90,count:[],busy:false,chart:null,t0:0,bi:0,cli:0,timer:0,raf:0,sc:null,gauge:1,flash:[],bursts:[],pops:[],nextMiss:0,ended:false,w:0,h:0,dpr:1,col:{}};
 try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(GM_INFO[o.game]&&o.game!=='vr')gm.game=o.game;
@@ -3221,6 +3221,7 @@ try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(GM_CLICK[o.click])gm.click=o.click;
   gm.slow=o.slow===true;
   gm.hhOn=o.hhOn===true;
+  gm.two=o.two===true;
   if([1,2,4].includes(o.eLen))gm.eLen=o.eLen;
   if(GM_ECHO_SONG[o.echoSong])gm.echoSong=o.echoSong;
   if(+o.bpm>=40&&+o.bpm<=220)gm.bpm=Math.round(+o.bpm);
@@ -3233,7 +3234,7 @@ try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(GM_MISS_SND[o.missSnd])gm.missSnd=o.missSnd;
   gm.mixOn=o.mixOn===true;
 }}catch(e){}
-function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin,thinSens:gm.thinSens,thinMax:gm.thinMax,missSnd:gm.missSnd,mixOn:gm.mixOn}));}catch(e){}}
+function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,two:gm.two,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin,thinSens:gm.thinSens,thinMax:gm.thinMax,missSnd:gm.missSnd,mixOn:gm.mixOn}));}catch(e){}}
 /* Reprise : par jeu, rythme ou chant, et nombre de notes. Le score d'alors est gardé avec le point de
    contrôle, et la mesure compte en numéro plutôt qu'en secondes pour survivre à un changement de tempo. */
 const GM_CK_KEY='poumtchak.jeux.reprises';
@@ -3306,7 +3307,16 @@ async function gmImport(files){
   say((n?n+(n>1?' chants importés, gardés sur cet appareil.':' chant importé, gardé sur cet appareil.'):'')+(bad?' Non importés : '+bad:'')+' Tu as maintenant '+gm.songs.length+' chant'+(gm.songs.length>1?'s':'')+'.');
 }
 const gmSteers=()=>gm.game==='rebonds'&&gm.ctl!=='frappe';
-const gmKey=()=>gm.game+'|'+gm.rh+'|'+gm.lvl+'|'+gm.tol+(gmSteers()?'|'+gm.ctl:'');
+/* Deux balles : une deuxième balle arrive après quelques tuiles, les tuiles se partagent une sur deux. Un doigt par balle
+   (moitié gauche de l'écran = balle blanche, moitié droite = balle dorée). Sans second doigt, elle suit la première. */
+const GM_TWO_FROM=8;
+const gmTwo=()=>gm.two&&gm.game==='rebonds'&&gm.ctl==='glisser'&&!gm.vr;
+const gmBallOf=i=>gmTwo()&&i>=GM_TWO_FROM?(i-GM_TWO_FROM)%2:0;
+const gmBallX=(k,now)=>{
+  if(k===0)return now-gm.tA>1.5&&now-gm.tB<=1.5?gm.sx2:gm.sx;
+  return now-gm.tB>1.5?gm.sx:gm.sx2;
+};
+const gmKey=()=>gm.game+'|'+gm.rh+'|'+gm.lvl+'|'+gm.tol+(gmSteers()?'|'+gm.ctl+(gmTwo()?'|2':''):'');
 const gmMyGroove=()=>state.bars.some(g=>DRUMS.some(d=>g[d.id].some(v=>v)));
 /* un groove enregistré, choisi dans Jeux ou le casque par son nom : 'grv:<nom>' */
 const gmGrv=id=>typeof id==='string'&&id.indexOf('grv:')===0?(grooves||[]).find(g=>g.n===id.slice(4))||null:null;
@@ -3433,6 +3443,8 @@ function gmRender(){
   const ctl=$('#gmCtl');ctl.textContent='';
   Object.entries(GM_CTL).forEach(([id,label])=>{const b=el('button',null,label);b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(gm.ctl===id));ctl.appendChild(b);});
   $('#gmCtlHint').textContent=GM_CTL_HINT[gm.ctl];
+  $('#gmTwoBtn').hidden=gm.ctl!=='glisser';$('#gmTwoBtn').setAttribute('aria-pressed',String(gm.two));
+  $('#gmTwoHint').hidden=!(gm.two&&gm.ctl==='glisser');
   const lvH=gm.game==='orbite'?GM_LV_ORBIT:gm.game==='ecoute'?GM_LV_ECHO:null;
   $('#gmLvHint').hidden=!lvH;$('#gmLvHint').textContent=lvH?lvH[gm.lvl]:'';
   $('#gmHow').textContent='Comment jouer à '+GM_INFO[gm.game].name;
@@ -3484,6 +3496,7 @@ $('#gmPlGo').addEventListener('click',()=>{if(plsStart(gm.plSel)){gmRender();gmL
 $('#gmLv').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;gm.lvl=b.dataset.v;gmSave();gmRender();});
 [['#gmThinS','thinSens'],['#gmThinM','thinMax']].forEach(([q,k])=>$(q).addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;gm[k]=k==='thinMax'?+b.dataset.v:b.dataset.v;gmSave();gmRender();}));
 $('#gmTol').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;gm.tol=b.dataset.v;gmSave();gmRender();});
+$('#gmTwoBtn').addEventListener('click',()=>{gm.two=!gm.two;gmSave();gmRender();});
 $('#gmHHBtn').addEventListener('click',()=>{gm.hhOn=!gm.hhOn;gmSave();gmRender();});
 ['#gmSlowBtn','#lpSlowBtn'].forEach(q=>$(q).addEventListener('click',()=>{gm.slow=!gm.slow;gmSave();gmRender();}));
 $('#gmThinBtn').addEventListener('click',()=>{gm.thin=!gm.thin;gmSave();gmRender();});
@@ -3807,7 +3820,7 @@ function gmStart(song,buffer,opt={}){
   gm.thinOn=false;gm.thinR=[];gm.missRun=0;gm.ambiAt=-99;gm.mix=1;gm.mixR=[];gm.cut=0;gm.cutAt=-99;gm.cutR=[];gmPlLiveRender();
   gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};
   if(ck)Object.assign(gm.sc,ck.sc,{streak:0,offs:(ck.sc.offs||[]).slice()});
-  gm.sx=0;gm.vx=0;gm.tilt0=null;gm.tiltSeen=false;gm.fallAt=null;
+  gm.sx=0;gm.vx=0;gm.sx2=0;gm.vx2=0;gm.tA=-9;gm.tB=-9;gmSides.clear();gm.tilt0=null;gm.tiltSeen=false;gm.fallAt=null;
   gmGaugeSet(1);gm.flash=new Array(c.nLanes).fill(-9);gm.bursts=[];gm.pops=[];gm.ended=false;gm.taps=[];gm.drop=null;gm.lastDrop=0;
   gm.hh=gmHHOn()?gmHHChart(c).filter(n=>n.t>=from-0.03):[];gm.hhNext=0;gm.hhPtr=null;gm.hhSc={n:0,ok:0,x:0};gm.hhFlash=-9;
   gm.nextMiss=ns.findIndex(n=>!n.done);
@@ -4191,12 +4204,17 @@ function gmMisses(now){
 function gmLandings(now){
   const ns=gm.chart.notes,sc=gm.sc;
   while(gm.nextMiss<ns.length&&ns[gm.nextMiss].t<=now){
-    const n=ns[gm.nextMiss++],dx=gm.sx-(n.lane===0?-0.5:0.5),d=Math.abs(dx);
+    const idx=gm.nextMiss++,n=ns[idx],tx=n.lane===0?-0.5:0.5,ball=gmBallOf(idx),dx=gmBallX(ball,now)-tx;
+    let d=Math.abs(dx);
+    n.ball=ball;
+    /* indulgent : si l'autre balle est justement au-dessus de la tuile, le coup compte (au mieux « Bien ») */
+    const dOther=gmTwo()&&idx>=GM_TWO_FROM?Math.abs(gmBallX(1-ball,now)-tx):9;
+    const saved=d>=0.5&&dOther<0.5;
     n.dx=dx;
     n.done=true;
     /* la balle doit toucher la tuile : seul le milieu exact, entre les deux tuiles, est raté */
-    if(d<0.5){
-      const best=d<=0.25;
+    if(d<0.5||saved){
+      const best=!saved&&d<=0.25;
       sc[best?'perfect':'good']++;sc.streak++;if(sc.streak>sc.best)sc.best=sc.streak;
       n.res=best?'perfect':'good';gmGaugeMove(n.res);
       sc.pts+=(best?100:60)*Math.min(4,1+Math.floor(sc.streak/8));
@@ -4206,7 +4224,7 @@ function gmLandings(now){
     }else{
       n.res='miss';sc.miss++;sc.streak=0;
       gm.pops.push({t:now,lane:n.lane,txt:'Raté',kind:'bad'});
-      gmDrop(gm.vx);
+      gmDrop(ball?gm.vx2:gm.vx,ball);
       gmGaugeMove('miss');
     }
     if(gm.pops.length>12)gm.pops.shift();
@@ -4214,10 +4232,18 @@ function gmLandings(now){
     gmScore();
   }
 }
-function gmSteerTo(e){
-  const r=$('#gmCv').getBoundingClientRect();
+const gmSides=new Map();
+function gmSteerTo(e,down){
+  const r=$('#gmCv').getBoundingClientRect(),fx=(e.clientX-r.left)/r.width,now=gmNow();
+  if(gmTwo()){
+    /* au pouce, on bouge peu : chaque doigt dirige sa balle sur toute la largeur de sa moitié d'écran */
+    if(down||!gmSides.has(e.pointerId))gmSides.set(e.pointerId,fx<0.5?0:1);
+    const k=gmSides.get(e.pointerId),v=Math.max(-1,Math.min(1,((k?fx-0.5:fx)*4-1)*1.9));
+    if(k){gm.sx2=v;gm.tB=now;}else{gm.sx=v;gm.tA=now;}
+    return;
+  }
   /* au pouce, on bouge peu : un petit déplacement suffit pour aller d'une tuile à l'autre */
-  gm.sx=Math.max(-1,Math.min(1,((e.clientX-r.left)/r.width*2-1)*1.9));
+  gm.sx=Math.max(-1,Math.min(1,(fx*2-1)*1.9));
 }
 function gmSize(){
   const cv=$('#gmCv');
@@ -4235,7 +4261,7 @@ $('#gmCv').addEventListener('pointerdown',e=>{
     const onPad=Math.hypot(e.clientX-r0.left-P.x,e.clientY-r0.top-P.y)<=P.r*1.5||gm.ctl==='incliner';
     if(onPad){gm.hhPtr=e.pointerId;gmHHHold(e);gmHHHit(gmEventAt(e));return;}
   }
-  if(gmSteers()){gmSteerTo(e);return;}
+  if(gmSteers()){gmSteerTo(e,true);return;}
   const r=e.currentTarget.getBoundingClientRect();
   gmHit(gmLaneAt(e.clientX-r.left),gmEventAt(e),true);
 });
@@ -4248,6 +4274,7 @@ $('#gmCv').addEventListener('pointermove',e=>{
   if(gmSteers()&&(e.pointerType!=='mouse'||e.buttons))gmSteerTo(e);
 });
 ['pointerup','pointercancel'].forEach(ev=>$('#gmCv').addEventListener(ev,e=>{
+  gmSides.delete(e.pointerId);
   if(e.pointerId!==gm.hhPtr)return;
   clearTimeout(gm.hhHoldT);
   if(gm.hhMove){try{localStorage.setItem(GM_HH_KEY,JSON.stringify(gmHHPos));}catch(err){}}
@@ -4269,7 +4296,7 @@ document.addEventListener('keydown',e=>{
   if(e.key===' '&&gm.hh.length){gmHHHit(gmEventAt(e));return;}
   const lane=GM_KEYS[gm.game][e.key.toLowerCase()];
   if(lane==null)return;
-  if(gmSteers()){gm.sx=lane?0.5:-0.5;return;}
+  if(gmSteers()){const v=lane?0.5:-0.5;if(gmTwo()&&e.key.startsWith('Arrow')){gm.sx2=v;gm.tB=gmNow();}else{gm.sx=v;gm.tA=gmNow();}return;}
   gmHit(lane,gmEventAt(e),true);
 },true);
 $('#gmQuit').addEventListener('click',gmHalt);
@@ -4458,27 +4485,35 @@ function gmDrawHops(cx,now){
     if(n.res==='miss'){cx.strokeStyle='#0B0E14';cx.lineWidth=2;cx.beginPath();cx.moveTo(a.x-8*a.p,a.y);cx.lineTo(b.x+6*b.p,(a.y+b.y)/2);cx.lineTo(b.x-4*b.p,b.y);cx.stroke();}
     cx.globalAlpha=1;
   }
-  /* la balle : entre la dernière tuile et la suivante */
-  let i=gmIdx(now),A=ns[i-1],B=ns[i];
-  const ta=A?A.t:B?B.t-beat:0,tb=B?B.t:ta+beat;
-  const span=Math.max(0.05,tb-ta),u=Math.max(0,Math.min(1,(now-ta)/span));
-  const xa=A?Xof(A):B?Xof(B):0,xb=B?Xof(B):xa,su=u*u*(3-2*u);
+  /* la balle (ou les deux) : entre la dernière tuile et la suivante de la même balle */
+  const i=gmIdx(now),r=Math.max(14,Math.min(26,W*0.05));
   gm.vx+=(gm.sx-gm.vx)*0.35;
-  let bx=W/2+(gmSteers()?gm.vx:xa+(xb-xa)*su)*unit;
-  const hopMax=H*0.2,hop=hopMax*Math.min(1,0.35+span/0.8)*4*u*(1-u);
-  let fall=0,bxx=null,fade=1;if(gm.ended&&gm.fallAt!=null){const q=now-gm.fallAt;fall=q*q*1400;}
-  if(gm.drop){const e=ctx.currentTime-gm.drop.real,k=e/GM_DROP;fall=e*e*gm.h*0.55;bxx=W/2+gm.drop.x*unit;fade=Math.max(0,1-k*k);}
-  if(bxx!=null)bx=bxx;
-  const r=Math.max(14,Math.min(26,W*0.05));
-  if(!fall){
-    cx.fillStyle='rgba(0,0,0,'+(0.55-0.3*hop/hopMax).toFixed(3)+')';
-    cx.beginPath();cx.ellipse(bx,ground+r*0.2,r*(1.2-0.4*hop/hopMax),r*0.32,0,0,Math.PI*2);cx.fill();
-  }
-  const by=ground-r-hop+fall;
-  const squash=u<0.1||u>0.92?0.86:1;
-  const bg=cx.createRadialGradient(bx-r*0.3,by-r*0.3,r*0.1,bx,by,r);
-  bg.addColorStop(0,'#fff');bg.addColorStop(1,'#B9C4D8');
-  cx.globalAlpha=fade;cx.fillStyle=bg;cx.beginPath();cx.ellipse(bx,by,r/squash,r*squash,0,0,Math.PI*2);cx.fill();cx.globalAlpha=1;
+  gm.vx2+=(gmBallX(1,now)-gm.vx2)*0.35;
+  const balls=[0];
+  if(gmTwo()&&i>=GM_TWO_FROM-2)balls.push(1);
+  balls.forEach(k=>{
+    let pi=-1,ni=-1;
+    for(let q=i-1;q>=0&&pi<0;q--)if(gmBallOf(q)===k)pi=q;
+    for(let q=i;q<ns.length&&ni<0;q++)if(gmBallOf(q)===k)ni=q;
+    const A=ns[pi],B=ns[ni];
+    const ta=A?A.t:B?B.t-beat*(k?2:1):0,tb=B?B.t:ta+beat;
+    const span=Math.max(0.05,tb-ta),u=Math.max(0,Math.min(1,(now-ta)/span));
+    const xa=A?Xof(A):B?Xof(B):0,xb=B?Xof(B):xa,su=u*u*(3-2*u);
+    let bx=W/2+(gmSteers()?(k?gm.vx2:gm.vx):xa+(xb-xa)*su)*unit;
+    const hopMax=H*0.2,hop=hopMax*Math.min(1,0.35+span/0.8)*4*u*(1-u);
+    let fall=0,fade=1;
+    if(gm.ended&&gm.fallAt!=null){const q=now-gm.fallAt;fall=q*q*1400;}
+    if(gm.drop&&gm.drop.k===k){const e=ctx.currentTime-gm.drop.real,kk=e/GM_DROP;fall=e*e*gm.h*0.55;bx=W/2+gm.drop.x*unit;fade=Math.max(0,1-kk*kk);}
+    if(!fall){
+      cx.fillStyle='rgba(0,0,0,'+(0.55-0.3*hop/hopMax).toFixed(3)+')';
+      cx.beginPath();cx.ellipse(bx,ground+r*0.2,r*(1.2-0.4*hop/hopMax),r*0.32,0,0,Math.PI*2);cx.fill();
+    }
+    const by=ground-r-hop+fall,squash=u<0.1||u>0.92?0.86:1;
+    const bg=cx.createRadialGradient(bx-r*0.3,by-r*0.3,r*0.1,bx,by,r);
+    bg.addColorStop(0,'#fff');bg.addColorStop(1,k?'#E0A92E':'#B9C4D8');
+    cx.globalAlpha=fade;cx.fillStyle=bg;cx.beginPath();cx.ellipse(bx,by,r/squash,r*squash,0,0,Math.PI*2);cx.fill();cx.globalAlpha=1;
+  });
+  if(gmTwo()&&i>=GM_TWO_FROM-2&&i<GM_TWO_FROM+3){cx.fillStyle='#FFD479';cx.font='800 18px "Bricolage Grotesque",system-ui,sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText('Une deuxième balle !',W/2,H*0.14);}
   /* un anneau sur la tuile qu'on vient de jouer */
   for(const b of gm.bursts){
     const a=now-b.t;if(a<0||a>0.3)continue;
@@ -4491,7 +4526,7 @@ function gmDrawHops(cx,now){
   if(gmSteers()){
     cx.fillStyle='#B7C0CF';cx.font='700 16px "Hanken Grotesk",system-ui,sans-serif';cx.textAlign='center';cx.textBaseline='middle';
     const mute=gm.ctl==='incliner'&&!gm.tiltSeen&&now>gm.chart.start+1.5;
-    cx.fillText(gm.ctl==='glisser'||mute?(mute?'Capteur muet : glisse le doigt':'Glisse le doigt'):'Incline le téléphone',W/2,zone);
+    cx.fillText(gm.ctl==='glisser'||mute?(mute?'Capteur muet : glisse le doigt':gmTwo()?'Un doigt par balle : moitié gauche, moitié droite':'Glisse le doigt'):'Incline le téléphone',W/2,zone);
   }else [['poum',0],['tchak',1]].forEach(([id,k])=>{
     const age=now-gm.flash[k],x=k*W/2;
     if(age>=0&&age<0.14){cx.fillStyle='rgba(255,255,255,'+(0.16*(1-age/0.14)).toFixed(3)+')';cx.fillRect(x,0,W/2,H);}
@@ -4685,11 +4720,11 @@ function gmDrawEchoRes(cx,i,r){
    ralenti (le jeu et le son ralentissent un instant), puis elle revient sur la piste. */
 const GM_DROP=0.9,GM_DROP_RATE=0.3,GM_DROP_GAP=2.5;
 const gmNoFail=()=>gm.tol==='sansechec';
-function gmDrop(x){
+function gmDrop(x,k){
   if(!gmNoFail()||gm.drop||gm.loop)return;
   /* pas de ralenti en chaîne : une chute au plus toutes les 2,5 s */
   if(gm.lastDrop&&ctx.currentTime-gm.lastDrop<GM_DROP_GAP)return;
-  gm.drop={real:ctx.currentTime,x};gm.lastDrop=ctx.currentTime;gmRateNow();
+  gm.drop={real:ctx.currentTime,x,k:k||0};gm.lastDrop=ctx.currentTime;gmRateNow();
 }
 function gmDropTick(){
   if(gm.drop&&ctx.currentTime-gm.drop.real>GM_DROP){gm.drop=null;gmRateNow();}
