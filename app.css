@@ -1188,3 +1188,11 @@ body.fs-on .grp[aria-current=page]:not(#g-cherche) svg{background:transparent;co
 body[data-tab="reglages"] .navbar,body[data-tab="reglages"] .navbar+.bnav{border-bottom:0}
 body[data-tab="reglages"] .navbar .tabs{display:none}
 body[data-tab="reglages"] .navbar{position:static}
+
+/* Mes chants à bosser (Parcours) */
+.pc-songs{margin-top:22px}
+.pc-songs .pc-more-row{margin-top:0}
+.pcs-ul,.pcs-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.pcs-ul li{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pcs-ul .btn{min-height:40px;font-size:14px}
+.pcs-it{display:flex;align-items:center;gap:10px;min-height:44px}

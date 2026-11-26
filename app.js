@@ -3265,6 +3265,7 @@ async function gmDbDo(mode,fn){
 async function gmLoadSongs(){
   try{gm.songs=(await gmDbDo('readonly',tx=>tx.objectStore('meta').getAll()))||[];}catch(e){gm.songs=[];}
   gm.songs.sort((a,b)=>a.title.localeCompare(b.title,'fr'));
+  if(typeof pcSongsRender==='function')pcSongsRender();
   if(gm.songs.length){const m=$('#gmMine');if(m)m.open=true;}
   if(gmSongId()&&!gmCurSong())gm.rh='rock';
   gmRender();
@@ -6023,8 +6024,35 @@ function pcSkillsOpen(){
   sheetOpen(h.replace('<h3>Mes compétences</h3>','<h3>Mes compétences</h3><p class="pr-txt">'+got+' sur '+tot+' acquises. Rejoue une leçon pour viser ★★★ (90 %).</p>')+'</div>');
   $('#skX').addEventListener('click',sheetClose);
 }
+/* Mes chants à bosser : la liste que le batteur choisit lui-même (chants libres et chants importés) */
+const PCS_KEY='poumtchak.pc.chants';
+let pcsIds=[];try{pcsIds=(JSON.parse(localStorage.getItem(PCS_KEY)||'[]')||[]).filter(x=>typeof x==='string');}catch(e){}
+const pcsSave=()=>{try{localStorage.setItem(PCS_KEY,JSON.stringify(pcsIds));}catch(e){}};
+function pcsPlay(id){
+  if(gm.on)gmHalt();
+  showTab('jeux');
+  gm.game='couloirs';gm.rh='chant:'+id;gm.pl=null;gmSave();gmRender();
+  gmLaunch(null);
+}
+function pcsPick(){
+  const all=gmAllSongs();
+  sheetOpen('<div class="pr-sec"><h3>Mes chants à bosser</h3><p class="pr-txt">Coche les chants que tu veux travailler. Ils restent dans ton Parcours.</p><div id="pcsList" class="pcs-list"></div></div><div class="row pr-btns"><button type="button" class="btn" id="pcsOk">Terminé</button></div>');
+  const box=$('#pcsList');
+  if(!all.length)box.innerHTML='<p class="hint">Aucun chant pour l\'instant : importe-en dans Jeux.</p>';
+  all.forEach(sg=>{const l=document.createElement('label');l.className='pcs-it';const c=document.createElement('input');c.type='checkbox';c.checked=pcsIds.includes(sg.id);c.dataset.id=sg.id;const t=document.createElement('span');t.textContent=sg.title;l.append(c,t);box.appendChild(l);});
+  box.addEventListener('change',e=>{const c=e.target.closest('input[data-id]');if(!c)return;pcsIds=pcsIds.filter(x=>x!==c.dataset.id);if(c.checked)pcsIds.push(c.dataset.id);pcsSave();pcSongsRender();});
+  $('#pcsOk').addEventListener('click',sheetClose);
+}
+function pcSongsRender(){
+  const box=$('#pcSongs');if(!box)return;
+  const list=pcsIds.map(id=>gmAllSongs().find(x=>x.id===id)).filter(Boolean);
+  box.innerHTML='<div class="pc-more-row"><h3 class="pc-more">Mes chants à bosser</h3><button type="button" class="btn ghost" id="pcsEdit">'+(list.length?'Modifier':'Choisir')+'</button></div>';
+  if(!list.length){box.insertAdjacentHTML('beforeend','<p class="hint">Choisis les chants que tu as à travailler : ils seront ici, prêts à jouer.</p>');}
+  else{const ul=document.createElement('ul');ul.className='pcs-ul';list.forEach(sg=>{const li=document.createElement('li'),t=document.createElement('span'),b=document.createElement('button');t.textContent=sg.title;b.type='button';b.className='btn';b.textContent='Jouer';b.setAttribute('aria-label','Jouer '+sg.title);b.addEventListener('click',()=>pcsPlay(sg.id));li.append(t,b);ul.appendChild(li);});box.appendChild(ul);}
+  $('#pcsEdit').addEventListener('click',pcsPick);
+}
 function pcRender(){
-  serRender();
+  serRender();pcSongsRender();
   const n=Object.keys(pc.done).length;
   $('#pcMeter').style.width=Math.round(100*n/PC_STEPS.length)+'%';
   $('#pcProgTxt').textContent=n+' sur '+PC_STEPS.length+' étapes';
