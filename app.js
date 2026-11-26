@@ -953,6 +953,14 @@ if(location.protocol==='http:'||location.protocol==='https:'){
       navigator.serviceWorker.register('sw.js').then(r=>{
         if(r.active&&navigator.serviceWorker.controller)msg();
         navigator.serviceWorker.addEventListener('controllerchange',msg);
+        /* chants libres et mode VR gardés pour jouer sans réseau : une fois la page au repos, et pas en économie de données */
+        const pre=()=>{
+          const c=navigator.connection;
+          if(!navigator.onLine||(c&&(c.saveData||/^(slow-2g|2g)$/.test(c.effectiveType||''))))return;
+          navigator.serviceWorker.ready.then(reg=>{if(reg.active)reg.active.postMessage({type:'precache',urls:FREE_SONGS.map(x=>'chants/'+x.id+'.poumtchak').concat(['vr/vr.js','vr/spin.js','vr/three.module.min.js'])});}).catch(()=>{});
+        };
+        (window.requestIdleCallback||(f=>setTimeout(f,4000)))(()=>setTimeout(pre,3000));
+        window.addEventListener('online',pre);
       }).catch(()=>{});
     });
   }
@@ -1465,7 +1473,12 @@ $('#kvSetBtn').addEventListener('click',()=>{
   p.hidden=!open;$('#kvSetBtn').setAttribute('aria-expanded',String(open));
 });
 function showOff(){$('#offVal').textContent=(state.kvl.off>0?'+':'')+state.kvl.off+' ms';}
-function setOff(v){state.kvl.off=Math.max(-200,Math.min(400,Math.round(v)));showOff();save();}
+function setOff(v){state.kvl.off=Math.max(-200,Math.min(400,Math.round(v)));showOff();save();if(typeof gmOffShow==='function')gmOffShow();}
+function gmOffShow(){const v=$('#gmOffVal');if(v)v.textContent=(state.kvl.off>0?'+':'')+state.kvl.off+' ms';}
+$('#gmOffDown').addEventListener('click',()=>setOff(state.kvl.off-10));
+$('#gmOffUp').addEventListener('click',()=>setOff(state.kvl.off+10));
+$('#gmOffCal').addEventListener('click',()=>cbOpen('screen',null));
+gmOffShow();
 $('#offDown').addEventListener('click',()=>setOff(state.kvl.off-10));
 $('#offUp').addEventListener('click',()=>setOff(state.kvl.off+10));
 /* Recaler : on corrige du retard moyen mesuré sur tes dernières frappes. */
@@ -3629,7 +3642,7 @@ async function gmGoSong(song,ck){
     const buffer=await gmDecode(song);
     say('');
     withCalib(gm.midi?'midi':'screen',()=>gmStart(song,buffer,{ck}));
-  }catch(e){say('Impossible de charger ce chant. Vérifie ta connexion la première fois.');}
+  }catch(e){say('Impossible de charger ce chant.'+(navigator.onLine?' Vérifie ta connexion la première fois.':' Tu es hors ligne : ce chant n\'a pas encore été gardé sur ton téléphone, il faut une connexion une première fois.')+'');}
   gm.busy=false;btn.disabled=false;$('#gmResume').disabled=false;
 }
 /* Comment jouer : proposé à la première partie de chaque jeu, et toujours accessible depuis le choix. */
@@ -4871,7 +4884,10 @@ function gmFinish(fell){
     (offs.length>=8?' '+gmTiming(offs)+'.':'')+gmLaneTip(sc)+
     (slowed?' Ralenti jusqu\'à '+Math.round(gm.minRate*100)+' % : record à part.':'')+(gm.hhSc&&gm.hhSc.n?' Charley : '+Math.round(100*gm.hhSc.ok/(gm.hhSc.n+gm.hhSc.x))+' % de coups justes.':'')+(gm.ckFrom?' Partie reprise à la '+gm.ckFrom+'.':'')+lvMsg+'</p></div>';
   h+='<div class="row pr-btns">'+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(plP?'<button type="button" class="btn ghost" id="gmResPrev">Chant précédent : '+plsEsc(plsTitle(plP))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button></div>';
+  const fixMs=offs.length>=8&&!gm.midi&&Math.abs(med)>=30&&Math.abs(med)<=200?Math.round(med/5)*5:0;
+  if(fixMs)h=h.replace('<div class="row pr-btns">','<div class="row pr-btns"><button type="button" class="btn" id="gmResFix">Corriger le décalage ('+(fixMs<0?'−':'+')+Math.abs(fixMs)+' ms)</button>');
   sheetOpen(h);
+  if(fixMs)$('#gmResFix').addEventListener('click',()=>{setOff(state.kvl.off+fixMs);gmOffShow();$('#gmResFix').textContent='Décalage corrigé : rejoue pour voir';$('#gmResFix').disabled=true;});
   if(!fell)gmConfetti(before&&sc.pts>before?Math.max(stars,2):stars);
   if(!fell&&stars>=2)gmCheer(stars>=3?2:1);
   if(!fell&&n)serAdd(5+5*stars);
@@ -5321,6 +5337,9 @@ function cbNeeded(src){
   if(!cb.done[src])return true;
   return Math.abs(outLat()-(cb.lat[src]||0))>0.03;
 }
+/* Écouteurs branchés ou débranchés : le délai du son a changé, même si le navigateur ne le dit pas (Safari, beaucoup d'Android).
+   Le prochain jeu redemande donc un calage au lieu de garder l'ancien. */
+try{navigator.mediaDevices&&navigator.mediaDevices.addEventListener&&navigator.mediaDevices.addEventListener('devicechange',()=>{cb.done={};cb.lat={};cbMem={};try{localStorage.removeItem(CB_KEY);}catch(e){}});}catch(e){}
 function withCalib(src,go){ensureAudio();if(cbNeeded(src))cbOpen(src,go);else go();}
 function cbOpen(src,go){
   if(!ensureAudio()){if(go)go();return;}
