@@ -823,7 +823,7 @@ function audioReset(){
   const c=ensureAudio();
   /* les sons déjà décodés appartenaient à l'ancien son : sur iPhone ils ne sonnent plus, on les refait */
   if(typeof gmFreeBufs!=='undefined')Object.keys(gmFreeBufs).forEach(k=>delete gmFreeBufs[k]);
-  if(kitBufs){kitBufs=null;kitState='';if(state.sound==='kit')setSound('kit',true);}
+  if(kitBufs){kitBufs=null;kitState='';if(SAMPLED[state.sound])setSound(state.sound,true);}
   return c;
 }
 /* Bluetooth, iPhone : le son peut mettre plus d'une seconde à démarrer, on attend 2,5 s avant de conclure */
@@ -878,7 +878,7 @@ function noise(t,dur,peak,opt){
 /* Deux voix possibles : la synthèse, qui ne pèse rien, ou les échantillons
    d'une vraie batterie, décodés une fois puis gardés en mémoire. */
 /* les sons (Swirly et Unruly Drums) sont naturels, avec peu de compression : les fûts sont montés, les cymbales baissées */
-const SGAIN={poum:1.7,tchak:1.9,tim:1.5,doum:1.2,toum:1.9,tss:0.5,tchaa:0.5,psch:0.85,ding:0.45,pchi:0.8};
+const SGAIN={poum:1.7,tchak:1.9,tim:1.5,doum:1.6,toum:1.9,tss:0.5,tchaa:0.5,psch:0.85,ding:0.45,pchi:0.8};
 let kitBufs=null,kitState='';
 function loadKit(done){
   if(kitBufs||kitState==='load')return;
@@ -887,7 +887,7 @@ function loadKit(done){
   kitState='load';
   /* s'il manque le tom aigu, celui du tom médium joué plus aigu (voir sampleVoice) ; s'il manque la ride, la synthèse (voir voice).
      S'il manque la splash, la synthèse (une crash courte et brillante). */
-  const list=IDS.filter(id=>!LATE.has(id)||data[id]);
+  const list=IDS.filter(id=>!LATE.has(id)||data[id]).concat(Object.keys(data).filter(k=>/_[jr]$/.test(k)));
   const out={};let left=list.length,bad=false;
   const fin=()=>{
     if(--left)return;
@@ -906,11 +906,22 @@ function loadKit(done){
     ctx.decodeAudioData(buf,b=>{out[id]=b;fin();},()=>{bad=true;fin();});
   });
 }
+/* Les batteries Rock et Jazz jouent aussi des sons enregistrés, choisis pour leur style :
+   Rock = grosse caisse plus sale, caisse claire en rimshot (cercle et peau ensemble), toms plus graves, cymbales fortes ;
+   Jazz = grosse caisse douce, balais sur la caisse claire, le charley et la ride, toms accordés haut, crash discrète.
+   b : autre échantillon (Unruly Drums, CC0), r : vitesse de lecture (plus aigu au-dessus de 1), g : volume en plus. */
+const SAMPLED={kit:1,rock:1,jazz:1};
+const STYLE={
+  rock:{poum:{b:'poum_r',g:1.1},tchak:{b:'tchak_r',g:1.1},tim:{r:0.92,g:1.1},doum:{r:0.9,g:1.1},toum:{r:0.88,g:1.1},tss:{g:1.1},tchaa:{g:1.1},psch:{g:1.2},pchi:{g:1.15},ding:{g:1.1}},
+  jazz:{poum:{b:'poum_j',g:0.75},tchak:{b:'tchak_j',g:0.55},tss:{b:'tss_j',g:0.8},tchaa:{b:'tchaa_j',g:0.9},ding:{b:'ding_j',g:1.8},
+        tim:{r:1.18,g:0.7},doum:{r:1.18,g:0.7},toum:{r:1.15,g:0.7},psch:{g:0.6},pchi:{g:0.6}}
+};
 function sampleVoice(id,t,k){
-  const up=id==='tim'&&!kitBufs.tim,b=up?kitBufs.doum:kitBufs[id];
+  const o=(STYLE[state.sound]||{})[id]||{};
+  const up=id==='tim'&&!kitBufs.tim,b=(o.b&&kitBufs[o.b])||(up?kitBufs.doum:kitBufs[id]);
   const s=ctx.createBufferSource();s.buffer=b;
-  if(up)s.playbackRate.value=1.3;
-  const g=ctx.createGain();g.gain.value=Math.min(1.5,k)*SGAIN[id];
+  s.playbackRate.value=(up?1.3:1)*(o.r||1);
+  const g=ctx.createGain();g.gain.value=Math.min(1.5,k)*SGAIN[id]*(o.g||1);
   s.connect(g);g.connect(master);
   s.start(t);
   return true;
@@ -936,7 +947,7 @@ function voice(id,t,vel){
   if(!ctx)return;
   const k=vel==null?1:vel;
   if(SOFT[id]){softVoice(id,t,k);return;}
-  if(state.sound==='kit'&&kitBufs&&(kitBufs[id]||id==='tim'&&kitBufs.doum)){
+  if(SAMPLED[state.sound]&&kitBufs&&(kitBufs[id]||id==='tim'&&kitBufs.doum)){
     sampleVoice(id,t,k);
     return;
   }
@@ -3097,15 +3108,17 @@ $('#swingSeg').addEventListener('click',e=>{
   state.swing=b.dataset.v==='1';state.pattern=null;updateControls();
 });
 function smsg(t,err){const e=$('#soundMsg');e.textContent=(err?'Erreur : ':'')+t;e.className='msg'+(err?' err':'');}
+const SOUND_MSG={kit:'Sons de la batterie enregistrée.',rock:'Batterie rock enregistrée : rimshot et grosse caisse qui claque.',jazz:'Batterie jazz enregistrée : balais et ride.'};
 function setSound(v,quiet){
   if(!SOUNDS[v])return;
   state.sound=v;updateControls();save();
-  if(v!=='kit'){if(!quiet)smsg(v==='synth'?'Sons de synthèse.':'Batterie de synthèse : '+SOUNDS[v]+'.');return;}
-  if(kitBufs){if(!quiet)smsg('Sons de la batterie enregistrée.');return;}
+  if(!SAMPLED[v]){if(!quiet)smsg(v==='synth'?'Sons de synthèse.':'Boîte à rythmes électro (sons de synthèse).');return;}
+  const ok_=SOUND_MSG[v];
+  if(kitBufs){if(!quiet)smsg(ok_);return;}
   if(kitState==='fail'){state.sound='synth';updateControls();smsg('Les sons de batterie n\'ont pas pu être chargés, retour à la synthèse.',true);return;}
   smsg('Chargement des sons de batterie…');
   loadKit(ok=>{
-    if(ok)smsg('Sons de la batterie enregistrée.');
+    if(ok)smsg(ok_);
     else{state.sound='synth';updateControls();smsg('Les sons de batterie n\'ont pas pu être chargés, retour à la synthèse.',true);}
   });
 }
@@ -7624,9 +7637,9 @@ readHash();
 window.addEventListener('hashchange',readHash);
 updateLiveButton();
 /* Les sons de batterie sont dans un script placé après celui-ci : on attend qu'il soit lu. */
-if(state.sound==='kit'){
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setSound('kit',true));
-  else setSound('kit',true);
+if(SAMPLED[state.sound]){
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setSound(state.sound,true));
+  else setSound(state.sound,true);
 }
 /* ---------- Chercher une fonction ----------
    Comme « Rechercher » dans Excel : on écrit ce qu'on veut faire, avec ses mots,
