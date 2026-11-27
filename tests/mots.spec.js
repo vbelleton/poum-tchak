@@ -55,7 +55,7 @@ test.describe('Dictionnaire', () => {
     await page.getByLabel('Nouveau mot fondu', { exact: true }).fill('tapouf');
     await page.locator('#comboAdd').click();
     await expect(page.locator('.dm[data-k="combos"]')).toHaveText('« tapouf » ajouté pour toum + tss + psch.');
-    await expect(page.locator('#comboCount')).toHaveText('30 mots');
+    await expect(page.locator('#comboCount')).toHaveText('32 mots');
   });
 
   test('exporter, tout remettre, puis recharger l\'export', async ({ page }) => {

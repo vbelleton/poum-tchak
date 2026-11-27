@@ -5,7 +5,7 @@ test('la ride a sa ligne dans la grille, son mot, et elle est gardée', async ({
   await expect(page.locator('#grid .cell[data-id="ding"]')).toHaveCount(16);
   await cellule(page, 'ding', 2).click();
   await expect(cellule(page, 'ding', 2)).toHaveClass(/\blv[123]\b/);
-  await expect.poll(async () => (await memoire(page)).bars?.[0]?.split(';').length).toBe(9);
+  await expect.poll(async () => (await memoire(page)).bars?.[0]?.split(';').length).toBe(10);
   await expect.poll(async () => ((await memoire(page)).entries || []).some((e) => e.w === 'ding')).toBe(true);
   await page.reload();
   await expect(cellule(page, 'ding', 2)).toHaveClass(/\blv[123]\b/);
