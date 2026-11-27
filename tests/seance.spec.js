@@ -41,10 +41,10 @@ test('créer : le rythme du jour est déjà là, l\'écouter valide l\'étape, e
   await etape(page, 5, 7);
   await page.locator('#ssIntroGo').click();
   await expect(page.locator('#grid .cell[aria-pressed="true"]').first()).toBeAttached(); // le rythme du jour est chargé
-  await expect(page.locator('#ssNx')).toHaveText('Passer');
+  await expect(page.locator('#ssNx')).toHaveText('Passer ›');
   await page.locator('#play').click();
   await expect(page.locator('#ssNx')).toHaveText('Continuer ›');
-  await expect(page.locator('#ssDots span.ok')).toHaveCount(1);
+  await expect(page.locator('#ssDots > .ok')).toHaveCount(1);
   await page.locator('#play').click();
   await page.locator('#ssNx').click();
   await etape(page, 6, 7);
