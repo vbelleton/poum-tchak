@@ -77,8 +77,11 @@ function buildLouange(g){
   /* le plafond en dalles blanches, les poutres en bois, les panneaux lumineux */
   const ceilT=canvasTex(128,128,(cx,w,h)=>{cx.fillStyle='#F4F3EF';cx.fillRect(0,0,w,h);cx.strokeStyle='#CFCCC4';cx.lineWidth=2;for(let i=0;i<=w;i+=32){cx.beginPath();cx.moveTo(i,0);cx.lineTo(i,h);cx.stroke();cx.beginPath();cx.moveTo(0,i);cx.lineTo(w,i);cx.stroke();}},9,13);
   const ceil=new THREE.Mesh(new THREE.PlaneGeometry(18,26),new THREE.MeshBasicMaterial({map:ceilT,color:0xE6E4DE}));ceil.rotation.x=Math.PI/2;ceil.position.set(0,4.05,-8);g.add(ceil);
-  const beams=[];for(const z of [2,-5,-12,-19])beams.push(put(new THREE.BoxGeometry(18,0.28,0.22),0,3.8,z,0.0,0,0));
-  for(const z of [2,-5,-12,-19])for(const s of [-1,1])beams.push(put(new THREE.BoxGeometry(3.4,0.24,0.2),s*7.6,3.35,z,0,0,s*0.28));
+  /* chaque poutre traverse la salle sous le plafond ; deux jambes de force partent du haut des murs et montent vers elle */
+  const beams=[];for(const z of [2,-5,-12,-19]){
+    beams.push(put(new THREE.BoxGeometry(18,0.26,0.24),0,3.9,z));
+    for(const s of [-1,1]){const x0=s*8.9,y0=3.0,x1=s*6.2,y1=3.8,L=Math.hypot(x1-x0,y1-y0);beams.push(put(new THREE.BoxGeometry(L,0.2,0.2),(x0+x1)/2,(y0+y1)/2,z,0,0,Math.atan2(y1-y0,x1-x0)+(s>0?Math.PI:0)));}
+  }
   merged(beams,new THREE.MeshLambertMaterial({color:0xA8713C}),g);
   D.lampM=new THREE.MeshBasicMaterial({color:0xFFFFFF});
   const lamps=[];for(let z=0;z>-20;z-=3.2)for(const x of [-4.5,0,4.5])lamps.push(put(new THREE.PlaneGeometry(1.2,0.6),x,4.03,z,Math.PI/2,0,0));
@@ -110,24 +113,17 @@ function buildLouange(g){
   const ppl=[];for(const s of seats)if(R()<0.82)ppl.push({x:s.x+(R()-0.5)*0.1,z:s.z,h:0.86+R()*0.26,ph:R()*6.28,sp:0.85+R()*0.3,raise:R(),clap:R(),lag:R()*0.12,kid:R()<0.08});
   const N=ppl.length;D.ppl=ppl;
   const mk=(geo,n)=>{const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff}),n);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;g.add(m);return m;};
-  const legsG=new THREE.CapsuleGeometry(0.14,0.62,3,8);legsG.translate(0,0.45,0);
-  const torsoG=new THREE.CapsuleGeometry(0.16,0.42,3,10);torsoG.translate(0,1.12,0);
-  const headG=new THREE.SphereGeometry(0.125,12,10);
-  /* un visage : deux yeux et un sourire, tournés vers l'estrade */
-  const faceG=mergeGeometries([put(new THREE.SphereGeometry(0.017,6,4),-0.042,0.025,0.113),put(new THREE.SphereGeometry(0.017,6,4),0.042,0.025,0.113),put(new THREE.TorusGeometry(0.04,0.009,4,10,Math.PI),0,-0.025,0.112,0,0,Math.PI)]);
-  const hairG=new THREE.SphereGeometry(0.134,12,8,0,Math.PI*2,0,Math.PI*0.6);hairG.rotateX(-0.55);
-  const armG=new THREE.CapsuleGeometry(0.045,0.5,2,6);armG.translate(0,0.27,0);
-  D.legs=mk(legsG,N);D.torso=mk(torsoG,N);D.head=mk(headG,N);D.hair=mk(hairG,N);D.face=mk(faceG,N);D.arm=mk(armG,N*2);
-  const tops=[0xD9783A,0x3F6FB0,0x9AA3AE,0xE8E3D8,0x2F6B4F,0xB8485A,0x6B4F8C,0xE2B24A,0x334155,0xF2F2F2,0x8C5A3C,0x5A8FC9];
-  const pants=[0x2B3340,0x3B3B44,0x4A5A78,0x5C4B3B,0x1F2229];
-  const skins=[0xF0CFB4,0xE2B99C,0xC69276,0x8D5A3F,0x5E3A28];
-  const hairs=[0x2A1D15,0x4A3222,0x8A6A45,0xD9C9A8,0xBFBFBF,0x111111,0x6B3A22];
+  /* des silhouettes simples, façon pion : un corps arrondi d'une seule couleur, une tête ronde un peu détachée, deux bras */
+  const legsG=new THREE.LatheGeometry([[0,0],[0.17,0],[0.2,0.3],[0.22,0.72],[0.2,0.98],[0.13,1.16],[0,1.2]].map(([x,y])=>new THREE.Vector2(x,y)),16);
+  const headG=new THREE.SphereGeometry(0.14,14,10);
+  const armG=new THREE.CapsuleGeometry(0.055,0.46,3,8);armG.translate(0,0.26,0);
+  D.legs=mk(legsG,N);D.head=mk(headG,N);D.arm=mk(armG,N*2);
+  /* une couleur douce par personne ; la tête, de la même couleur en plus clair */
+  const tones=[0xE07A5F,0x3D85C6,0x81B29A,0xF2CC8F,0x9C89B8,0xF0A6CA,0x5FB3B3,0xE9C46A,0xF4A261,0x6D9DC5,0xB5838D,0x90BE6D];
   ppl.forEach((p,i)=>{
-    D.legs.setColorAt(i,tmpC.set(pants[i%pants.length]));
-    const top=tops[Math.floor(R()*tops.length)];D.torso.setColorAt(i,tmpC.set(top));
-    D.arm.setColorAt(2*i,tmpC.set(top));D.arm.setColorAt(2*i+1,tmpC.set(top));
-    D.head.setColorAt(i,tmpC.set(skins[Math.floor(R()*skins.length)]));
-    D.hair.setColorAt(i,tmpC.set(hairs[Math.floor(R()*hairs.length)]));D.face.setColorAt(i,tmpC.set(0x2A1A12));
+    const c=tones[Math.floor(R()*tones.length)];
+    D.legs.setColorAt(i,tmpC.set(c));D.arm.setColorAt(2*i,tmpC);D.arm.setColorAt(2*i+1,tmpC);
+    D.head.setColorAt(i,tmpC.set(c).lerp(new THREE.Color(0xffffff),0.35));
   });
   D.bg=new THREE.Color(0xE9E6DF);
   return D;
@@ -148,22 +144,22 @@ function updateLouange(D,K,t,scene){
     const bob=beat*(0.02+0.06*energy)*(p.kid?2:1);
     const h=p.kid?p.h*0.7:p.h,x=p.x,z=p.z,y=-0.35+bob;
     tmpQ.setFromEuler(tmpE.set(0,0,sway));
-    tmpM.compose(tmpV.set(x,y,z),tmpQ,tmpS.set(1,h,1));D.legs.setMatrixAt(i,tmpM);D.torso.setMatrixAt(i,tmpM);
-    const hx=x-Math.sin(sway)*1.47*h,hy=y+1.47*h,hz=z;
+    tmpM.compose(tmpV.set(x,y,z),tmpQ,tmpS.set(1,h,1));D.legs.setMatrixAt(i,tmpM);
+    const hx=x-Math.sin(sway)*1.4*h,hy=y+1.4*h,hz=z;
     tmpQ.setFromEuler(tmpE.set(0.1*beat*energy,Math.sin(s*0.3+p.ph)*0.25,sway*1.5));
-    tmpM.compose(tmpV.set(hx,hy,hz),tmpQ,tmpS.set(1,1,1));D.head.setMatrixAt(i,tmpM);D.hair.setMatrixAt(i,tmpM);D.face.setMatrixAt(i,tmpM);
-    const sy=y+1.3*h;
+    tmpM.compose(tmpV.set(hx,hy,hz),tmpQ,tmpS.set(1,1,1));D.head.setMatrixAt(i,tmpM);
+    const sy=y+1.02*h;
     const raised=raiseOn&&p.raise<0.25+0.6*energy,clapping=!raised&&clapOn&&p.clap<0.35+0.6*energy;
     for(const sd of [-1,1]){
       if(raised)_dir.set(sd*(0.35+0.1*Math.sin(s*2+p.ph)),1,0.25+0.1*Math.sin((K.beatN+K.beat)*Math.PI+sd)).normalize();
       else if(clapping){const open=Math.abs(Math.sin(ph*Math.PI));_dir.set(-sd*(0.33-0.28*open),0.55,0.85).normalize();}  /* les mains se rejoignent sur le temps */
       else _dir.set(sd*(0.18+0.05*Math.sin(s+p.ph)),-1,0.08+0.06*Math.sin(s*1.1+p.ph+sd)).normalize();
       tmpQ.setFromUnitVectors(_up,_dir);
-      tmpM.compose(tmpV.set(x+sd*0.2*(p.kid?0.8:1)-Math.sin(sway)*1.3*h,sy,z),tmpQ,tmpS.set(1,p.kid?0.75:1,1));
+      tmpM.compose(tmpV.set(x+sd*0.21*(p.kid?0.8:1)-Math.sin(sway)*1.02*h,sy,z),tmpQ,tmpS.set(1,p.kid?0.75:1,1));
       D.arm.setMatrixAt(2*i+(sd>0?1:0),tmpM);
     }
   });
-  for(const m of [D.legs,D.torso,D.head,D.hair,D.face,D.arm])m.instanceMatrix.needsUpdate=true;
+  for(const m of [D.legs,D.head,D.arm])m.instanceMatrix.needsUpdate=true;
 }
 
 /* ---------------- Plage : la mer au coucher du soleil ---------------- */
@@ -247,7 +243,7 @@ function owl(){
   const b=0x7A5A3A,l=0xB89A72,y=0xF2C230,k=0x111111;
   return animal([[Sp(0.17),b,0,0.2,0,0,0,0,1,1.3,0.9],[Sp(0.13),l,0,0.18,0.06,0,0,0,1,1.2,0.6],[Sp(0.045),y,-0.06,0.33,0.12],[Sp(0.045),y,0.06,0.33,0.12],[Sp(0.02),k,-0.06,0.33,0.16],[Sp(0.02),k,0.06,0.33,0.16],
     [Co(0.03,0.07,3),0xE0A030,0,0.28,0.16,Math.PI/2],[Co(0.04,0.1,3),b,-0.1,0.45,0,0,0,0.3],[Co(0.04,0.1,3),b,0.1,0.45,0,0,0,-0.3],
-    [B(0.8,0.5,0.8),0x4A3424,0,-0.25,0,0,0.4,0]]); /* la souche sous ses pattes */
+    ]);
 }
 function buildAnimaux(g){
   const A=[];
@@ -256,6 +252,8 @@ function buildAnimaux(g){
   add(deer(),{k:'deer',x:4.8,z:-7.5,ry:-0.9,ph:0.5,sc:0.85});
   for(let i=0;i<4;i++)add(rabbit(),{k:'rabbit',cx:i<2?-2.6:2.8,cz:i<2?-3.2:-4.5,r:0.6+i*0.15,ph:i*1.7});
   add(fox(),{k:'fox',cx:0,cz:-5.5,r:4,ph:0});
+  /* la souche ne bouge pas ; seul le hibou, posé dessus, danse */
+  const stump=animal([[new THREE.CylinderGeometry(0.32,0.4,0.5,7),0x4A3424,0,0.25,0]]);stump.position.set(3.2,0,-2.2);g.add(stump);
   add(owl(),{k:'owl',x:3.2,z:-2.2,ry:-0.6,ph:0});
   return A;
 }
