@@ -113,11 +113,13 @@ test('aperçu VR : pause, grosse caisse automatique, menu masqué, navigation au
   await page.keyboard.press('Escape');
   expect((await etat()).mode).toBe('main');
 
-  // grosse caisse automatique : plus de notes à jouer sur son couloir, elle est dans l'accompagnement
+  // grosse caisse automatique : plus de notes à jouer sur son couloir (elles restent visibles, marquées `auto`, sans
+  // pénalité), et elle est dans l'accompagnement
   await page.evaluate(() => window.__gm.vr().menuPress('play'));
   await expect.poll(() => page.evaluate(() => window.__gm.on())).toBe(true);
-  const c = await page.evaluate(() => { const ch = window.__gm.chart(); return { kicks: ch.notes.filter((n) => n.lane === 0).length, autres: ch.notes.length, acc: ch.backing.filter((b) => b.id === 'poum').length }; });
+  const c = await page.evaluate(() => { const ch = window.__gm.chart(); return { kicks: ch.notes.filter((n) => n.lane === 0 && !n.auto).length, vues: ch.notes.filter((n) => n.lane === 0 && n.auto).length, autres: ch.notes.length, acc: ch.backing.filter((b) => b.id === 'poum').length }; });
   expect(c.kicks).toBe(0);
+  expect(c.vues).toBeGreaterThan(0);
   expect(c.autres).toBeGreaterThan(0);
   expect(c.acc).toBeGreaterThan(0);
 
