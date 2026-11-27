@@ -99,3 +99,40 @@ test('casque simulé : Écoute puis rejoue, le fantôme ne frappe que les pads �
   const ids = d.active.map((l) => d.pads[l]);
   for (const id of d.ghostPads) expect(ids).toContain(id);
 });
+
+test('casque simulé : grosse caisse « Automatique » : on la voit arriver, jamais ratée, et l\'Esprit la joue', async ({ page }) => {
+  await casque(page, { 'poumtchak.vr.grossecaisse': 'auto', 'poumtchak.vr.fantome': 'avec' });
+  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('kick:auto'); v.menuPress('lvl:difficile'); v.menuPress('tol:sansechec'); });
+  await page.evaluate(() => window.__gm.vr().menuPress('play'));
+  await expect.poll(() => page.evaluate(() => window.__gm.on())).toBe(true);
+  await expect.poll(async () => (await vr(page)).autoNotes, { timeout: 10_000 }).toBeGreaterThan(0);
+  expect((await vr(page)).active).toContain(0);
+  // l'Esprit joue la grosse caisse avec ses pieds
+  await expect.poll(async () => (await vr(page)).pieds).toBeGreaterThan(0);
+  // on ne joue rien : les notes automatiques passent sans pénalité, les autres sont ratées
+  await expect.poll(() => page.evaluate(() => window.__gm.chart().notes.filter((n) => n.auto && n.res === 'auto').length), { timeout: 15_000 }).toBeGreaterThan(0);
+  const r = await page.evaluate(() => { const ns = window.__gm.chart().notes; return { autoMiss: ns.filter((n) => n.auto && n.res === 'miss').length, kickExtra: window.__gm.sc().extra }; });
+  expect(r.autoMiss).toBe(0);
+  // frapper la grosse caisse juste sur une note automatique ne coûte rien
+  const extra = await page.evaluate(async () => {
+    const g = window.__gm, v = g.vr();
+    const n = g.chart().notes.find((x) => x.auto && !x.done && x.t > g.now() + 0.3);
+    if (!n) return -1;
+    while (g.now() < n.t - 0.01) await new Promise((f) => setTimeout(f, 2));
+    const before = g.sc().extra;
+    v.simStrike(0);
+    await new Promise((f) => setTimeout(f, 100));
+    return g.sc().extra - before;
+  });
+  expect(extra).toBe(0);
+});
+
+test('casque simulé : Effets › Onde pieds et Anticipation, choix gardés', async ({ page }) => {
+  await casque(page);
+  await page.evaluate(() => window.__gm.vr().menuPress('affmenu'));
+  expect(await page.evaluate(() => window.__gm.vr().menuIds())).toEqual(expect.arrayContaining(['wave:immense', 'ahead:tres']));
+  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('wave:immense'); v.menuPress('ahead:tres'); });
+  expect(await page.evaluate(() => [localStorage.getItem('poumtchak.vr.onde'), localStorage.getItem('poumtchak.vr.anticipation')])).toEqual(['immense', 'tres']);
+  const d = await vr(page);
+  expect([d.waveMode, d.aheadMode]).toEqual(['immense', 'tres']);
+});

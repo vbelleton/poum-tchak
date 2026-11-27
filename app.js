@@ -4145,10 +4145,11 @@ function gmHit(lane,at,withSound){
   if(!gm.on||gm.ended||gm.paused||gmSteers())return;
   if(gm.chart.nLanes===1)lane=0; /* une seule zone : tout pad, toute touche compte */
   gm.flash[lane]=gmNow();
-  const win=gmWin();let best=null,bd=1e9;
+  const win=gmWin();let best=null,bd=1e9,autoNear=false;
   for(const n of gm.chart.notes){
     if(n.t-at>win)break;
-    if(n.done||n.light||n.lane!==lane)continue;
+    if(n.auto&&n.lane===lane&&!n.done&&Math.abs(at-n.t)<=win)autoNear=true;
+    if(n.done||n.light||n.auto||n.lane!==lane)continue;
     const d=at-n.t;
     if(Math.abs(d)<Math.abs(bd)){bd=d;best=n;}
   }
@@ -4174,6 +4175,8 @@ function gmHit(lane,at,withSound){
   }else{
     /* avant la première note (décompte, intro), taper ne coûte rien */
     if(at<gm.firstT-win)return;
+    /* grosse caisse automatique : la frapper quand même ne coûte rien */
+    if(autoNear)return;
     if(gm.chart.rounds){
       /* Écoute puis rejoue : taper pendant l'écoute ou le bilan ne coûte rien */
       const r=gm.chart.rounds.find(x=>at>=x.play-win&&at<=x.end+win);
@@ -4192,7 +4195,7 @@ function gmMisses(now){
   while(gm.nextMiss<ns.length&&ns[gm.nextMiss].t+win<now){
     const n=ns[gm.nextMiss++];
     if(n.done)continue;
-    if(n.light){n.done=true;n.res='auto';continue;}
+    if(n.light||n.auto){n.done=true;n.res='auto';continue;}
     n.done=true;n.res='miss';gm.sc.miss++;gm.sc.streak=0;gmMissRun();
     gm.pops.push({t:now,lane:n.lane,txt:'Raté',kind:'bad'});
     if(gm.game==='rebonds')gmDrop(n.lane===0?-0.5:0.5);
@@ -4612,7 +4615,7 @@ function gmEchoRound(now){
   return i;
 }
 function gmEchoPct(i){
-  const ns=gm.chart.notes.filter(n=>n.r===i),x=gm.taps.filter(t=>t.r===i).length;
+  const ns=gm.chart.notes.filter(n=>n.r===i&&!n.auto),x=gm.taps.filter(t=>t.r===i).length;
   const tot=ns.length+x;
   return tot?Math.round(100*ns.reduce((v,n)=>v+(n.res==='perfect'||n.res==='good'?1:n.res==='approx'?0.5:0),0)/tot):0;
 }
@@ -4688,7 +4691,7 @@ function gmDrawEchoPlay(cx,r,i,p,off,live){
 }
 /* Le bilan de la manche : ce qu'il fallait jouer (rond creux), ce que tu as joué (rond plein). */
 function gmDrawEchoRes(cx,i,r){
-  const W=gm.w,H=gm.h,ns=gm.chart.notes.filter(n=>n.r===i),x0=62,w=W-84;
+  const W=gm.w,H=gm.h,ns=gm.chart.notes.filter(n=>n.r===i&&!n.auto),x0=62,w=W-84;
   const pct=gmEchoPct(i);
   cx.fillStyle=pct>=80?GM_POP.ok:pct>=50?GM_POP.warn:GM_POP.bad;cx.font='800 '+Math.min(38,W*0.09)+'px "Bricolage Grotesque",system-ui,sans-serif';cx.textAlign='center';
   cx.fillText(pct+' %',W/2,H*0.21);
@@ -4914,9 +4917,12 @@ try{const k=localStorage.getItem(VR_KICK_KEY);if(['gachette','auto','tete'].incl
   if(localStorage.getItem(VR_HHF_KEY)==='1')vrHHFoot=true;}catch(e){}
 function vrAutoKick(c,song){
   const k=c.notes.filter(n=>n.lane===0);if(!k.length)return;
-  c.notes=c.notes.filter(n=>n.lane!==0);
   /* un chant a déjà sa grosse caisse dans le son ; un rythme la joue avec l'accompagnement */
   if(!song)c.backing=c.backing.concat(k.map(n=>({t:n.t,id:n.id,vel:n.vel}))).sort((a,b)=>a.t-b.t);
+  /* les notes de grosse caisse restent affichées (elle joue toute seule : `auto`, jamais ratée, aucune pénalité),
+     sauf s'il ne reste rien d'autre à jouer */
+  if(c.notes.some(n=>n.lane!==0))k.forEach(n=>{n.auto=true;});
+  else c.notes=c.notes.filter(n=>n.lane!==0);
 }
 /* Mains, dans le casque : la feuille du prof, deux colonnes, 1, 2, 3 ou 4 coups par temps pour chaque main.
    La main gauche joue le pad de gauche (caisse claire), la droite le pad de droite (tom basse). */
@@ -5098,7 +5104,7 @@ const vrApi={
   expects(lane,at,win){
     if(!gm.on||!gm.chart||!gm.chart.notes)return false;
     const ns=gm.chart.notes,w=win||0.18;
-    for(let i=Math.max(0,gm.nextMiss-2);i<ns.length&&ns[i].t<at+w;i++)if(!ns[i].done&&ns[i].lane===lane&&ns[i].t>at-w)return true;
+    for(let i=Math.max(0,gm.nextMiss-2);i<ns.length&&ns[i].t<at+w;i++)if(!ns[i].done&&!ns[i].auto&&ns[i].lane===lane&&ns[i].t>at-w)return true;
     return false;
   },
   /* Écoute puis rejoue : où en est-on ? écoute (la batterie joue) ou à toi, manche i sur n */
