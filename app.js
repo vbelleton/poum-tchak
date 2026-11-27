@@ -5828,8 +5828,20 @@ $('#applySolf').addEventListener('click',()=>{
 /* ---------- Mots : s'entraîner à traduire une consigne ---------- */
 const TR_KEY='poumtchak.trad';
 const TR_LVL={1:['tchak','poum'],2:['tss','tchak','poum'],3:['psch','tss','tchak','tim','doum','toum','poum']};
-const tr={lvl:1,ans:null,me:null,seen:false,last:'',view:'grille',step:0,res:null};
-try{const v=+localStorage.getItem(TR_KEY);if(TR_LVL[v])tr.lvl=v;const w=localStorage.getItem(TR_KEY+'.vue');if(w==='kit'||w==='grille')tr.view=w;}catch(e){}
+const tr={lvl:1,ans:null,me:null,seen:false,last:'',view:'grille',step:0,res:null,mode:'lire'};
+try{const v=+localStorage.getItem(TR_KEY);if(TR_LVL[v])tr.lvl=v;const w=localStorage.getItem(TR_KEY+'.vue');if(w==='kit'||w==='grille')tr.view=w;
+  if(localStorage.getItem(TR_KEY+'.mode')==='dictee')tr.mode='dictee';}catch(e){}
+/* Dictée : on entend le rythme sans voir les mots, et on l'écrit. La consigne est cachée jusqu'à la bonne réponse. */
+const trDict=()=>tr.mode==='dictee'&&!tr.goal;
+const trHidden=()=>trDict()&&!tr.seen&&!(tr.res&&tr.ok);
+function trMyWord(st){const ids=IDS.filter(id=>tr.me[id][st]);return ids.length?comboWord(dict,ids):'.';}
+function trSetMode(m,keep){
+  tr.mode=m==='dictee'?'dictee':'lire';
+  if(!keep)try{localStorage.setItem(TR_KEY+'.mode',tr.mode);}catch(e){}
+  [...$('#trMode').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===tr.mode)));
+  $('#trHint').hidden=tr.mode==='dictee';$('#trHintD').hidden=tr.mode!=='dictee';
+  $('#trHear').textContent=tr.mode==='dictee'?'Réécouter':'Écouter';
+}
 const rnd=p=>Math.random()<p;
 function trMake(lvl){
   const g={};IDS.forEach(id=>{g[id]=new Array(8).fill(0);});
@@ -5859,17 +5871,23 @@ function trNew(){
   do{g=trMake(tr.lvl);k=trKey(g);n++;}while(k===tr.last&&n<20);
   tr.last=k;tr.ans=g;tr.seen=false;tr.tries=0;tr.counted=false;tr.ssDone=false;
   tr.me={};IDS.forEach(id=>{tr.me[id]=new Array(8).fill(0);});
-  tr.res=null;tr.step=0;
+  tr.res=null;tr.ok=false;tr.step=0;
   trSay();trDraw();$('#trMsg').textContent='';$('#trPlay').hidden=true;
+  if(trDict()&&tr.auto)setTimeout(trHear,250);
 }
 function trSay(){
   const host=$('#trSay');host.innerHTML='';
+  const hid=trHidden();host.classList.toggle('dictee',trDict());
   for(let b=0;b<4;b++){
     const d=document.createElement('div');
-    d.innerHTML='<i>temps '+(b+1)+'</i><b>'+trWord(tr.ans,2*b)+' '+trWord(tr.ans,2*b+1)+'</b>';
+    if(trDict()){
+      /* la dictée : ce que tu as écrit, et sous la bonne réponse une fois trouvée */
+      const mine=trMyWord(2*b)+' '+trMyWord(2*b+1);
+      d.innerHTML='<i>temps '+(b+1)+'</i><b>'+mine+'</b>'+(hid?'':'<small>'+trWord(tr.ans,2*b)+' '+trWord(tr.ans,2*b+1)+'</small>');
+    }else d.innerHTML='<i>temps '+(b+1)+'</i><b>'+trWord(tr.ans,2*b)+' '+trWord(tr.ans,2*b+1)+'</b>';
     host.appendChild(d);
   }
-  host.setAttribute('aria-label','La consigne : '+[...Array(8)].map((_,i)=>trWord(tr.ans,i)).join(' '));
+  host.setAttribute('aria-label',trDict()?'Ta dictée : '+[...Array(8)].map((_,i)=>trMyWord(i)).join(' '):'La consigne : '+[...Array(8)].map((_,i)=>trWord(tr.ans,i)).join(' '));
 }
 function trGrid(){
   const host=$('#trGrid');host.innerHTML='';
@@ -5899,6 +5917,7 @@ function trDraw(){
   $('#trGrid').hidden=kit;$('#trKitWrap').hidden=!kit;
   [...$('#trView').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===tr.view)));
   if(kit)trKit();else trGrid();
+  if(trDict())trSay();
 }
 /* Vue batterie : on choisit un coup (un mot de la consigne), puis on touche ses fûts. */
 function trKit(){
@@ -5907,9 +5926,10 @@ function trKit(){
   for(let i=0;i<8;i++){
     const c=document.createElement('button');c.type='button';c.className='tr-step'+(i%2===0&&i?' b2':'');
     const mine=IDS.filter(id=>tr.me[id][i]);
-    c.innerHTML='<i>'+(i%2?'et':String(i/2+1))+'</i><b>'+trWord(tr.ans,i)+'</b><span class="dots">'+mine.map(id=>'<span style="--c:var(--c-'+id+')"></span>').join('')+'</span>';
+    const sw=trHidden()?(mine.length?trMyWord(i):'?'):trWord(tr.ans,i);
+    c.innerHTML='<i>'+(i%2?'et':String(i/2+1))+'</i><b>'+sw+'</b><span class="dots">'+mine.map(id=>'<span style="--c:var(--c-'+id+')"></span>').join('')+'</span>';
     c.setAttribute('aria-pressed',String(i===tr.step));
-    c.setAttribute('aria-label','Coup '+(i+1)+' : « '+trWord(tr.ans,i)+' »'+(mine.length?', tu joues '+mine.map(id=>W(id)).join(' + '):''));
+    c.setAttribute('aria-label','Coup '+(i+1)+(trHidden()?'':' : « '+trWord(tr.ans,i)+' »')+(mine.length?', tu joues '+mine.map(id=>W(id)).join(' + '):''));
     if(tr.res){const bad=IDS.some(id=>tr.res[id][i]==='bad'||tr.res[id][i]==='miss');c.classList.add(bad?'bad':'good');}
     c.addEventListener('click',()=>{tr.step=i;trKit();});
     steps.appendChild(c);
@@ -5921,7 +5941,7 @@ function trKit(){
       const b=document.createElement('button');b.type='button';b.className='pad';b.dataset.id=id;
       b.style.setProperty('--c','var(--c-'+id+')');
       b.innerHTML='<span class="pw"></span><span class="pdn">'+d.name+'</span>';
-      b.addEventListener('click',()=>{trToggle(id,tr.step);trKit();});
+      b.addEventListener('click',()=>{trToggle(id,tr.step);trKit();if(trDict())trSay();});
       kit.appendChild(b);
     });
   }
@@ -5935,7 +5955,7 @@ function trKit(){
     if(tr.res&&tr.res[id][tr.step])b.classList.add(tr.res[id][tr.step]);
   });
   const w=trWord(tr.ans,tr.step);
-  $('#trCur').textContent='Coup '+(tr.step+1)+' sur 8 : « '+w+' »';
+  $('#trCur').textContent=trHidden()?'Coup '+(tr.step+1)+' sur 8 : tu écris « '+trMyWord(tr.step)+' »':'Coup '+(tr.step+1)+' sur 8 : « '+w+' »';
   $('#trPrev').disabled=tr.step===0;$('#trNext').disabled=tr.step===7;
 }
 function trCheck(){
@@ -5956,14 +5976,15 @@ function trCheck(){
   /* le verdict doit se voir sans chercher */
   requestAnimationFrame(()=>{const r=m.getBoundingClientRect();if(r.bottom>innerHeight-20||r.top<0)m.scrollIntoView({block:'center',behavior:'smooth'});});
   if(!bad&&!miss){
+    tr.ok=true;if(trDict())trDraw();
     if(ssCur()==='mots'&&!tr.ssDone){tr.ssDone=true;ss.trOk=(ss.trOk||0)+1;if(ss.trOk>=2){ss.trOk=0;ssDone('mots');}}
-    m.textContent=tr.seen?'C\'est la bonne grille.':'Juste ! Écoute-la, joue-la, puis Autre consigne.';
+    m.textContent=tr.seen?'C\'est la bonne grille.':trDict()?'Bravo, dictée juste ! Tu peux la jouer, ou passer à une autre.':'Juste ! Écoute-la, joue-la, puis Autre consigne.';
     m.className='msg';$('#trPlay').hidden=false;
     if(!tr.seen&&tr.tries===1&&!tr.counted){tr.counted=true;prTrad(tr.lvl);}
     if(tr.goal){
       if(!tr.seen&&tr.tries===1)tr.goal.count++;
       const g=tr.goal;
-      if(g.count>=g.need){tr.goal=null;g.cb(g.count);}
+      if(g.count>=g.need){tr.goal=null;if(tr.prevMode){trSetMode(tr.prevMode,true);tr.prevMode=null;}g.cb(g.count);}
       else{
         m.textContent=(tr.seen||tr.tries>1?'Juste, mais pas du premier coup : celle-ci ne compte pas. ':'Juste du premier coup ! ')+g.count+' sur '+g.need+'. Consigne suivante…';
         if(g.tick)g.tick();
@@ -5977,8 +5998,10 @@ function trCheck(){
   [...wrongSteps].sort((a,b)=>a-b).forEach(i=>{
     const w=trWord(tr.ans,i);if(done.has(w)||why.length>=2)return;done.add(w);
     const ids=trIds(tr.ans,i);
+    if(trDict()){why.push('coup '+(i+1)+' : tu as écrit « '+trMyWord(i)+' »');return;}
     why.push(w==='.'?'« . » = silence, on ne joue rien':'« '+w+' » = '+ids.map(id=>DRUMS.find(x=>x.id===id).name.toLowerCase()).join(' + '));
   });
+  if(trDict())why.push('réécoute ce passage');
   const where=tr.view==='kit'?' (coups soulignés en rouge ; sur la batterie : rouge = en trop, pointillés = manquant).':' (rouge : en trop, hachuré : manquant).';
   m.textContent=(bad+miss)+(bad+miss>1?' cases à revoir':' case à revoir')+where+' '+why.join(' ; ')+'.';
   m.className='msg err';
@@ -6010,9 +6033,16 @@ $('#trLvl').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   tr.lvl=+b.dataset.v;try{localStorage.setItem(TR_KEY,String(tr.lvl));}catch(err){}
   [...$('#trLvl').children].forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
-  trNew();
+  tr.auto=true;trNew();
 });
-$('#trNew').addEventListener('click',trNew);
+$('#trNew').addEventListener('click',()=>{tr.auto=true;trNew();});
+$('#trMode').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  trSetMode(b.dataset.v);
+  /* en dictée, la batterie est plus simple que la grille pour écrire */
+  if(tr.mode==='dictee'&&tr.view!=='kit'){tr.view='kit';try{localStorage.setItem(TR_KEY+'.vue',tr.view);}catch(err){}}
+  tr.auto=true;trNew();
+});
 $('#trCheck').addEventListener('click',trCheck);
 $('#trHear').addEventListener('click',trHear);
 $('#trShow').addEventListener('click',()=>{
@@ -6028,7 +6058,93 @@ $('#trPlay').addEventListener('click',()=>{
   $('#kitBtn').click();
 });
 [...$('#trLvl').children].forEach(x=>x.setAttribute('aria-pressed',String(+x.dataset.v===tr.lvl)));
+trSetMode(tr.mode,true);
 trNew();
+
+/* ---------- Mots : un mot pour plusieurs fûts joués ensemble ---------- */
+/* Un mot se coupe en attaque (consonnes du début), voyelle, et fin : « tch|a|k ».
+   Les mots sans voyelle (tss, psch) sont des souffles : ils se collent à la fin (« pou » + « ts »). */
+const FD_V=/[aeiouyàâäéèêëîïôöùûüœ]+/i;
+function fdCut(w){
+  const m=w.match(FD_V);
+  if(!m)return {on:w,nu:'',co:'',souffle:true};
+  return {on:w.slice(0,m.index),nu:m[0],co:w.slice(m.index+m[0].length),souffle:false};
+}
+const fdSouffle=w=>w==='tss'||w==='ts'?'ts':w==='psch'||w==='psh'?'ch':w.replace(/^p(?=s)/,'').slice(-2);
+function fdSuggest(d,ids){
+  const words=ids.map(id=>singleWord(d,id).toLowerCase());
+  const cuts=words.map(fdCut),voy=cuts.filter(c=>!c.souffle),sf=words.filter((w,i)=>cuts[i].souffle).map(fdSouffle);
+  const out=[];
+  const add=w=>{if(w&&w.length>=2&&w.length<=12&&WORD_RE.test(w)&&!out.includes(w))out.push(w);};
+  if(voy.length>=2){
+    const A=voy[0],B=voy[voy.length-1];
+    add(A.on+B.nu+B.co);                       /* p + ak = pak */
+    add(B.on+A.nu+A.co);                       /* tch + oum = tchoum */
+    if(!/r/.test(A.on))add(A.on+'r'+B.nu+B.co);/* d + r + oum = droum */
+    add(A.on+A.nu+B.co);
+  }
+  if(voy.length&&sf.length){
+    const A=voy[0];
+    add(A.on+A.nu+sf.join(''));                /* pou + ts = pouts */
+    add(A.on+A.nu+A.co+sf[sf.length-1]);
+    add(sf[0]+A.nu+A.co);                    /* ch + ing = ching */
+    if(voy.length>=2){const B=voy[voy.length-1];add(A.on+B.nu+B.co+sf[0]);}
+  }
+  if(!voy.length&&words.length>=2){
+    add(words[words.length-1].slice(0,1)+words[0]);
+    add(fdSouffle(words[1])+'a'+fdSouffle(words[0]).slice(0,1));
+    add(words.map(fdSouffle).join(''));
+  }
+  /* les mots déjà pris par un autre son ne sont pas proposés */
+  return out.filter(w=>!checkWord(d,w,ids,-1)).slice(0,4);
+}
+var fdSel=null;
+function fdRender(){
+  const pick=$('#fdPick');if(!pick)return;
+  if(!fdSel)fdSel=new Set();
+  pick.innerHTML='';
+  PAD_ORDER.forEach(id=>{
+    const b=el('button','chip',W(id));b.type='button';b.style.setProperty('--c','var(--c-'+id+')');
+    b.setAttribute('aria-pressed',String(fdSel.has(id)));
+    b.setAttribute('aria-label',W(id)+', '+DRUMS.find(x=>x.id===id).name);
+    b.addEventListener('click',()=>{
+      if(fdSel.has(id))fdSel.delete(id);else fdSel.add(id);
+      fdRender();const again=[...$('#fdPick').children].find(x=>x.getAttribute('aria-label').startsWith(W(id)+','));if(again)again.focus();
+      fdHear();
+    });
+    pick.appendChild(b);
+  });
+  const res=$('#fdRes'),sug=$('#fdSug');res.innerHTML='';sug.innerHTML='';
+  const ids=IDS.filter(id=>fdSel.has(id));
+  if(!ids.length){res.appendChild(el('p','hint','Touche deux fûts ou plus.'));return;}
+  const key=keyOf(ids),word=primaryWord(dict,key);
+  const big=el('b','fd-w',word||(ids.length===1?W(ids[0]):ids.map(W).join('+')));
+  res.appendChild(big);
+  const what=el('small',null,ids.map(id=>DRUMS.find(x=>x.id===id).name.toLowerCase()).join(' + '));res.appendChild(what);
+  if(ids.length===1){res.appendChild(el('p','hint','Ajoute un deuxième fût.'));return;}
+  if(word){res.appendChild(el('p','hint','Ce mot existe déjà. Tu peux en préférer un autre :'));}
+  else res.appendChild(el('p','hint','Pas encore de mot fondu pour ce mélange. Lequel te plaît ?'));
+  fdSuggest(dict,ids).forEach(w=>{
+    const b=el('button','chip',w);b.type='button';b.setAttribute('aria-label','Garder « '+w+' » pour '+ids.map(W).join(' + '));
+    b.addEventListener('click',()=>{
+      /* le mot choisi devient le mot affiché ; l'ancien reste compris quand on écrit */
+      const i=dict.findIndex(e=>keyOf(e.ids)===key&&!e.plus);
+      const e={w,ids,src:'Trouvé dans Mots'};
+      if(i>=0)dict.splice(i,0,e);else dict.push(e);
+      dmsg('« '+w+' » gardé pour '+ids.map(W).join(' + ')+'.',false,'combos');
+      commit();
+      $('#fdRes').prepend(el('p','msg','« '+w+' » est gardé : il s\'affiche maintenant partout.'));
+    });
+    sug.appendChild(b);
+  });
+  if(!sug.children.length&&!word)res.appendChild(el('p','hint','Aucune idée de mot ici : écris le tien dans Mots fondus, plus bas.'));
+}
+function fdHear(){
+  if(!fdSel||!fdSel.size||!ensureAudio())return;
+  const t=ctx.currentTime+0.03;[...fdSel].forEach(id=>voice(id,t,0.85));
+}
+fdRender();
+if(navigator.webdriver)window.__tr={ans:()=>[...Array(8)].map((_,i)=>IDS.filter(id=>tr.ans[id][i])),suggest:fdSuggest,base:()=>defaultEntries().filter(e=>e.ids.length===1)};
 
 /* ---------- Parcours : une étape à la fois ---------- */
 const PC_KEY='poumtchak.parcours',PC_OK=50;
@@ -6361,6 +6477,7 @@ function pcQuit(){
   pc.active=null;$('#pcBar').hidden=true;$('#p-mains').classList.remove('pc-on');pcLesMode(false);
   if(mn.goal){mn.goal=null;mnStop(true);}
   tr.goal=null;clearTimeout(tr.nextT);
+  if(tr.prevMode){trSetMode(tr.prevMode,true);tr.prevMode=null;}
 }
 const pcQuitBtn=['Quitter l\'étape',()=>{pcQuit();showTab('parcours');},true];
 function pcStart(id,bpm){
@@ -6394,7 +6511,7 @@ function pcStart(id,bpm){
     tr.lvl=st.lvl;try{localStorage.setItem(TR_KEY,String(tr.lvl));}catch(e){}
     [...$('#trLvl').children].forEach(x=>x.setAttribute('aria-pressed',String(+x.dataset.v===tr.lvl)));
     const g={need:st.need,count:0,cb:()=>pcTradDone(st),tick:()=>{pcLesProg(g.count/g.need);pcFbShow({k:'ok',t:PC_BRAVO[Math.floor(Math.random()*PC_BRAVO.length)],s:g.count+' sur '+g.need});pcBar(head+g.count+' sur '+g.need+' justes du premier coup.','',[pcQuitBtn]);}};
-    tr.goal=g;trNew();
+    tr.goal=g;tr.prevMode=tr.mode;trSetMode('lire',true);trNew();
     pcBar(head+'0 sur '+g.need+' justes du premier coup.','',[pcQuitBtn]);
     $('#trSay').scrollIntoView({block:'center'});
   }
@@ -6559,7 +6676,7 @@ function dmsg(text,err,key){
   const box=document.querySelector('.dm[data-k="'+key+'"]');
   if(box){box.textContent=t;box.className='msg dm'+(err?' err':'');}
 }
-function commit(){saveStore();refreshLabels();refreshPads();fillDrumSelect();renderGrid();refreshText();renderDict();renderPick();renderCal();restoreFocus();}
+function commit(){saveStore();refreshLabels();refreshPads();fillDrumSelect();renderGrid();refreshText();renderDict();renderPick();renderCal();fdRender();restoreFocus();}
 function restoreFocus(){
   const r=refocus;refocus=null;if(!r)return;
   let t=null;
