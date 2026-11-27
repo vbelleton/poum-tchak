@@ -1059,7 +1059,7 @@ if(location.protocol==='http:'||location.protocol==='https:'){
         const pre=()=>{
           const c=navigator.connection;
           if(!navigator.onLine||(c&&(c.saveData||/^(slow-2g|2g)$/.test(c.effectiveType||''))))return;
-          navigator.serviceWorker.ready.then(reg=>{if(reg.active)reg.active.postMessage({type:'precache',urls:FREE_SONGS.map(x=>'chants/'+x.id+'.poumtchak').concat(['vr/vr.js','vr/spin.js','vr/three.module.min.js'])});}).catch(()=>{});
+          navigator.serviceWorker.ready.then(reg=>{if(reg.active)reg.active.postMessage({type:'precache',urls:FREE_SONGS.map(x=>'chants/'+x.id+'.poumtchak').concat(['vr/vr.js','vr/spin.js','vr/salles.js','vr/three.module.min.js'])});}).catch(()=>{});
         };
         (window.requestIdleCallback||(f=>setTimeout(f,4000)))(()=>setTimeout(pre,3000));
         window.addEventListener('online',pre);
@@ -3426,8 +3426,10 @@ const GM_CTL_HINT={glisser:'Glisse le doigt pour amener la balle sur la tuile. L
   frappe:'Tape à gauche (poum) ou à droite (tchak) au bon moment : c\'est le mode qui travaille le placement.'};
 /* Alléger : « quand » = combien de ratés sur les 6 derniers coups ; « jusqu'où » = nombre de crans (1 note par temps, par 2 temps, par mesure). */
 const GM_THIN_SENS={tot:{n:3,l:'Vite'},normal:{n:4,l:'Normal'},tard:{n:5,l:'Tard'}};
+/* Ralentir : sur les w derniers coups, m ratés font perdre 10 % de vitesse ; ok justes sur w les rendent */
+const GM_SLOW_SENS={tot:{w:6,m:4,ok:8,l:'Vite'},normal:{w:8,m:5,ok:7,l:'Normal'},tard:{w:8,m:6,ok:6,l:'Tard'}};
 const GM_THIN_MAX={1:'Un peu',2:'Moyen',3:'Beaucoup'};
-const gm={on:false,midi:false,words:'oui',popAt:'pads',ambi:'rien',thin:false,thinSens:'normal',thinMax:2,thinVer:0,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,two:false,sx2:0,vx2:0,tA:-9,tB:-9,
+const gm={on:false,midi:false,words:'oui',popAt:'pads',ambi:'rien',thin:false,thinSens:'normal',slowSens:'normal',thinMax:2,thinVer:0,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,two:false,sx2:0,vx2:0,tA:-9,tB:-9,
   songs:[],song:null,src:null,curBpm:90,count:[],busy:false,chart:null,t0:0,bi:0,cli:0,timer:0,raf:0,sc:null,gauge:1,flash:[],bursts:[],pops:[],nextMiss:0,ended:false,w:0,h:0,dpr:1,col:{}};
 try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(GM_INFO[o.game]&&o.game!=='vr')gm.game=o.game;
@@ -3447,11 +3449,12 @@ try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(['rien','visuel','sons'].includes(o.ambi))gm.ambi=o.ambi;
   gm.thin=o.thin===true;
   if(GM_THIN_SENS[o.thinSens])gm.thinSens=o.thinSens;
+  if(GM_SLOW_SENS[o.slowSens])gm.slowSens=o.slowSens;
   if([1,2,3].includes(o.thinMax))gm.thinMax=o.thinMax;
   if(GM_MISS_SND[o.missSnd])gm.missSnd=o.missSnd;
   gm.mixOn=o.mixOn===true;
 }}catch(e){}
-function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,two:gm.two,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin,thinSens:gm.thinSens,thinMax:gm.thinMax,missSnd:gm.missSnd,mixOn:gm.mixOn}));}catch(e){}}
+function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,two:gm.two,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin,thinSens:gm.thinSens,slowSens:gm.slowSens,thinMax:gm.thinMax,missSnd:gm.missSnd,mixOn:gm.mixOn}));}catch(e){}}
 /* Reprise : par jeu, rythme ou chant, et nombre de notes. Le score d'alors est gardé avec le point de
    contrôle, et la mesure compte en numéro plutôt qu'en secondes pour survivre à un changement de tempo. */
 const GM_CK_KEY='poumtchak.jeux.reprises';
@@ -4240,11 +4243,11 @@ function gmAdapt(kind){
   if(!gm.slow||gm.chart.kind==='echo'||gm.ended)return;
   const R=gm.recent;R.push(kind==='miss'||kind==='extra'?0:1);
   if(R.length>12)R.shift();
-  const last=R.slice(-8);
-  if(last.length>=8&&last.filter(x=>!x).length>=5){
+  const ss=GM_SLOW_SENS[gm.slowSens]||GM_SLOW_SENS.normal;
+  if(R.slice(-ss.w).length>=ss.w&&R.slice(-ss.w).filter(x=>!x).length>=ss.m){
     R.length=0;
     if(gmSlower())gmGaugeSet(gm.gauge+0.25);
-  }else if(gm.slowRate<1&&last.length>=8&&last.filter(Boolean).length>=7){R.length=0;gmFaster();}
+  }else if(gm.slowRate<1&&R.slice(-8).length>=8&&R.slice(-8).filter(Boolean).length>=ss.ok){R.length=0;gmFaster();}
 }
 /* Écoute puis rejoue : la vitesse ne change qu'entre deux manches, pour ne pas bouger sous les doigts. */
 function gmEchoAdapt(now){
@@ -5342,7 +5345,7 @@ const vrApi={
     gm.paused=!!on;
     if(on)ctx.suspend().catch(()=>{});else ctx.resume().catch(()=>{});
   },
-  opts(){const s=gmCurSong(),c=plsCur();return {sound:state.sound,sounds:SOUNDS,kick:vrKick,hhFoot:vrHHFoot,rh:c?'pl:'+c.pl.id:gm.rh,lvl:gm.lvl,tol:gm.tol,bpm:gm.bpm,slow:gm.slow,echo:vrEcho,ambi:gm.ambi,thin:gm.thin,mixOn:gm.mixOn,missSnd:gm.missSnd,missSnds:GM_MISS_SND,cut:gm.cut,thinSens:gm.thinSens,thinMax:gm.thinMax,thinVer:gm.thinVer,mix:gm.mix,songBpm:s?Math.round(s.bpm):0,levels:GM_LEVELS,tols:Object.fromEntries(Object.entries(GM_TOL).map(([k,v])=>[k,v.label]))};},
+  opts(){const s=gmCurSong(),c=plsCur();return {sound:state.sound,sounds:SOUNDS,kick:vrKick,hhFoot:vrHHFoot,rh:c?'pl:'+c.pl.id:gm.rh,lvl:gm.lvl,tol:gm.tol,bpm:gm.bpm,slow:gm.slow,echo:vrEcho,ambi:gm.ambi,thin:gm.thin,mixOn:gm.mixOn,missSnd:gm.missSnd,missSnds:GM_MISS_SND,cut:gm.cut,thinSens:gm.thinSens,slowSens:gm.slowSens,thinMax:gm.thinMax,thinVer:gm.thinVer,mix:gm.mix,songBpm:s?Math.round(s.bpm):0,levels:GM_LEVELS,tols:Object.fromEntries(Object.entries(GM_TOL).map(([k,v])=>[k,v.label]))};},
   set(k,v){
     if(gm.on)return;
     if(k==='rh'&&typeof v==='string'){if(v.startsWith('pl:'))plsStart(v.slice(3));else{gmSetRh(v);gm.pl=null;}}
@@ -5356,6 +5359,7 @@ const vrApi={
     else if(k==='ambi'&&['rien','visuel','sons'].includes(v))gm.ambi=v;
     else if(k==='thin')gm.thin=!!v;
     else if(k==='thinSens'&&GM_THIN_SENS[v])gm.thinSens=v;
+    else if(k==='slowSens'&&GM_SLOW_SENS[v])gm.slowSens=v;
     else if(k==='thinMax'&&GM_THIN_MAX[+v])gm.thinMax=+v;
     else if(k==='mixOn')gm.mixOn=!!v;
     else if(k==='missSnd'&&GM_MISS_SND[v])gm.missSnd=v;
