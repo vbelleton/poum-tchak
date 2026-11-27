@@ -1747,7 +1747,7 @@ function menuItems(mode){
    it.push({id:'hhfoot',x:MW-29,y:51,w:24,h:H,txt:(o.hhFoot?'✓ ':'+ ')+'Charley pied',on:!!o.hhFoot});}
   row(59,'Mode');
   {const gm2=S.ghostMode,B=[['slow',(o.slow?'✓ ':'')+'Ralentir',o.slow,16],['echo',(o.echo?'✓ ':'')+'Écoute+rejoue',!!o.echo,21],['myhands',(S.handVis==='oui'?'✓ ':'')+'Mes mains',S.handVis==='oui',16],
-     ['ghost','Fantôme : '+GHOST_MODES[gm2],gm2!=='non',gm2==='non'?36:23]];
+     ['ghost','Esprit : '+GHOST_MODES[gm2],gm2!=='non',gm2==='non'?36:23]];
    if(gm2!=='non')B.push(['ghostkick',(S.ghostKick?'✓ ':'')+'Pieds',S.ghostKick,13]);
    let x=30;B.forEach(([id,txt,on,w])=>{it.push({id,x,y:59,w:w-1.5,h:H,txt,on:!!on});x+=w;});}
   row(67,'Aller à');
