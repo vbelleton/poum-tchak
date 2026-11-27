@@ -8,7 +8,7 @@
    y vers le haut. Tout ce qui bouge (pads, notes, panneaux) est dans ce repère. */
 import * as THREE from './three.module.min.js';
 import * as SPIN from './spin.js';
-import { SALLES } from './salles.js';
+import { SALLES, chapelleExtras, chapelleUpdate } from './salles.js';
 import { GLTFLoader } from './addons/loaders/GLTFLoader.js';
 
 const COL={poum:'#8D9CFF',tchak:'#FF8A70',tim:'#5CC8F2',doum:'#46D2AB',toum:'#CA9CF5',tss:'#F2BB4A',tchaa:'#BCD64A',psch:'#FF84B8',ding:'#7FD6E0'};
@@ -125,7 +125,7 @@ function applyStyle(){
    - Colline : la nuit laisse place à l'aube au fil du chant, le soleil se lève derrière les trois croix,
      les étoiles s'effacent, et des colombes s'envolent pendant les longues séries.
    - Nuit : la scène sobre du début.
-   Les autres salles (Concert, Plage, Forêt, Espace) sont dans salles.js, construites au premier choix. */
+   Les autres salles (Louange, Plage, Forêt, Espace) sont dans salles.js, construites au premier choix. */
 const DECORS={chapelle:'Chapelle',colline:'Colline',...Object.fromEntries(Object.entries(SALLES).map(([k,v])=>[k,v.name])),nuit:'Nuit'};
 const DECOR_SAY={chapelle:'Les vitraux s\'éclairent au fil du chant, une bougie par 4 coups justes.',colline:'L\'aube se lève derrière les trois croix, des colombes pendant les séries.',nuit:'La scène sobre : rien ne bouge, le plus léger pour le casque.'};
 const DC_KEY='poumtchak.vr.decor';
@@ -177,6 +177,7 @@ function buildDecors(){
       b.position.set(side*2.6,2.2,0.5-i*4);b.rotation.z=side*0.95;g.add(b);D.chapelle.beams.push(b);
     }
     D.chapelle.beamM=beamM;D.chapelle.bg=0x120D0A;
+    D.chapelle.extras=chapelleExtras(g);
   }
   /* --- la colline à l'aube --- */
   {
@@ -220,12 +221,17 @@ function updateDecor(t){
   if(S.decor==='nuit')return;
   const gm=S.api.gm,K=S.decorK,R=S.result;
   const dur=gm.on&&gm.chart?gm.chart.dur:0;
-  const prog=gm.on&&dur?Math.max(0,Math.min(1,S.api.now()/dur)):R&&!R.quit&&!R.fell?1:0.3;
-  const gauge=gm.on?Math.max(0,Math.min(1,gm.gauge==null?1:gm.gauge)):R&&R.fell?0.2:1;
-  const streak=gm.on&&gm.sc?gm.sc.streak:0;
+  let prog=gm.on&&dur?Math.max(0,Math.min(1,S.api.now()/dur)):R&&!R.quit&&!R.fell?1:0.3;
+  let gauge=gm.on?Math.max(0,Math.min(1,gm.gauge==null?1:gm.gauge)):R&&R.fell?0.2:1;
+  let streak=gm.on&&gm.sc?gm.sc.streak:0;
+  /* pour les tests : forcer l'avancée, la jauge et la série */
+  const F=S.decorForce;if(F){prog=F.prog??prog;gauge=F.gauge??gauge;streak=F.streak??streak;}
   K.prog+=(prog-K.prog)*0.03;K.gauge+=(gauge-K.gauge)*0.05;
   /* un petit sursaut à chaque coup juste, qui retombe tout seul */
   K.pulse=streak>K.streak?1:(K.pulse||0)*0.9;K.streak=streak;
+  /* le temps de la musique, pour que les salles bougent en rythme (hors partie : 84 au métronome) */
+  {const bt=gm.on&&gm.chart&&gm.chart.beats,bd=bt&&bt.length>1?bt[1].t-bt[0].t:gm.on&&gm.chart&&gm.chart.bpm?60/gm.chart.bpm:60/84,x=gm.on?(S.api.now()-(bt&&bt.length?bt[0].t:0))/bd:t/1000/bd;
+   K.beatN=Math.floor(x);K.beat=x-K.beatN;}
   if(SALLES[S.decor]){SALLES[S.decor].update(S.decors[S.decor],K,t,S.scene);S.renderer.setClearColor(S.scene.background,1);return;}
   if(S.decor==='chapelle'){
     const D=S.decors.chapelle,lit=0.2+0.8*K.prog*(0.4+0.6*K.gauge);
@@ -233,6 +239,7 @@ function updateDecor(t){
     const n=Math.min(12,Math.floor(K.streak/4))+(gm.on?0:4);
     D.flames.forEach((f,i)=>{f.visible=i<n;if(f.visible)f.scale.y=1.6+0.3*Math.sin(t/90+i*1.7);});
     D.cross.emissiveIntensity=0.1+Math.min(1,K.streak/32)*1.2;
+    chapelleUpdate(D.extras,K,t);
     D.beamM.opacity=Math.max(0,(K.gauge-0.6)/0.4)*K.prog*0.16;
     const c=new THREE.Color(D.bg).lerp(new THREE.Color(0x3A2C20),K.prog*K.gauge);
     S.scene.background.copy(c);S.scene.fog.color.copy(c);
@@ -2075,6 +2082,7 @@ export function simPitch(deg){if(S)setPitch(deg*Math.PI/180);}
 export function simTurn(dir){if(S)turnBy(dir>0?-TURN:TURN);}
 export function menuHold(id){if(S&&S.menu.mesh.visible){S.hover.set('souris',id);menuDo(id);S.hold={st:'ptr',btn:0,id,last:performance.now(),n:0};S.ptrHeld=true;}}
 export function menuRelease(){if(S){S.ptrHeld=false;}}
+export function simDecor(o){if(S)S.decorForce=o||null;}
 export function menuPress(id){if(S&&S.menu.mesh.visible)menuDo(id);}
 export function menuIds(){return S?S.items.filter(b=>b.id).map(b=>b.id):[];}
 

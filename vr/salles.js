@@ -7,6 +7,8 @@
      K.gauge  0..1  la jauge
      K.streak       la série de coups justes
      K.pulse  0..1  un petit sursaut à chaque coup juste (redescend tout seul)
+     K.beat   0..1  où on en est dans le temps de la musique (0 = sur le temps), K.beatN le numéro du temps ;
+                    hors partie, un tempo calme pour que la salle reste vivante
 
    Repère : origine au sol sous le joueur, -z devant lui. La batterie et les couloirs occupent
    à peu près x -1.5..1.5, z 0.5..-4 : rien de solide n'est posé dans cette zone. */
@@ -32,85 +34,136 @@ function glow(){
 const add=(mat)=>Object.assign(mat,{transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
 const tmpM=new THREE.Matrix4(),tmpQ=new THREE.Quaternion(),tmpE=new THREE.Euler(),tmpV=new THREE.Vector3(),tmpS=new THREE.Vector3(1,1,1),tmpC=new THREE.Color();
 
-/* ---------------- Concert : la scène de louange, la foule devant ---------------- */
-function buildConcert(g){
+/* ---------------- Louange : une salle d'église claire, la foule devant l'estrade ----------------
+   Le joueur est sur l'estrade en bois, face à l'assemblée ; les fenêtres (stores verticaux) sont à sa droite,
+   le plafond blanc a des poutres en bois. La foule vit tout le temps : elle se balance sur le temps,
+   frappe dans ses mains pendant les séries, et lève les mains quand ça dure. */
+function canvasTex(w,h,draw,rx,ry){
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;draw(cv.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx||1,ry||1);return t;
+}
+function planks(cx,w,h,base){
+  const R=rand(9);cx.fillStyle=base;cx.fillRect(0,0,w,h);
+  for(let y=0;y<h;y+=32){const off=R()*w;
+    for(let x=-off;x<w;x+=160){cx.fillStyle='hsl(32,'+(35+R()*15)+'%,'+(52+R()*12)+'%)';cx.fillRect(x+1,y+1,158,30);}
+    cx.fillStyle='rgba(60,40,20,0.35)';cx.fillRect(0,y,w,1.5);}
+}
+function buildLouange(g){
   const D={};
-  const dark=new THREE.MeshStandardMaterial({color:0x1A1820,roughness:0.9});
-  /* la scène sous le joueur, et la fosse plus bas où se tient la foule */
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(14,8),new THREE.MeshStandardMaterial({color:0x2A2430,roughness:0.8}));floor.rotation.x=-Math.PI/2;floor.position.set(0,0.001,-0.5);g.add(floor);
-  const edge=new THREE.Mesh(new THREE.BoxGeometry(14,1.2,0.3),dark);edge.position.set(0,-0.6,-4.5);g.add(edge);
-  const pit=new THREE.Mesh(new THREE.PlaneGeometry(40,30),new THREE.MeshStandardMaterial({color:0x111016,roughness:1}));pit.rotation.x=-Math.PI/2;pit.position.set(0,-1.2,-19.5);g.add(pit);
-  /* derrière le joueur : les enceintes, un grand écran qui s'allume avec le chant ; au-dessus : le portique */
-  const geo=[];
-  for(const s of [-1,1]){for(let i=0;i<3;i++)geo.push(put(new THREE.BoxGeometry(1.2,1,0.9),s*5.6,0.5+i*1.02,1.5));geo.push(put(new THREE.BoxGeometry(0.25,0.25,9),s*6.2,6,-1.5));}
-  geo.push(put(new THREE.BoxGeometry(12.6,0.25,0.25),0,6,-5.8),put(new THREE.BoxGeometry(12.6,0.25,0.25),0,6,2.8));
-  for(const s of [-1,1])for(const z of [-5.8,2.8])geo.push(put(new THREE.BoxGeometry(0.25,6,0.25),s*6.2,3,z));
-  merged(geo,dark,g);
-  const scr=new THREE.MeshBasicMaterial({color:0x000000});D.screen=scr;
-  const screen=new THREE.Mesh(new THREE.PlaneGeometry(9,3.4),scr);screen.position.set(0,3.6,3.2);screen.rotation.y=Math.PI;g.add(screen);
-  /* les faisceaux de lumière du portique */
-  D.beams=[];
-  const beamG=new THREE.CylinderGeometry(0.06,1.1,9,16,1,true);beamG.translate(0,-4.5,0);
-  for(let i=0;i<6;i++){
-    const m=new THREE.Mesh(beamG,add(new THREE.MeshBasicMaterial({color:0xffffff,opacity:0.12,side:THREE.DoubleSide,fog:false})));
-    m.position.set(-5+i*2,5.9,-5.8);g.add(m);D.beams.push(m);
+  const white=new THREE.MeshBasicMaterial({color:0xE9E6DF});
+  /* sols : l'estrade (y 0, sous le joueur) et la salle, 35 cm plus bas */
+  const floorT=canvasTex(256,256,(cx,w,h)=>planks(cx,w,h,'#B98E5F'),6,6);
+  const floorM=new THREE.MeshLambertMaterial({map:floorT});
+  const hall=new THREE.Mesh(new THREE.PlaneGeometry(18,26),floorM);hall.rotation.x=-Math.PI/2;hall.position.set(0,-0.35,-8);g.add(hall);
+  const stT=canvasTex(256,256,(cx,w,h)=>planks(cx,w,h,'#9A6B3E'),3,2);
+  const stage=new THREE.Mesh(new THREE.BoxGeometry(11,0.35,7),[new THREE.MeshLambertMaterial({color:0x7A5230}),new THREE.MeshLambertMaterial({color:0x7A5230}),new THREE.MeshLambertMaterial({map:stT}),white,new THREE.MeshLambertMaterial({color:0x7A5230}),white]);
+  stage.position.set(0,-0.175,0.5);g.add(stage);
+  /* les murs : derrière le joueur (croix en bois, écran), à gauche (porte), au fond ; à droite, les fenêtres */
+  const W=[];
+  W.push(put(new THREE.BoxGeometry(18,4.4,0.2),0,1.85,4.1));      /* derrière l'estrade */
+  W.push(put(new THREE.BoxGeometry(18,4.4,0.2),0,1.85,-21));      /* au fond de la salle */
+  W.push(put(new THREE.BoxGeometry(0.2,4.4,25),-9,1.85,-8.5));    /* à gauche */
+  /* à droite : un mur bas, des montants entre les fenêtres, et le haut */
+  W.push(put(new THREE.BoxGeometry(0.2,0.6,25),9,-0.05,-8.5),put(new THREE.BoxGeometry(0.2,1.2,25),9,3.45,-8.5));
+  for(let z=3.5;z>-21;z-=3.5)W.push(put(new THREE.BoxGeometry(0.22,2.6,0.5),9,1.55,z));
+  merged(W,white,g);
+  /* les fenêtres : des stores verticaux clairs, la lumière du jour derrière */
+  const blindT=canvasTex(64,64,(cx,w,h)=>{cx.fillStyle='#FFFFFF';cx.fillRect(0,0,w,h);for(let x=0;x<w;x+=8){cx.fillStyle='rgba(170,175,185,0.55)';cx.fillRect(x,0,1.5,h);}},6,1);
+  D.winM=new THREE.MeshBasicMaterial({map:blindT,color:0xDDE6F0});
+  for(let z=1.75;z>-21;z-=3.5){const m=new THREE.Mesh(new THREE.PlaneGeometry(3,2.6),D.winM);m.position.set(8.88,1.55,z);m.rotation.y=-Math.PI/2;g.add(m);}
+  /* la lumière qui entre par les fenêtres, sur le sol */
+  D.sunM=add(new THREE.MeshBasicMaterial({color:0xFFF3D8,opacity:0.12,map:glow()}));
+  for(let z=1.75;z>-21;z-=3.5){const m=new THREE.Mesh(new THREE.PlaneGeometry(3.4,5),D.sunM);m.rotation.x=-Math.PI/2;m.position.set(6.3,-0.33,z-0.6);g.add(m);}
+  /* le plafond en dalles blanches, les poutres en bois, les panneaux lumineux */
+  const ceilT=canvasTex(128,128,(cx,w,h)=>{cx.fillStyle='#F4F3EF';cx.fillRect(0,0,w,h);cx.strokeStyle='#CFCCC4';cx.lineWidth=2;for(let i=0;i<=w;i+=32){cx.beginPath();cx.moveTo(i,0);cx.lineTo(i,h);cx.stroke();cx.beginPath();cx.moveTo(0,i);cx.lineTo(w,i);cx.stroke();}},9,13);
+  const ceil=new THREE.Mesh(new THREE.PlaneGeometry(18,26),new THREE.MeshBasicMaterial({map:ceilT,color:0xE6E4DE}));ceil.rotation.x=Math.PI/2;ceil.position.set(0,4.05,-8);g.add(ceil);
+  const beams=[];for(const z of [2,-5,-12,-19])beams.push(put(new THREE.BoxGeometry(18,0.28,0.22),0,3.8,z,0.0,0,0));
+  for(const z of [2,-5,-12,-19])for(const s of [-1,1])beams.push(put(new THREE.BoxGeometry(3.4,0.24,0.2),s*7.6,3.35,z,0,0,s*0.28));
+  merged(beams,new THREE.MeshLambertMaterial({color:0xA8713C}),g);
+  D.lampM=new THREE.MeshBasicMaterial({color:0xFFFFFF});
+  const lamps=[];for(let z=0;z>-20;z-=3.2)for(const x of [-4.5,0,4.5])lamps.push(put(new THREE.PlaneGeometry(1.2,0.6),x,4.03,z,Math.PI/2,0,0));
+  merged(lamps,D.lampM,g);
+  /* derrière le joueur : la croix en bois, l'écran, des plantes */
+  const wood=new THREE.MeshLambertMaterial({color:0xB07A3E});
+  merged([put(new THREE.BoxGeometry(0.16,2.2,0.1),-3,1.6,3.95),put(new THREE.BoxGeometry(1.1,0.16,0.1),-3,2.1,3.95)],wood,g);
+  D.scr=new THREE.MeshBasicMaterial({color:0xE8E4D8});
+  const scr=new THREE.Mesh(new THREE.PlaneGeometry(3.2,1.8),D.scr);scr.position.set(1.5,2.4,3.98);scr.rotation.y=Math.PI;g.add(scr);
+  const pot=[],leaf=[];
+  for(const [x,z] of [[-5,3.4],[5,3.4],[8.2,-1],[-8.2,-1]]){
+    const y=z>3?0:-0.35;pot.push(put(new THREE.CylinderGeometry(0.22,0.17,0.4,10),x,y+0.2,z));
+    for(let k=0;k<7;k++)leaf.push(put(new THREE.ConeGeometry(0.09,0.9,5),x+Math.cos(k)*0.18,y+0.75,z+Math.sin(k)*0.18,Math.sin(k)*0.4,0,Math.cos(k)*0.4));
   }
-  /* la foule : un corps, une tête, deux bras par personne, en instances (3 appels de dessin pour tout le monde) */
-  const R=rand(7),N=130;D.n=N;D.ppl=[];
-  const bodyM=new THREE.MeshLambertMaterial({color:0xffffff}),skinM=new THREE.MeshLambertMaterial({color:0xffffff});
-  D.body=new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.2,0.75,3,8),bodyM,N);
-  D.head=new THREE.InstancedMesh(new THREE.SphereGeometry(0.13,10,8),skinM,N);
-  const armG=new THREE.CapsuleGeometry(0.05,0.55,2,6);armG.translate(0,0.3,0);
-  D.arm=new THREE.InstancedMesh(armG,skinM,N*2);
-  const shirts=[0x3A4A6B,0x6B3A4A,0x3F6B55,0x6B5B3A,0x4A3A6B,0x2E2E36,0x7A7A80];
-  const skins=[0xE2B99C,0xC69276,0x8D5A3F,0x5E3A28,0xF0CFB4];
-  for(let i=0;i<N;i++){
-    let x,z;do{x=(R()-0.5)*16;z=-5.6-R()*13;}while(Math.abs(x)<0.9&&z>-7);
-    const h=0.9+R()*0.25;
-    D.ppl.push({x,z,h,ph:R()*6.28,sp:0.8+R()*0.5,raise:R()});
-    D.body.setColorAt(i,tmpC.set(shirts[i%shirts.length]));
-    const sk=tmpC.set(skins[Math.floor(R()*skins.length)]);D.head.setColorAt(i,sk);D.arm.setColorAt(2*i,sk);D.arm.setColorAt(2*i+1,sk);
+  merged(pot,new THREE.MeshLambertMaterial({color:0xEDE6D6}),g);
+  merged(leaf,new THREE.MeshLambertMaterial({color:0x4E8A3A,flatShading:true}),g);
+  /* les chaises (assise beige, pieds en métal), en rangées avec une allée au milieu */
+  const R=rand(21),seats=[];
+  for(let row=0;row<8;row++)for(let c=0;c<12;c++){
+    const x=(c<6?-7.2+c*0.95:1.6+(c-6)*0.95),z=-5-row*1.6;
+    seats.push({x,z});
   }
-  for(const m of [D.body,D.head,D.arm]){m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;g.add(m);}
-  /* les petites lumières des téléphones, levées pendant les longues séries */
-  const lp=[];for(const p of D.ppl)lp.push(p.x+0.25,0,p.z);
-  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));
-  D.lightM=add(new THREE.PointsMaterial({color:0xFFF1C8,size:0.18,map:glow(),opacity:0}));
-  D.lights=new THREE.Points(lg,D.lightM);D.lights.frustumCulled=false;g.add(D.lights);
-  D.bg=new THREE.Color(0x07060C);D.bgHi=new THREE.Color(0x24163A);
-  D.hue=[0.75,0.58,0.12,0.95];
+  const chairG=mergeGeometries([put(new THREE.BoxGeometry(0.45,0.05,0.42),0,0.45,0),put(new THREE.BoxGeometry(0.45,0.42,0.05),0,0.7,-0.22,-0.12,0,0)]);
+  const legG=mergeGeometries([put(new THREE.CylinderGeometry(0.012,0.012,0.47,4),-0.2,0.23,0.18),put(new THREE.CylinderGeometry(0.012,0.012,0.47,4),0.2,0.23,0.18),put(new THREE.CylinderGeometry(0.012,0.012,0.7,4),-0.2,0.35,-0.2),put(new THREE.CylinderGeometry(0.012,0.012,0.7,4),0.2,0.35,-0.2)]);
+  const chairs=new THREE.InstancedMesh(chairG,new THREE.MeshLambertMaterial({color:0xE3CDA6}),seats.length),legs=new THREE.InstancedMesh(legG,new THREE.MeshLambertMaterial({color:0xB8BCC4}),seats.length);
+  seats.forEach((s,i)=>{tmpM.compose(tmpV.set(s.x,-0.35,s.z-0.35),tmpQ.identity(),tmpS.set(1,1,1));chairs.setMatrixAt(i,tmpM);legs.setMatrixAt(i,tmpM);});
+  g.add(chairs,legs);
+  /* l'assemblée : jambes, haut, tête, cheveux, deux bras, en instances (6 appels de dessin pour tous) */
+  const ppl=[];for(const s of seats)if(R()<0.82)ppl.push({x:s.x+(R()-0.5)*0.1,z:s.z,h:0.86+R()*0.26,ph:R()*6.28,sp:0.85+R()*0.3,raise:R(),clap:R(),lag:R()*0.12,kid:R()<0.08});
+  const N=ppl.length;D.ppl=ppl;
+  const mk=(geo,n)=>{const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff}),n);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;g.add(m);return m;};
+  const legsG=new THREE.CapsuleGeometry(0.14,0.62,3,8);legsG.translate(0,0.45,0);
+  const torsoG=new THREE.CapsuleGeometry(0.16,0.42,3,10);torsoG.translate(0,1.12,0);
+  const headG=new THREE.SphereGeometry(0.125,12,10);
+  /* un visage : deux yeux et un sourire, tournés vers l'estrade */
+  const faceG=mergeGeometries([put(new THREE.SphereGeometry(0.017,6,4),-0.042,0.025,0.113),put(new THREE.SphereGeometry(0.017,6,4),0.042,0.025,0.113),put(new THREE.TorusGeometry(0.04,0.009,4,10,Math.PI),0,-0.025,0.112,0,0,Math.PI)]);
+  const hairG=new THREE.SphereGeometry(0.134,12,8,0,Math.PI*2,0,Math.PI*0.6);hairG.rotateX(-0.55);
+  const armG=new THREE.CapsuleGeometry(0.045,0.5,2,6);armG.translate(0,0.27,0);
+  D.legs=mk(legsG,N);D.torso=mk(torsoG,N);D.head=mk(headG,N);D.hair=mk(hairG,N);D.face=mk(faceG,N);D.arm=mk(armG,N*2);
+  const tops=[0xD9783A,0x3F6FB0,0x9AA3AE,0xE8E3D8,0x2F6B4F,0xB8485A,0x6B4F8C,0xE2B24A,0x334155,0xF2F2F2,0x8C5A3C,0x5A8FC9];
+  const pants=[0x2B3340,0x3B3B44,0x4A5A78,0x5C4B3B,0x1F2229];
+  const skins=[0xF0CFB4,0xE2B99C,0xC69276,0x8D5A3F,0x5E3A28];
+  const hairs=[0x2A1D15,0x4A3222,0x8A6A45,0xD9C9A8,0xBFBFBF,0x111111,0x6B3A22];
+  ppl.forEach((p,i)=>{
+    D.legs.setColorAt(i,tmpC.set(pants[i%pants.length]));
+    const top=tops[Math.floor(R()*tops.length)];D.torso.setColorAt(i,tmpC.set(top));
+    D.arm.setColorAt(2*i,tmpC.set(top));D.arm.setColorAt(2*i+1,tmpC.set(top));
+    D.head.setColorAt(i,tmpC.set(skins[Math.floor(R()*skins.length)]));
+    D.hair.setColorAt(i,tmpC.set(hairs[Math.floor(R()*hairs.length)]));D.face.setColorAt(i,tmpC.set(0x2A1A12));
+  });
+  D.bg=new THREE.Color(0xE9E6DF);
   return D;
 }
-function updateConcert(D,K,t,scene){
-  const s=t/1000,energy=Math.min(1,K.streak/24),lit=K.prog*(0.35+0.65*K.gauge);
-  const c=D.bg.clone().lerp(D.bgHi,lit);scene.background.copy(c);scene.fog.color.copy(c);
-  /* l'écran passe du noir à une lumière douce, qui bat à chaque coup juste */
-  D.screen.color.setHSL(0.1+0.6*K.prog,0.6,0.08+0.32*lit+0.15*K.pulse);
-  D.beams.forEach((b,i)=>{
-    b.rotation.z=Math.sin(s*0.6+i*1.3)*0.35*(0.4+energy);b.rotation.x=0.35+Math.cos(s*0.5+i)*0.2;
-    b.material.color.setHSL((D.hue[i%4]+s*0.02*energy)%1,0.7,0.55);
-    b.material.opacity=0.03+0.13*K.gauge+0.08*K.pulse;
-  });
-  /* la foule : elle se balance au calme, saute pendant les séries, et lève les mains quand ça dure */
-  const arms=K.streak>=8,lights=K.streak>=16;
+const _up=new THREE.Vector3(0,1,0),_dir=new THREE.Vector3();
+function updateLouange(D,K,t,scene){
+  const s=t/1000,energy=Math.min(1,K.streak/20),lit=0.75+0.25*K.prog*K.gauge;
+  scene.background.copy(D.bg);scene.fog.color.copy(D.bg);
+  D.lampM.color.setScalar(0.85+0.15*lit+0.1*K.pulse);
+  D.winM.color.setRGB(0.82+0.18*lit,0.88+0.12*lit,0.94+0.06*lit);
+  D.sunM.opacity=0.06+0.16*K.gauge*K.prog;
+  D.scr.color.setHSL(0.12+0.5*K.prog,0.35,0.78+0.1*K.pulse);
+  /* le temps de la musique : un battement (b 0..1) ; au repos, un tempo calme */
+  const clapOn=K.streak>=4,raiseOn=K.streak>=12;
   D.ppl.forEach((p,i)=>{
-    const bounce=Math.max(0,Math.sin(s*5*p.sp+p.ph))*0.18*energy+K.pulse*0.04;
-    const sway=Math.sin(s*1.4*p.sp+p.ph)*0.06;
-    const y=-1.2+bounce;
+    const ph=(K.beat+p.lag)%1,beat=Math.pow(1-ph,3);               /* un petit coup sur chaque temps */
+    const sway=Math.sin((K.beatN+K.beat+p.lag)*Math.PI+p.ph)*(0.05+0.05*energy);  /* de gauche à droite, une mesure sur deux temps */
+    const bob=beat*(0.02+0.06*energy)*(p.kid?2:1);
+    const h=p.kid?p.h*0.7:p.h,x=p.x,z=p.z,y=-0.35+bob;
     tmpQ.setFromEuler(tmpE.set(0,0,sway));
-    tmpM.compose(tmpV.set(p.x,y+0.6*p.h,p.z),tmpQ,tmpS.set(1,p.h,1));D.body.setMatrixAt(i,tmpM);
-    tmpM.compose(tmpV.set(p.x+sway*0.6,y+1.12*p.h+0.12,p.z),tmpQ,tmpS.set(1,1,1));D.head.setMatrixAt(i,tmpM);
-    const up=arms&&p.raise<0.3+0.7*energy;
+    tmpM.compose(tmpV.set(x,y,z),tmpQ,tmpS.set(1,h,1));D.legs.setMatrixAt(i,tmpM);D.torso.setMatrixAt(i,tmpM);
+    const hx=x-Math.sin(sway)*1.47*h,hy=y+1.47*h,hz=z;
+    tmpQ.setFromEuler(tmpE.set(0.1*beat*energy,Math.sin(s*0.3+p.ph)*0.25,sway*1.5));
+    tmpM.compose(tmpV.set(hx,hy,hz),tmpQ,tmpS.set(1,1,1));D.head.setMatrixAt(i,tmpM);D.hair.setMatrixAt(i,tmpM);D.face.setMatrixAt(i,tmpM);
+    const sy=y+1.3*h;
+    const raised=raiseOn&&p.raise<0.25+0.6*energy,clapping=!raised&&clapOn&&p.clap<0.35+0.6*energy;
     for(const sd of [-1,1]){
-      const a=up?sd*(0.25+0.15*Math.sin(s*3+p.ph)):sd*2.9;
-      tmpQ.setFromEuler(tmpE.set(0,0,a));
-      tmpM.compose(tmpV.set(p.x+sd*0.2,y+0.95*p.h,p.z),tmpQ,tmpS.set(1,1,1));D.arm.setMatrixAt(2*i+(sd>0?1:0),tmpM);
+      if(raised)_dir.set(sd*(0.35+0.1*Math.sin(s*2+p.ph)),1,0.25+0.1*Math.sin((K.beatN+K.beat)*Math.PI+sd)).normalize();
+      else if(clapping){const open=Math.abs(Math.sin(ph*Math.PI));_dir.set(-sd*(0.33-0.28*open),0.55,0.85).normalize();}  /* les mains se rejoignent sur le temps */
+      else _dir.set(sd*(0.18+0.05*Math.sin(s+p.ph)),-1,0.08+0.06*Math.sin(s*1.1+p.ph+sd)).normalize();
+      tmpQ.setFromUnitVectors(_up,_dir);
+      tmpM.compose(tmpV.set(x+sd*0.2*(p.kid?0.8:1)-Math.sin(sway)*1.3*h,sy,z),tmpQ,tmpS.set(1,p.kid?0.75:1,1));
+      D.arm.setMatrixAt(2*i+(sd>0?1:0),tmpM);
     }
   });
-  D.body.instanceMatrix.needsUpdate=D.head.instanceMatrix.needsUpdate=D.arm.instanceMatrix.needsUpdate=true;
-  const pos=D.lights.geometry.attributes.position;
-  D.ppl.forEach((p,i)=>pos.setY(i,-1.2+1.65*p.h+0.1*Math.sin(s*2+p.ph)));pos.needsUpdate=true;
-  D.lightM.opacity+=((lights?1:0)-D.lightM.opacity)*0.04;
+  for(const m of [D.legs,D.torso,D.head,D.hair,D.face,D.arm])m.instanceMatrix.needsUpdate=true;
 }
 
 /* ---------------- Plage : la mer au coucher du soleil ---------------- */
@@ -124,16 +177,16 @@ function buildPlage(g){
   D.base=Float32Array.from(seaG.attributes.position.array);
   /* l'écume qui arrive sur le sable */
   D.foam=[];
-  for(let i=0;i<3;i++){const f=new THREE.Mesh(new THREE.PlaneGeometry(50,0.9),add(new THREE.MeshBasicMaterial({color:0xffffff,opacity:0,map:glow()})));f.rotation.x=-Math.PI/2;g.add(f);D.foam.push(f);}
+  for(let i=0;i<3;i++){const f=new THREE.Mesh(new THREE.PlaneGeometry(50,1.8),add(new THREE.MeshBasicMaterial({color:0xffffff,opacity:0,map:glow()})));f.rotation.x=-Math.PI/2;g.add(f);D.foam.push(f);}
   /* le soleil, et son reflet sur l'eau */
   D.sun=new THREE.Mesh(new THREE.SphereGeometry(1.8,24,16),new THREE.MeshBasicMaterial({color:0xFFE6A0,fog:false}));D.sun.position.set(0,8,-36);g.add(D.sun);
   D.glintM=add(new THREE.MeshBasicMaterial({color:0xFFC870,opacity:0.3,fog:false,map:glow()}));
   D.glint=new THREE.Mesh(new THREE.PlaneGeometry(4,24),D.glintM);D.glint.rotation.x=-Math.PI/2;D.glint.position.set(0,0.4,-25);g.add(D.glint);
   /* des palmiers sur les côtés : tronc courbé et palmes, fusionnés */
   const trunk=[],leaf=[];
-  for(const [x,z,lean,rot] of [[-5,-3,0.25,0],[-7.5,1,0.35,0.6],[6,-2,-0.3,2.4],[8,2.5,-0.2,1.2],[-10,-6,0.2,1.9]]){
+  for(const [x,z,lean,rot] of [[-4.5,-6,0.25,0],[-7.5,1,0.35,0.6],[5,-7,-0.3,2.4],[8,2.5,-0.2,1.2],[-9,-9,0.2,1.9]]){
     let px=x,py=0,a=0;
-    for(let k=0;k<6;k++){a+=lean*0.12;const l=1;trunk.push(put(new THREE.CylinderGeometry(0.15-k*0.012,0.18-k*0.012,l,7),px+Math.sin(a)*l/2,py+Math.cos(a)*l/2,z,0,0,-a));px+=Math.sin(a)*l;py+=Math.cos(a)*l;}
+    for(let k=0;k<5;k++){a+=lean*0.14;const l=0.8;trunk.push(put(new THREE.CylinderGeometry(0.15-k*0.012,0.18-k*0.012,l,7),px+Math.sin(a)*l/2,py+Math.cos(a)*l/2,z,0,0,-a));px+=Math.sin(a)*l;py+=Math.cos(a)*l;}
     for(let k=0;k<7;k++){
       const ry=rot+k*Math.PI*2/7,lg=new THREE.PlaneGeometry(0.7,2.6,1,4);
       const p=lg.attributes.position;for(let j=0;j<p.count;j++){const v=(p.getY(j)+1.3)/2.6;p.setZ(j,-v*v*1.1);}
@@ -141,7 +194,7 @@ function buildPlage(g){
     }
   }
   merged(trunk,new THREE.MeshStandardMaterial({color:0x7A5A3A,roughness:1}),g);
-  merged(leaf,new THREE.MeshStandardMaterial({color:0x3E7A3A,roughness:0.9,side:THREE.DoubleSide}),g);
+  merged(leaf,new THREE.MeshLambertMaterial({color:0x4E8F45,emissive:0x1E4A1A,side:THREE.DoubleSide}),g);
   /* les mouettes, pendant les longues séries */
   const wing=new THREE.BufferGeometry();wing.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0.1,-0.35,0.08,-0.04,0,0,-0.1, 0,0,0.1,0.35,0.08,-0.04,0,0,-0.1],3));
   const wm=new THREE.MeshBasicMaterial({color:0xF4F4F4,side:THREE.DoubleSide});
@@ -160,9 +213,75 @@ function updatePlage(D,K,t,scene){
   const amp=0.12+0.3*K.gauge+0.15*K.pulse,p=D.sea.geometry.attributes.position,b=D.base;
   for(let i=0;i<p.count;i++){const x=b[i*3],z=b[i*3+2];p.array[i*3+1]=b[i*3+1]+amp*(Math.sin(x*0.25+s*1.1)*0.6+Math.sin(z*0.35-s*1.7)*0.8)*Math.min(1,(-z-12)/10+0.4);}
   p.needsUpdate=true;
-  D.foam.forEach((f,i)=>{const ph=(s*0.18+i/3)%1;f.position.set(0,0.02,-13+ph*4.2);f.material.opacity=Math.sin(ph*Math.PI)*(0.12+0.25*K.gauge);});
+  D.foam.forEach((f,i)=>{const ph=(s*0.18+i/3)%1;f.position.set(0,0.02,-13+ph*4.2);f.material.opacity=Math.sin(ph*Math.PI)*(0.06+0.14*K.gauge);});
   const fly=K.streak>=12,n=Math.min(D.gulls.length,Math.floor(K.streak/8));
   D.gulls.forEach((m,i)=>{m.visible=fly&&i<n;if(!m.visible)return;const w=s*0.35+i*1.26,r=6+i;m.position.set(Math.cos(w)*r,6+i*0.5,-16+Math.sin(w)*r*0.6);m.rotation.set(0,-w,0.4*Math.sin(s*6+i));});
+}
+
+/* Les animaux de la forêt, en low poly : chaque animal est une seule géométrie colorée (un appel de dessin).
+   Ils dansent sur le temps de la musique : plus la série est longue, plus ils s'y mettent. */
+function col(geo,hex){const c=new THREE.Color(hex),n=geo.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++){a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b;}geo.setAttribute('color',new THREE.BufferAttribute(a,3));return geo;}
+const LOWM=()=>new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true});
+function animal(parts){const g=mergeGeometries(parts.map(([geo,hex,x,y,z,rx,ry,rz,sx,sy,sz])=>col(put(geo.index?geo.toNonIndexed():geo.clone(),x,y,z,rx,ry,rz,sx,sy,sz),hex)));const m=new THREE.Mesh(g,LOWM());for(const [geo] of parts)geo.dispose();return m;}
+const B=(w,h,d)=>new THREE.BoxGeometry(w,h,d),Sp=(r)=>new THREE.IcosahedronGeometry(r,0),Co=(r,h,n)=>new THREE.ConeGeometry(r,h,n||5);
+/* l'avant de chaque animal regarde vers +z */
+function deer(){
+  const c=0x9A6A3F,d=0x6B4428,w=0xEFE6D6,parts=[[B(0.34,0.36,0.9),c,0,0.95,0],[B(0.16,0.5,0.16),c,0,1.3,0.38,-0.5],[B(0.2,0.2,0.34),c,0,1.55,0.58],[B(0.12,0.1,0.12),0x2A1D15,0,1.53,0.78],
+    [Co(0.06,0.14,4),w,0,1.05,-0.47,-1.2]];
+  for(const x of [-0.11,0.11])for(const z of [-0.33,0.33])parts.push([B(0.08,0.75,0.08),d,x,0.4,z]);
+  for(const s of [-1,1]){parts.push([B(0.03,0.3,0.03),0xD8C8A8,s*0.08,1.8,0.52,0,0,s*0.4],[B(0.03,0.16,0.03),0xD8C8A8,s*0.16,1.92,0.56,0.5,0,s*0.9],[Co(0.05,0.14,3),c,s*0.13,1.66,0.5,0,0,s*1.2]);}
+  return animal(parts);
+}
+function rabbit(){
+  const c=0xC9B8A3,w=0xF4F0EA;
+  return animal([[Sp(0.13),c,0,0.13,0,0,0,0,1,0.85,1.25],[Sp(0.085),c,0,0.25,0.13],[B(0.035,0.17,0.02),c,-0.03,0.38,0.11,-0.2,0,0.15],[B(0.035,0.17,0.02),c,0.03,0.38,0.11,-0.2,0,-0.15],[Sp(0.05),w,0,0.15,-0.16],[Sp(0.015),0x111111,0,0.26,0.21]]);
+}
+function fox(){
+  const o=0xD8692A,w=0xF4EEE4,k=0x2A1D15;
+  const parts=[[B(0.24,0.22,0.6),o,0,0.42,0],[Co(0.13,0.32,4),o,0,0.48,0.42,Math.PI/2,Math.PI/4,0],[Sp(0.03),k,0,0.48,0.6],[Co(0.12,0.55,5),o,0,0.48,-0.5,-2.0],[Co(0.07,0.15,5),w,0,0.62,-0.74,-2.0],
+    [Co(0.05,0.12,3),o,-0.07,0.65,0.32],[Co(0.05,0.12,3),o,0.07,0.65,0.32],[B(0.18,0.08,0.2),w,0,0.33,0.22]];
+  for(const x of [-0.08,0.08])for(const z of [-0.2,0.2])parts.push([B(0.06,0.32,0.06),k,x,0.16,z]);
+  return animal(parts);
+}
+function owl(){
+  const b=0x7A5A3A,l=0xB89A72,y=0xF2C230,k=0x111111;
+  return animal([[Sp(0.17),b,0,0.2,0,0,0,0,1,1.3,0.9],[Sp(0.13),l,0,0.18,0.06,0,0,0,1,1.2,0.6],[Sp(0.045),y,-0.06,0.33,0.12],[Sp(0.045),y,0.06,0.33,0.12],[Sp(0.02),k,-0.06,0.33,0.16],[Sp(0.02),k,0.06,0.33,0.16],
+    [Co(0.03,0.07,3),0xE0A030,0,0.28,0.16,Math.PI/2],[Co(0.04,0.1,3),b,-0.1,0.45,0,0,0,0.3],[Co(0.04,0.1,3),b,0.1,0.45,0,0,0,-0.3],
+    [B(0.8,0.5,0.8),0x4A3424,0,-0.25,0,0,0.4,0]]); /* la souche sous ses pattes */
+}
+function buildAnimaux(g){
+  const A=[];
+  const add=(m,o)=>{g.add(m);A.push(Object.assign({m},o));};
+  add(deer(),{k:'deer',x:-4.2,z:-6.5,ry:0.7,ph:0});
+  add(deer(),{k:'deer',x:4.8,z:-7.5,ry:-0.9,ph:0.5,sc:0.85});
+  for(let i=0;i<4;i++)add(rabbit(),{k:'rabbit',cx:i<2?-2.6:2.8,cz:i<2?-3.2:-4.5,r:0.6+i*0.15,ph:i*1.7});
+  add(fox(),{k:'fox',cx:0,cz:-5.5,r:4,ph:0});
+  add(owl(),{k:'owl',x:3.2,z:-2.2,ry:-0.6,ph:0});
+  return A;
+}
+function updateAnimaux(A,K,t){
+  const s=t/1000,energy=Math.min(1,K.streak/16),b=K.beat,hop=Math.sin(b*Math.PI),tick=Math.pow(1-b,3),even=K.beatN%2?1:-1;
+  for(const a of A){
+    const m=a.m;
+    if(a.k==='deer'){
+      /* il hoche la tête sur le temps ; en série, il sautille et se balance */
+      m.position.set(a.x,hop*0.12*energy,a.z);m.rotation.set(-0.06*tick*(0.4+energy),a.ry+0.15*Math.sin(s*0.4+a.ph),0.08*even*energy*hop);
+      m.scale.setScalar(a.sc||1);
+    }else if(a.k==='rabbit'){
+      /* un bond par temps : de petits bonds au calme, de grands en série ; ils tournent en rond */
+      const w=(K.beatN+b)*(0.25+0.35*energy)+a.ph;
+      m.position.set(a.cx+Math.cos(w)*a.r,hop*(0.06+0.28*energy),a.cz+Math.sin(w)*a.r);
+      m.rotation.set(-0.3*hop*energy,-w,0);
+    }else if(a.k==='fox'){
+      /* il trotte autour de la clairière, la queue bat la mesure */
+      const w=s*(0.12+0.2*energy)+a.ph;
+      m.position.set(a.cx+Math.cos(w)*a.r,hop*0.05*(0.5+energy),a.cz+Math.sin(w)*a.r*0.5);
+      m.rotation.set(0,-w+Math.PI,0.12*even*tick);
+    }else{
+      /* le hibou balance la tête de gauche à droite sur chaque temps */
+      m.position.set(a.x,0.5+tick*0.03,a.z);m.rotation.set(0,a.ry+0.35*even*(0.3+0.7*energy)*tick,0.15*even*tick*energy);
+    }
+  }
 }
 
 /* ---------------- Forêt : une clairière la nuit, avec des lucioles ---------------- */
@@ -193,11 +312,13 @@ function buildForet(g){
   const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.BufferAttribute(fp,3));fg.setDrawRange(0,0);
   D.ffM=add(new THREE.PointsMaterial({color:0xD8FF7A,size:0.14,map:glow(),opacity:0.9}));
   D.flies=new THREE.Points(fg,D.ffM);D.flies.frustumCulled=false;g.add(D.flies);D.N=N;D.shown=0;
+  D.animaux=buildAnimaux(g);
   D.bg=new THREE.Color(0x0A1418);D.bgHi=new THREE.Color(0x1C3442);
   return D;
 }
 function updateForet(D,K,t,scene){
   const s=t/1000;
+  updateAnimaux(D.animaux,K,t);
   const c=D.bg.clone().lerp(D.bgHi,K.prog*K.gauge);scene.background.copy(c);scene.fog.color.copy(c);
   D.moon.position.y=4+K.prog*8;
   D.flame.scale.set(1,0.6+0.8*K.gauge+0.25*Math.sin(s*9)+0.3*K.pulse,1);
@@ -263,8 +384,49 @@ function updateEspace(D,K,t,scene){
 
 /* nom affiché, petite phrase, brouillard (proche, loin), construction et animation */
 export const SALLES={
-  concert:{name:'Concert',say:'Sur scène face à la foule : elle saute avec ta série et lève les mains.',fog:[10,38],build:buildConcert,update:updateConcert},
+  louange:{name:'Louange',say:'Une église claire, l\'assemblée devant toi : elle bouge sur le temps, tape dans ses mains, lève les mains.',fog:[14,38],build:buildLouange,update:updateLouange},
   plage:{name:'Plage',say:'Le soleil se couche au fil du chant, les vagues suivent ta jauge.',fog:[14,38],build:buildPlage,update:updatePlage},
-  foret:{name:'Forêt',say:'Une clairière la nuit : les lucioles arrivent à chaque série.',fog:[6,30],build:buildForet,update:updateForet},
+  foret:{name:'Forêt',say:'Une clairière la nuit : les animaux dansent sur le temps, les lucioles arrivent à chaque série.',fog:[6,30],build:buildForet,update:updateForet},
   espace:{name:'Espace',say:'Parmi les étoiles : une étoile filante tous les 8 coups justes.',fog:[30,39],build:buildEspace,update:updateEspace}
 };
+
+/* ---------------- Chapelle : des touches discrètes en plus ----------------
+   - une poussière de lumière dorée flotte dans la nef, et respire doucement sur le temps ;
+   - quand on y arrive bien (série), de petites lumières s'élèvent depuis l'autel et montent vers la voûte. */
+export function chapelleExtras(g){
+  const E={},R=rand(17);
+  const N=90,dp=new Float32Array(N*3);E.dust=[];
+  for(let i=0;i<N;i++){E.dust.push({x:(R()-0.5)*8,y:0.5+R()*5,z:-R()*13,ph:R()*6.28,sp:0.05+R()*0.1});}
+  const dg=new THREE.BufferGeometry();dg.setAttribute('position',new THREE.BufferAttribute(dp,3));
+  E.dustM=add(new THREE.PointsMaterial({color:0xFFE2A0,size:0.05,map:glow(),opacity:0.35}));
+  E.dustP=new THREE.Points(dg,E.dustM);E.dustP.frustumCulled=false;g.add(E.dustP);
+  const M=40,lp=new Float32Array(M*3);E.lights=[];
+  for(let i=0;i<M;i++)E.lights.push({x:0,y:-10,z:0,v:0,on:false,ph:R()*6.28});
+  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.BufferAttribute(lp,3));
+  E.lightM=add(new THREE.PointsMaterial({color:0xFFF1C8,size:0.16,map:glow(),opacity:0.9}));
+  E.lightP=new THREE.Points(lg,E.lightM);E.lightP.frustumCulled=false;g.add(E.lightP);
+  E.next=0;E.R=R;
+  return E;
+}
+export function chapelleUpdate(E,K,t){
+  const s=t/1000,breath=Math.pow(1-K.beat,2);
+  const p=E.dustP.geometry.attributes.position;
+  E.dust.forEach((d,i)=>p.setXYZ(i,d.x+Math.sin(s*d.sp*3+d.ph)*0.3,d.y+Math.sin(s*d.sp*2+d.ph)*0.25,d.z+Math.cos(s*d.sp*2.5+d.ph)*0.3));
+  p.needsUpdate=true;
+  E.dustM.opacity=0.15+0.25*K.prog*K.gauge+0.12*breath;
+  /* une lumière qui monte tous les 2 temps à partir de 8 coups justes, chaque temps à partir de 24 */
+  const rate=K.streak>=24?1:K.streak>=8?2:0;
+  if(rate&&K.beatN>=E.next){
+    E.next=K.beatN+rate;
+    const l=E.lights.find(x=>!x.on);
+    if(l){const R=E.R;Object.assign(l,{on:true,x:(R()-0.5)*2.6,y:1.4,z:-13.3+(R()-0.5)*0.4,v:0.35+R()*0.25});}
+  }
+  if(!rate)E.next=K.beatN;
+  const q=E.lightP.geometry.attributes.position;
+  E.lights.forEach((l,i)=>{
+    if(l.on){l.y+=l.v*0.016;l.z+=0.25*0.016*l.v*4;if(l.y>6.6)l.on=false;}
+    q.setXYZ(i,l.on?l.x+Math.sin(s*1.5+l.ph)*0.15:0,l.on?l.y:-10,l.on?l.z:0);
+  });
+  q.needsUpdate=true;
+  E.lightM.size=0.2+0.06*breath;
+}
