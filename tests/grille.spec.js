@@ -67,9 +67,9 @@ test.describe('Grille', () => {
 
   test('les mesures changent la grille et le solfège', async ({ page }) => {
     await page.locator('#meterSeg').getByRole('button', { name: '3/4' }).click();
-    await expect(page.locator('#grid .cell')).toHaveCount(9 * 12);
+    await expect(page.locator('#grid .cell')).toHaveCount(10 * 12);
     await page.locator('#meterSeg').getByRole('button', { name: '6/8' }).click();
-    await expect(page.locator('#grid .cell')).toHaveCount(9 * 6);
+    await expect(page.locator('#grid .cell')).toHaveCount(10 * 6);
     await expect(page.locator('#swingSeg button').first()).toBeDisabled();
     await page.locator('#patterns').getByRole('button', { name: 'Shuffle' }).click();
     await expect(page.locator('#swingSeg [data-v="1"]')).toHaveAttribute('aria-pressed', 'true');

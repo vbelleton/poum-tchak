@@ -39,14 +39,14 @@ test.describe("Jouer sur l'écran", () => {
     await expect(page.locator('.pad:visible')).toHaveCount(3);
     await page.locator('#kvLayout').getByRole('button', { name: 'Batterie' }).click();
     await expect(page.locator('#kvFall')).toBeHidden();
-    await expect(page.locator('.pad:visible')).toHaveCount(9);
+    await expect(page.locator('.pad:visible')).toHaveCount(10);
     await page.locator('#play').click();
     await expect(page.locator('#kvStaff .ks-c.now')).toHaveCount(1);
   });
 
   test('la batterie occupe l\'écran, avec des pads assez grands', async ({ page }) => {
     await ouvrirBatterie(page);
-    await expect(page.locator('.pad')).toHaveCount(9);
+    await expect(page.locator('.pad')).toHaveCount(10);
     for (const id of ['poum', 'tchak', 'tim', 'doum', 'toum', 'tss', 'tchaa', 'psch']) {
       const b = await page.locator(`.pad[data-id="${id}"]`).boundingBox();
       expect(b.width, id).toBeGreaterThanOrEqual(44);

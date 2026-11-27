@@ -10,7 +10,7 @@ import * as THREE from './three.module.min.js';
 import * as SPIN from './spin.js';
 import { GLTFLoader } from './addons/loaders/GLTFLoader.js';
 
-const COL={poum:'#8D9CFF',tchak:'#FF8A70',tim:'#5CC8F2',doum:'#46D2AB',toum:'#CA9CF5',tss:'#F2BB4A',tchaa:'#BCD64A',psch:'#FF84B8',ding:'#7FD6E0'};
+const COL={poum:'#8D9CFF',tchak:'#FF8A70',tim:'#5CC8F2',doum:'#46D2AB',toum:'#CA9CF5',tss:'#F2BB4A',tchaa:'#BCD64A',psch:'#FF84B8',ding:'#7FD6E0',pchi:'#F59E5B'};
 const POP={ok:'#7BE3A6',warn:'#F2BB4A',bad:'#FF8A70'};
 const BG=0x0B0E14;
 const FONT='"Bricolage Grotesque",system-ui,sans-serif';
@@ -20,7 +20,8 @@ const FONT='"Bricolage Grotesque",system-ui,sans-serif';
    Les trois toms comme sur une vraie batterie : tom aigu (tim) à gauche au-dessus de la grosse caisse,
    tom médium (doum) à droite, tom basse (toum) plus bas à droite. Le tom aigu est venu après :
    couloir 6, à la fin de la liste, pour que les numéros des autres couloirs ne changent pas.
-   La ride aussi (couloir 7) : la grande cymbale à droite, au-dessus et au-delà du tom basse. */
+   La ride aussi (couloir 7) : la grande cymbale à droite, au-dessus et au-delà du tom basse.
+   Puis la splash (couloir 8) : petite cymbale à gauche, au-dessus du charley. */
 const PADS=[
   {lane:0,id:'poum',kick:true,x:0.0,y:0,z:-1.9,r:0.32},
   {lane:1,id:'tchak',x:-0.16,y:0,z:-0.40,r:0.15},
@@ -29,7 +30,8 @@ const PADS=[
   {lane:4,id:'toum',x:0.32,y:-0.04,z:-0.42,r:0.15},
   {lane:5,id:'psch',x:0.46,y:0.30,z:-0.62,r:0.18},
   {lane:6,id:'tim',x:-0.17,y:0.15,z:-0.70,r:0.105},
-  {lane:7,id:'ding',x:0.66,y:0.16,z:-0.36,r:0.19}
+  {lane:7,id:'ding',x:0.66,y:0.16,z:-0.36,r:0.19},
+  {lane:8,id:'pchi',x:-0.40,y:0.33,z:-0.66,r:0.12}
 ];
 const FAR=4.6;
 const KICK_W=0.95;        /* largeur du couloir de la grosse caisse : une grande barre bien visible, loin devant, hors de la vue cachée par les pads */            /* distance d'où partent les notes, en mètres */
@@ -84,7 +86,7 @@ function savePerso(){
 }
 const STYLES={pads:'Pads',noir:'Noir',rouge:'Rouge',bleu:'Bleu',bois:'Bois'};
 const FINISH={noir:0x1B1C21,rouge:0x9A1E26,bleu:0x1F4596,bois:0x8F5D2C};
-const CYMBALS=new Set(['tss','psch','ding']);
+const CYMBALS=new Set(['tss','psch','ding','pchi']);
 const L_KEY='poumtchak.vr.disposition',ST_KEY='poumtchak.vr.style';
 function loadPick(key,set,def){try{const v=localStorage.getItem(key);if(set[v])return v;}catch(e){}return def;}
 /* l'orientation d'un pad (null : à plat). p.tilted évite les calculs pour un pad à plat. */
