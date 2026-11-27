@@ -873,16 +873,17 @@ function noise(t,dur,peak,opt){
 }
 /* Deux voix possibles : la synthèse, qui ne pèse rien, ou les échantillons
    d'une vraie batterie, décodés une fois puis gardés en mémoire. */
-const SGAIN={poum:1,tchak:0.92,tim:0.85,doum:0.88,toum:0.88,tss:0.5,tchaa:0.5,psch:0.9,ding:0.45};
+/* les sons (Swirly et Unruly Drums) sont naturels, avec peu de compression : les fûts sont montés, les cymbales baissées */
+const SGAIN={poum:1.7,tchak:1.9,tim:1.5,doum:1.2,toum:1.9,tss:0.5,tchaa:0.5,psch:0.85,ding:0.45,splash:0.8};
 let kitBufs=null,kitState='';
 function loadKit(done){
   if(kitBufs||kitState==='load')return;
   const data=window.__KIT;
   if(!data||!ensureAudio()){kitState='fail';if(done)done(false);return;}
   kitState='load';
-  /* pas d'échantillon de tom aigu : celui du tom médium, joué plus aigu (voir sampleVoice) ;
-     pas d'échantillon de ride : elle est jouée en synthèse (voir voice) */
-  const list=IDS.filter(id=>!LATE.has(id)||data[id]);
+  /* s'il manque le tom aigu, celui du tom médium joué plus aigu (voir sampleVoice) ; s'il manque la ride, la synthèse (voir voice).
+     La splash n'a pas encore de pad : son échantillon est chargé pour plus tard. */
+  const list=IDS.filter(id=>!LATE.has(id)||data[id]).concat(data.splash?['splash']:[]);
   const out={};let left=list.length,bad=false;
   const fin=()=>{
     if(--left)return;
@@ -907,14 +908,6 @@ function sampleVoice(id,t,k){
   if(up)s.playbackRate.value=1.3;
   const g=ctx.createGain();g.gain.value=Math.min(1.5,k)*SGAIN[id];
   s.connect(g);g.connect(master);
-  /* L'échantillon de crash monte lentement (0,3 s) et sonne sourd : on saute la montée, on coupe les graves
-     et on garde la fin ; la synthèse (voir voice) lui donne l'attaque et la longueur. */
-  if(id==='psch'){
-    const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=1800;
-    s.disconnect();s.connect(hp);hp.connect(g);
-    const v=g.gain.value;g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(v,t+0.006);g.gain.setTargetAtTime(0.0001,t+0.12,0.4);
-    s.start(t,0.2);s.stop(t+2);return true;
-  }
   s.start(t);
   return true;
 }
@@ -941,7 +934,6 @@ function voice(id,t,vel){
   if(SOFT[id]){softVoice(id,t,k);return;}
   if(state.sound==='kit'&&kitBufs&&(kitBufs[id]||id==='tim'&&kitBufs.doum)){
     sampleVoice(id,t,k);
-    if(id==='psch')synthVoice(id,t,k*0.9);
     return;
   }
   synthVoice(id,t,k);
