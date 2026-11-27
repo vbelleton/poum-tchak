@@ -54,7 +54,7 @@
 <nav class="navbar" aria-label="Menu"><div class="in">
 <div class="ss-bar" id="ssBar" hidden role="region" aria-label="Ma séance du jour">
   <button type="button" class="ss-x" id="ssX" aria-label="Arrêter la séance pour l'instant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <button type="button" class="ss-dots" id="ssDots"></button>
+  <div class="ss-dots" id="ssDots" role="group"></div>
   <button type="button" class="btn ss-nx ghost" id="ssNx">Passer</button>
 </div>
 <div class="tabs" role="tablist" aria-label="Pages">
@@ -126,7 +126,7 @@
     <div class="ser-bar" data-ser></div>
     <div class="card ss-card" id="ssCard">
       <div class="ss-h"><b id="ssCardT">Ta séance du jour</b><span id="ssCardS"></span></div>
-      <div class="ss-dots ss-card-dots" id="ssCardDots" aria-hidden="true"></div>
+      <div class="ss-dots ss-card-dots" id="ssCardDots" role="group" aria-label="Les étapes de la séance"></div>
       <div class="ss-dur" id="ssCardDur" role="group" aria-label="Combien de temps as-tu ?"><button type="button" data-d="5">5 min</button><button type="button" data-d="10">10 min</button><button type="button" data-d="20">20 min</button></div>
       <button type="button" class="btn ss-go" id="ssCardGo">Commencer la séance</button>
     </div>

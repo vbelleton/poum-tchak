@@ -2878,7 +2878,7 @@ function mnTick(){
       if(b===0&&!mn.goal){mnAdaptEval(mn.bar);mnSlow(mn.bar);}
       /* Sans objectif imposé, la séance s'arrête toute seule : on ne reste pas des minutes à jouer. */
       if(b===0&&!mn.goal&&!mn.goalEnd){
-        const pg=mn.pg,lim=mn.walk?32:mn.mode==='ancre'?16:mn.mode==='ensemble'?8:0;
+        const pg=mn.pg,lim=mn.ssLim&&ssCur()==='mains'?mn.ssLim:mn.walk?32:mn.mode==='ancre'?16:mn.mode==='ensemble'?8:0;
         if((lim&&mn.bar>=lim)||(pg&&pg.stopAt!=null&&mn.bar>=pg.stopAt))mn.goalEnd=mn.nextT;
       }
       if(mn.goalEnd){mn.nextT+=beat;mn.beat++;continue;}
@@ -2976,7 +2976,7 @@ function mnStop(fromGoal){
   const inPc=mn.pcEnd||!!(mn.goal&&mn.goal.cb);mn.pcEnd=false;
   const rec=mn.place?null:prMains();
   if(!fromGoal&&mn.goal){const g=mn.goal;mn.goal=null;mn.goalEnd=0;if(g.abort)g.abort();}
-  mn.on=false;clearInterval(mn.timer);cancelAnimationFrame(mn.raf);mn.q.length=0;
+  mn.on=false;mn.ssLim=0;clearInterval(mn.timer);cancelAnimationFrame(mn.raf);mn.q.length=0;
   document.body.classList.remove('mn-live');
   $('#mnBeat').textContent='';mnGoalShow(null);
   if(mn.pg&&mn.pg.swapped)mn.sel=mn.pg.orig;
@@ -3048,6 +3048,7 @@ function showTab(name,focus){
   const grp=TAB_GROUP[name];grpLast[grp]=name;
   document.querySelectorAll('.grp').forEach(g=>{if(g.dataset.g===grp)g.setAttribute('aria-current','page');else g.removeAttribute('aria-current');});
   gmHalt();
+  if(name!=='pratique'&&kvOpen)closeKit(true); /* la batterie plein écran ne reste pas par-dessus une autre page */
   if(name!=='mains')mnStop();
   else requestAnimationFrame(()=>{mnCol=null;mnLanes();});
   TABS.forEach(t=>{
@@ -3408,7 +3409,7 @@ const GM_ECHO_SONG_HINT={toujours:'Le chant continue de jouer pendant que tu rej
 const GM_CK_STEP=4,GM_RATE_MIN=0.7,GM_RATE_FF=2;
 const GM_HOW={
   couloirs:['Des notes descendent dans quatre colonnes : poum, tchak, tss, doum.','Tape la bonne colonne à l\'instant où la note touche la ligne blanche. Au clavier : D, F, J, K.','Taper trop ou rater vide la jauge du haut. Quand elle est vide, la partie s\'arrête, et tu peux la reprendre au dernier point de contrôle.'],
-  rebonds:['Une balle saute de tuile en tuile : poum à gauche, tchak à droite.','Glisser : amène la balle au-dessus de la prochaine tuile, le coup sonne tout seul. Incliner : pareil en penchant le téléphone. Frapper : tape à gauche ou à droite au bon moment.','Chaque tuile ratée vide la jauge. Quand elle est vide, la balle tombe, et tu peux reprendre au dernier point de contrôle.'],
+  rebonds:['Une balle saute de tuile en tuile : poum à gauche, tchak à droite.','Glisser : touche la prochaine tuile (ou glisse le doigt de son côté), la balle y va tout de suite et le coup sonne tout seul. Incliner : pareil en penchant le téléphone. Frapper : tape à gauche ou à droite au bon moment.','Chaque tuile ratée vide la jauge. Quand elle est vide, la balle tombe, et tu peux reprendre au dernier point de contrôle.'],
   orbite:['Le point blanc tourne autour du soleil : un tour complet dure une mesure.','Les ronds posés sur le cercle sont des lunes. La prochaine à toucher est entourée de blanc.','Tape n\'importe où sur l\'écran à l\'instant où le point arrive dessus. Pas besoin de viser : un seul bouton, c\'est l\'écran entier.','Peu : 4 lunes par tour, une par temps. Moyen : 8. Beaucoup : 16. Commence par Peu, en écoutant le chant : les lunes tombent sur ses temps.'],
   ecoute:['Écoute : un petit motif du chant passe deux fois, avec le clic. Sur Peu et Moyen, il est aussi dessiné.','À toi : après quatre clics, rejoue-le deux fois de suite, de mémoire. Sur Peu, tape n\'importe où : seul le rythme compte. Sur Moyen et Beaucoup, poum à gauche, tchak à droite.','Rien n\'est dessiné pendant que tu joues, et c\'est voulu. Sur un chant, il continue de jouer pour t\'aider (réglable : seulement au 1er passage, ou jamais). À la fin de la manche, le bilan compare : rond creux, ce qu\'il fallait jouer ; rond plein, ce que tu as joué.','À partir de la 4e manche, le clic se coupe sur certaines mesures : garde le tempo dans ta tête. Tu peux le laisser avec « Toujours là ».']
 };
@@ -4467,16 +4468,18 @@ function gmLandings(now){
 }
 const gmSides=new Map();
 function gmSteerTo(e,down){
+  /* La balle va droit sur la tuile du côté du doigt : toucher une tuile y pose la balle tout de suite,
+     pile au milieu (le coup compte « Parfait ») ; glisser d'un côté à l'autre la fait passer d'une tuile à l'autre. */
   const r=$('#gmCv').getBoundingClientRect(),fx=(e.clientX-r.left)/r.width,now=gmNow();
   if(gmTwo()){
-    /* au pouce, on bouge peu : chaque doigt dirige sa balle sur toute la largeur de sa moitié d'écran */
+    /* deux balles : chaque doigt garde sa moitié d'écran, et sa moitié se partage en deux tuiles */
     if(down||!gmSides.has(e.pointerId))gmSides.set(e.pointerId,fx<0.5?0:1);
-    const k=gmSides.get(e.pointerId),v=Math.max(-1,Math.min(1,((k?fx-0.5:fx)*4-1)*1.9));
-    if(k){gm.sx2=v;gm.tB=now;}else{gm.sx=v;gm.tA=now;}
+    const k=gmSides.get(e.pointerId),v=(k?fx-0.5:fx)<0.25?-0.5:0.5;
+    if(k){gm.sx2=v;gm.tB=now;if(down)gm.vx2=v;}else{gm.sx=v;gm.tA=now;if(down)gm.vx=v;}
     return;
   }
-  /* au pouce, on bouge peu : un petit déplacement suffit pour aller d'une tuile à l'autre */
-  gm.sx=Math.max(-1,Math.min(1,(fx*2-1)*1.9));
+  gm.sx=fx<0.5?-0.5:0.5;
+  if(down)gm.vx=gm.sx;
 }
 function gmSize(){
   const cv=$('#gmCv');
@@ -4720,8 +4723,10 @@ function gmDrawHops(cx,now){
   }
   /* la balle (ou les deux) : entre la dernière tuile et la suivante de la même balle */
   const i=gmIdx(now),r=Math.max(14,Math.min(26,W*0.05));
-  gm.vx+=(gm.sx-gm.vx)*0.35;
-  gm.vx2+=(gmBallX(1,now)-gm.vx2)*0.35;
+  /* la balle rejoint le doigt en un dixième de seconde, quelle que soit la cadence de l'écran */
+  const pn=performance.now(),dt=Math.max(0,Math.min(0.1,(pn-(gm.vt||pn))/1000)),f=1-Math.exp(-dt*28);gm.vt=pn;
+  gm.vx+=(gm.sx-gm.vx)*f;
+  gm.vx2+=(gmBallX(1,now)-gm.vx2)*f;
   const balls=[0];
   if(gmTwo()&&i>=GM_TWO_FROM-2)balls.push(1);
   balls.forEach(k=>{
@@ -4759,7 +4764,7 @@ function gmDrawHops(cx,now){
   if(gmSteers()){
     cx.fillStyle='#B7C0CF';cx.font='700 16px "Hanken Grotesk",system-ui,sans-serif';cx.textAlign='center';cx.textBaseline='middle';
     const mute=gm.ctl==='incliner'&&!gm.tiltSeen&&now>gm.chart.start+1.5;
-    cx.fillText(gm.ctl==='glisser'||mute?(mute?'Capteur muet : glisse le doigt':gmTwo()?'Un doigt par balle : moitié gauche, moitié droite':'Glisse le doigt'):'Incline le téléphone',W/2,zone);
+    cx.fillText(gm.ctl==='glisser'||mute?(mute?'Capteur muet : glisse le doigt':gmTwo()?'Un doigt par balle : moitié gauche, moitié droite':'Touche ou glisse : gauche ou droite'):'Incline le téléphone',W/2,zone);
   }else [['poum',0],['tchak',1]].forEach(([id,k])=>{
     const age=now-gm.flash[k],x=k*W/2;
     if(age>=0&&age<0.14){cx.fillStyle='rgba(255,255,255,'+(0.16*(1-age/0.14)).toFixed(3)+')';cx.fillRect(x,0,W/2,H);}
@@ -5471,7 +5476,7 @@ $('#gmVR').addEventListener('click',async()=>{
   }catch(e){say('Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.');}
 });
 /* Tests automatiques : lire la partie en cours. */
-if(navigator.webdriver)window.__gm={laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
+if(navigator.webdriver)window.__gm={laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,balle:()=>({sx:gm.sx,vx:gm.vx,sx2:gm.sx2,vx2:gm.vx2}),notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
   debut:()=>gm.from,chart:()=>gm.chart,taps:()=>gm.taps,clics:()=>gm.chart.beats.map(b=>({t:b.t,mute:!!b.mute})),sons:()=>gm.clipSrcs.length,crete:()=>{const d=gm.buffer?gm.buffer.getChannelData(0):[];let m=0;for(let i=0;i<d.length;i+=50)m=Math.max(m,Math.abs(d[i]));return m;},vitesse:()=>gm.rate,pops:()=>gm.pops,bloquerSon:(figé)=>{if(figé)ctx.resume=()=>Promise.resolve();return ctx.suspend();},charley:()=>gm.hh.map(n=>n.t),aides:()=>gmEPref(),impacts:()=>gm.chart.notes.filter(n=>n.dx!=null).map(n=>n.dx),padCharley:()=>gmHHPad(),hhSc:()=>gm.hhSc,chute:()=>!!gm.drop,vr:()=>vrMod,vrApi,
   pls:{start:id=>plsStart(id),fin:()=>gmFinish(false),rh:()=>gm.rh,sel:()=>gm.plSel,render:()=>gmRender()}};
 /* ---------- Test du jour : ta forme, pour régler la séance ----------
@@ -7398,7 +7403,7 @@ var ssReady=false;
 const SS_KEY='poumtchak.seance';
 const SS={
   setup:{tab:'reglages',ico:'🔊',t:'Ton instrument',d:'Choisis le son qui te plaît. Tu as une batterie électronique ? Branche-la ici. Sinon, ton téléphone suffit. Puis « C\'est bon ».',manual:true},
-  mains:{tab:'mains',ico:'🖐',t:'Échauffement',d:'8 mesures pour réveiller les mains : gauche et droite ensemble, un coup sur chaque clic.'},
+  mains:{tab:'mains',ico:'🖐',t:'Échauffement',d:'4 mesures pour réveiller les mains : gauche et droite ensemble, un coup sur chaque clic. Pas envie ? « Passer » en haut à droite.'},
   parcours:{tab:'parcours',ico:'🚩',t:'La leçon du jour'},
   mots:{tab:'mots',ico:'Aa',t:'Comprendre',d:'L\'appli te dit un rythme en « poum » et « tchak » : coche ce que tu jouerais, puis Vérifier. 2 justes et c\'est bon.'},
   rythme:{tab:'rythme',ico:'✏️',t:'Créer',d:'Voici le rythme du jour. Touche une ou deux cases pour le rendre à toi, puis écoute-le avec ▶.'},
@@ -7411,7 +7416,7 @@ const SS_DISCOVER=['mots','rythme','ecoute'];
 let ss={day:'',dur:5,keys:null,done:[],i:0,on:false,fin:false,setup:false};
 try{Object.assign(ss,JSON.parse(localStorage.getItem(SS_KEY)||'{}'));}catch(e){}
 function ssSave(){try{localStorage.setItem(SS_KEY,JSON.stringify(ss));}catch(e){}}
-function ssToday(){if(ss.day!==serDay()){ss.day=serDay();ss.keys=null;ss.done=[];ss.i=0;ss.on=false;ss.fin=false;ssSave();}return ss;}
+function ssToday(){if(ss.day!==serDay()){ss.day=serDay();ss.keys=null;ss.done=[];ss.i=0;ss.on=false;ss.fin=false;ss.paid=false;ss.prev=null;ss.best=null;ssSave();}return ss;}
 /* le rythme du jour : celui des jeux du chapitre en cours (ou du dernier chapitre qui en a) */
 function ssRh(){
   const ch=pcStep(pc.cur).ch;
@@ -7427,7 +7432,7 @@ const ssCur=()=>ss.on&&ss.keys&&!ss.fin?ss.keys[ss.i]:null;
 function ssStart(dur){
   ssToday();
   if(dur)ss.dur=dur;
-  if(!ss.keys||ss.fin){ss.keys=ssPlan(ss.dur);ss.done=ss.keys.map(()=>false);ss.i=0;ss.fin=false;}
+  if(!ss.keys||ss.fin){ss.keys=ssPlan(ss.dur);ss.done=ss.keys.map(()=>false);ss.i=0;ss.fin=false;ss.paid=false;ss.prev=null;}
   ss.on=true;ssSave();ssGo(ss.i);
 }
 function ssStepTxt(k){
@@ -7436,17 +7441,18 @@ function ssStepTxt(k){
 }
 /* la carte qui annonce l'étape, puis l'écran qui va avec */
 function ssGo(i){
-  ss.i=i;ssSave();const k=ss.keys[i],S=SS[k];
+  ssUnprev(i);ss.i=i;ssSave();const k=ss.keys[i],S=SS[k];
   showTab(S.tab);ssRender();
-  sheetOpen('<div class="ss-intro"><div class="ss-dots-big" aria-hidden="true">'+ssDotsHtml()+'</div>'
+  sheetOpen('<div class="ss-intro"><div class="ss-dots-big" id="ssIntroDots" role="group" aria-label="Les étapes : touche-en une pour la jouer">'+ssDotsHtml(null,null,null,true)+'</div>'
     +'<div class="pr-sec pc-masc"><span class="pc-tchaki" aria-hidden="true">'+PC_TCHAKI+'</span><div><p class="ss-k">Étape '+(i+1)+' sur '+ss.keys.length+'</p><h3>'+S.ico+' '+S.t+'</h3></div></div>'
     +'<p class="pr-txt" id="ssIntroTxt"></p><div class="row pr-btns"><button type="button" class="btn" id="ssIntroGo">C\'est parti !</button><button type="button" class="btn ghost" id="ssIntroSkip">Passer cette étape</button></div></div>');
   $('#ssIntroTxt').textContent=ssStepTxt(k);
   $('#ssIntroGo').addEventListener('click',()=>{sheetClose();ssAct(k);});
   $('#ssIntroSkip').addEventListener('click',()=>{sheetClose();ssNext(true);});
+  $('#ssIntroDots').addEventListener('click',e=>{const b=e.target.closest('[data-j]');if(!b)return;const j=+b.dataset.j;if(j===ss.i&&ss.done[j]!==true)return;sheetClose();ssReplay(j);});
 }
 function ssAct(k){
-  if(k==='mains'){mn.walk=false;$('#mnWalk').checked=false;mn.mode='ensemble';mn.sel={l:1,r:1};mnRender();withCalib(mnSrc(),mnPlay);}
+  if(k==='mains'){mn.walk=false;$('#mnWalk').checked=false;mn.mode='ensemble';mn.sel={l:1,r:1};mn.ssLim=4;mnRender();withCalib(mnSrc(),mnPlay);}
   else if(k==='parcours')pcStart(pc.cur);
   else if(k==='mots')trNew();
   else if(k==='rythme'){const p=PATTERNS.find(x=>x.id===ssRh());if(p)applyPattern(p);}
@@ -7454,10 +7460,23 @@ function ssAct(k){
   else if(k==='ecoute'){if(!state.live)$('#liveBtn').click();}
   else if(k==='jeux'){gm.game='couloirs';gm.rh=ssRh();gm.pl=null;gmRender();}
 }
+/* Rejouer une étape déjà faite (ou passée) : on la touche dans la barre ou sur la carte de l'accueil.
+   Si on la quitte sans la refaire, elle garde son état d'avant. */
+function ssUnprev(keep){
+  const p=ss.prev;if(!p||p.j===keep)return;
+  if(!ss.done[p.j])ss.done[p.j]=p.v;
+  ss.prev=null;
+}
+function ssReplay(j){
+  if(!ss.keys||j<0||j>=ss.keys.length)return;
+  ss.fin=false;ss.on=true;
+  if(ss.done[j]){ssUnprev(j);ss.prev={j,v:ss.done[j]};ss.done[j]=false;}
+  ssGo(j);
+}
 /* une étape est faite : la barre passe au vert, et l'écran de fin ouvert propose la suite */
 function ssDone(k){
   if(ssCur()!==k||ss.done[ss.i])return;
-  ss.done[ss.i]=true;ssSave();ssRender();pcChime('ok');
+  ss.done[ss.i]=true;ss.prev=null;ssSave();ssRender();pcChime('ok');
   setTimeout(()=>{
     const box=$('#mnRes');if(box.hidden||box.querySelector('#ssCont'))return;
     if(box.querySelector('.pc-end.ok:not(.pc-end-like)'))return; /* le « Continuer » du parcours mène déjà à la suite */
@@ -7469,7 +7488,7 @@ function ssDone(k){
 /* étape suivante (ou bilan) ; renvoie false hors séance */
 function ssNext(skip){
   if(!ssCur())return false;
-  if(skip===true){if(!ss.done[ss.i])ss.done[ss.i]='skip';}
+  if(skip===true){if(ss.prev&&ss.prev.j===ss.i){ss.done[ss.i]=ss.prev.v;ss.prev=null;}if(!ss.done[ss.i])ss.done[ss.i]='skip';}
   else if(!ss.done[ss.i])return false;
   let n=ss.done.findIndex((d,j)=>!d&&j>ss.i);
   if(n<0)n=ss.done.findIndex(d=>!d);
@@ -7478,21 +7497,31 @@ function ssNext(skip){
 }
 function ssFinish(){
   ss.fin=true;ss.on=false;ssSave();
-  const n=ss.done.filter(d=>d===true).length,w=serAdd(20);
+  /* le bonus ne se gagne qu'une fois par séance, même si on y revient pour rejouer une étape */
+  const n=ss.done.filter(d=>d===true).length,paid=!!ss.paid,w=paid?{streak:ser.streak}:serAdd(20);ss.paid=true;ssSave();
+  /* la meilleure séance du jour est gardée : en refaire une moins complète ne l'efface pas */
+  const b=ss.best,better=!b||n>b.n;
+  if(better)ss.best={n,of:ss.keys.length,keys:ss.keys.slice(),done:ss.done.slice()},ssSave();
   if(ss.keys.includes('setup'))ss.setup=true,ssSave();
   if(state.tab!=='accueil')showTab('accueil');
   ssRender();
   sheetOpen('<div class="pc-end ok"><div class="pc-end-top"><span class="pc-tchaki big" aria-hidden="true">'+PC_TCHAKI+'</span><h3>Séance terminée !</h3>'
-    +'<p class="ss-dots-big" aria-hidden="true">'+ssDotsHtml()+'</p><p class="tip">'+(n===ss.keys.length?'Tout fait, bravo ! À demain pour la suite.':'Belle séance. À demain !')+'</p></div>'
-    +'<div class="pc-end-tiles"><div class="t-ok"><small>Étapes</small><b>✓ '+n+'/'+ss.keys.length+'</b></div><div class="t-xp"><small>Bonus</small><b>⭐ +20</b></div><div class="t-fire"><small>Série</small><b>🔥 '+w.streak+' jour'+(w.streak>1?'s':'')+'</b></div></div>'
+    +'<p class="ss-dots-big" aria-hidden="true">'+ssDotsHtml()+'</p><p class="tip">'+(n===ss.keys.length?'Tout fait, bravo ! À demain pour la suite.':'Belle séance. À demain !')+(!better?' Ta meilleure séance du jour reste gardée : '+b.n+'/'+b.of+' étapes.':'')+'</p></div>'
+    +'<div class="pc-end-tiles"><div class="t-ok"><small>Étapes</small><b>✓ '+n+'/'+ss.keys.length+'</b></div><div class="t-xp"><small>Bonus</small><b>⭐ '+(paid?'déjà gagné':'+20')+'</b></div><div class="t-fire"><small>Série</small><b>🔥 '+w.streak+' jour'+(w.streak>1?'s':'')+'</b></div></div>'
     +'<div class="pr-btns pc-end-btns"><button type="button" class="btn" id="ssBye">À demain !</button></div></div>');
   gmConfetti(3);pcChime('ok');
   $('#ssBye').addEventListener('click',sheetClose);
 }
-function ssStop(){ss.on=false;ssSave();ssRender();}
-function ssDotsHtml(keys,done,cur){
+function ssStop(){ssUnprev();ss.on=false;ssSave();ssRender();}
+/* btn : chaque étape est un bouton (on la touche pour la jouer ou la rejouer) */
+function ssDotsHtml(keys,done,cur,btn){
   keys=keys||ss.keys;done=done||ss.done;if(cur==null)cur=ss.fin?-1:ss.i;
-  return keys.map((k,j)=>'<span class="'+(done[j]===true?'ok':done[j]?'sk':'')+(j===cur?' cur':'')+'" title="'+SS[k].t+'">'+(done[j]===true?'✓':SS[k].ico)+'</span>').join('');
+  return keys.map((k,j)=>{
+    const c=(done[j]===true?'ok':done[j]?'sk':'')+(j===cur?' cur':''),ico=done[j]===true?'✓':SS[k].ico;
+    if(!btn)return '<span class="'+c+'" title="'+SS[k].t+'">'+ico+'</span>';
+    const what=done[j]===true?'faite, la rejouer':done[j]?'passée, la jouer':j===cur?'en cours, revoir la consigne':'la jouer maintenant';
+    return '<button type="button" class="'+c+'" data-j="'+j+'" title="'+SS[k].t+'" aria-label="Étape '+(j+1)+' : '+SS[k].t+' ('+what+')">'+ico+'</button>';
+  }).join('');
 }
 function ssRender(){
   if(!ssReady)return;
@@ -7500,10 +7529,11 @@ function ssRender(){
   const k=ssCur(),bar=$('#ssBar');
   document.body.classList.toggle('ss-on',!!k);bar.hidden=!k;
   if(k){
-    $('#ssDots').innerHTML=ssDotsHtml();
-    $('#ssDots').setAttribute('aria-label','Séance : étape '+(ss.i+1)+' sur '+ss.keys.length+', '+SS[k].t+'. Revoir la consigne.');
+    $('#ssDots').innerHTML=ssDotsHtml(null,null,null,true);
+    $('#ssDots').setAttribute('aria-label','Séance : étape '+(ss.i+1)+' sur '+ss.keys.length+', '+SS[k].t+'. Touche une étape pour la jouer.');
     const nx=$('#ssNx'),here=state.tab===SS[k].tab,done=ss.done[ss.i];
-    nx.textContent=done===true?'Continuer ›':!here?'Reprendre':SS[k].manual?'C\'est bon ✓':'Passer';
+    nx.textContent=done===true?'Continuer ›':!here?'Reprendre':SS[k].manual?'C\'est bon ✓':'Passer ›';
+    nx.setAttribute('aria-label',done===true||!here||SS[k].manual?nx.textContent:'Passer cette étape');
     nx.className='btn ss-nx'+(done===true||SS[k].manual&&here?' go':' ghost')+(done===true?' pulse':'');
   }
   /* la carte de l'accueil */
@@ -7513,9 +7543,13 @@ function ssRender(){
   $('#ssCardDur').hidden=started||!!ss.fin;
   [...$('#ssCardDur').children].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.d===ss.dur)));
   const keys=ss.keys||ssPlan(ss.dur);
-  $('#ssCardDots').innerHTML=ss.keys?ssDotsHtml():ssDotsHtml(keys,keys.map(()=>false),-1);
+  /* séance du jour finie : on montre la meilleure (refaire une séance ne l'efface pas) */
+  const B=ss.best;
+  if(ss.fin&&B&&B.n>ss.done.filter(d=>d===true).length)$('#ssCardDots').innerHTML=ssDotsHtml(B.keys,B.done,-1);
+  else $('#ssCardDots').innerHTML=ss.keys?ssDotsHtml(null,null,null,true):ssDotsHtml(keys,keys.map(()=>false),-1);
+  $('#ssCardDots').classList.toggle('live',!!ss.keys);
   $('#ssCardT').textContent=ss.fin?'Séance du jour terminée ✓':started?'Continuer ma séance':'Ta séance du jour';
-  $('#ssCardS').textContent=ss.fin?'Reviens demain pour la suite, ou refais une séance.':started?'Étape '+(ss.i+1)+' sur '+ss.keys.length+' : '+SS[ss.keys[ss.i]].t:keys.length+' étapes, environ '+ss.dur+' minutes : '+keys.map(x=>SS[x].t.toLowerCase()).join(', ')+'.';
+  $('#ssCardS').textContent=ss.fin?(B?'Meilleure séance du jour : '+B.n+'/'+B.of+' étapes. ':'')+'Reviens demain pour la suite, ou refais une séance.':started?(B?'Meilleure du jour : '+B.n+'/'+B.of+' étapes, elle reste gardée. ':'')+'Étape '+(ss.i+1)+' sur '+ss.keys.length+' : '+SS[ss.keys[ss.i]].t:keys.length+' étapes, environ '+ss.dur+' minutes : '+keys.map(x=>SS[x].t.toLowerCase()).join(', ')+'.';
   $('#ssCardGo').textContent=ss.fin?'Refaire une séance':started?'Continuer ›':'Commencer la séance';
 }
 $('#ssCardDur').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.dur=+b.dataset.d;ssSave();ssRender();});
@@ -7527,7 +7561,12 @@ $('#ssNx').addEventListener('click',()=>{
   if(SS[k].manual){ss.done[ss.i]=true;ss.setup=true;ssSave();return ssNext();}
   ssNext(true);
 });
-$('#ssDots').addEventListener('click',()=>{if(ssCur())ssGo(ss.i);});
+$('#ssDots').addEventListener('click',e=>{
+  const b=e.target.closest('[data-j]');if(!b||!ssCur())return;
+  const j=+b.dataset.j;
+  if(j===ss.i&&ss.done[j]!==true)ssGo(j);else ssReplay(j);
+});
+$('#ssCardDots').addEventListener('click',e=>{const b=e.target.closest('[data-j]');if(b)ssReplay(+b.dataset.j);});
 $('#ssX').addEventListener('click',()=>{ssStop();showTab('accueil');});
 if(navigator.webdriver)window.__ss={state:()=>JSON.parse(JSON.stringify(ss)),done:k=>ssDone(k),cur:()=>ssCur(),rh:()=>ssRh()};
 ssReady=true;ssRender();
