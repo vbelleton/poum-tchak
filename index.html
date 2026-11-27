@@ -400,8 +400,13 @@
       <button type="button" class="btn ghost" id="mnMidi" aria-pressed="false" data-help="Si tu as une batterie électronique, branche-la au téléphone avec un câble USB, puis allume ce bouton : tes vraies frappes comptent.">Ma batterie électronique</button>
       <button type="button" class="btn ghost" id="mnCal" data-help="Le son du téléphone sort avec un petit retard (surtout en Bluetooth). 5 frappes sur le clic suffisent pour le mesurer et le corriger.">Régler le retard du son</button>
     </div>
+    <div class="ctrl mn-vox">
+      <label class="fld">Son de la main gauche <select id="mnVoxL" aria-label="Son de la main gauche"></select></label>
+      <label class="fld">Son de la main droite <select id="mnVoxR" aria-label="Son de la main droite"></select></label>
+    </div>
+    <p class="hint">Choisis ce que chaque main fait entendre : un fût de batterie, ou un bruit doux (tap, bois, pop, bulle, brosse, clochette, souffle). Ça vaut pour le modèle et pour tes frappes.</p>
     <label class="chk"><input type="checkbox" id="mnWalk"><span>Enchaîner les 16 duos (de 1 contre 1 à 4 contre 4), 2 mesures chacun</span></label>
-    <p class="hint">Au-dessus de chaque pad, les coups descendent, grossissent et s'allument au moment de frapper. Modèle + clic : l'appli joue les deux mains (gauche = tom, droite = caisse claire). Clic seul : c'est toi qui fais le son. Sans son : rien ne sonne, tu n'entends que tes baguettes. Batterie électronique : la caisse claire compte pour la main droite, les autres pads pour la gauche.</p>
+    <p class="hint">Au-dessus de chaque pad, les coups descendent, grossissent et s'allument au moment de frapper. Modèle + clic : l'appli joue les deux mains (par défaut gauche = tom, droite = caisse claire ; tu peux changer le son de chaque main juste au-dessus). Clic seul : c'est toi qui fais le son. Sans son : rien ne sonne, tu n'entends que tes baguettes. Batterie électronique : la caisse claire compte pour la main droite, les autres pads pour la gauche.</p>
     </div>
     </details>
     <p class="msg" id="mnMsg" role="status"></p>

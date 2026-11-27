@@ -850,7 +850,7 @@ function noise(t,dur,peak,opt){
 }
 /* Deux voix possibles : la synthèse, qui ne pèse rien, ou les échantillons
    d'une vraie batterie, décodés une fois puis gardés en mémoire. */
-const SGAIN={poum:1,tchak:0.92,tim:0.85,doum:0.88,toum:0.88,tss:0.5,tchaa:0.5,psch:0.4,ding:0.45};
+const SGAIN={poum:1,tchak:0.92,tim:0.85,doum:0.88,toum:0.88,tss:0.5,tchaa:0.5,psch:0.9,ding:0.45};
 let kitBufs=null,kitState='';
 function loadKit(done){
   if(kitBufs||kitState==='load')return;
@@ -883,23 +883,62 @@ function sampleVoice(id,t,k){
   const s=ctx.createBufferSource();s.buffer=b;
   if(up)s.playbackRate.value=1.3;
   const g=ctx.createGain();g.gain.value=Math.min(1.5,k)*SGAIN[id];
-  /* L'échantillon de crash monte lentement et sonne sourd : on le raccourcit, la synthèse lui donne l'attaque. */
-  if(id==='psch'){g.gain.setValueAtTime(g.gain.value,t);g.gain.setTargetAtTime(0.0001,t+0.25,0.55);}
   s.connect(g);g.connect(master);
+  /* L'échantillon de crash monte lentement (0,3 s) et sonne sourd : on saute la montée, on coupe les graves
+     et on garde la fin ; la synthèse (voir voice) lui donne l'attaque et la longueur. */
+  if(id==='psch'){
+    const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=1800;
+    s.disconnect();s.connect(hp);hp.connect(g);
+    const v=g.gain.value;g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(v,t+0.006);g.gain.setTargetAtTime(0.0001,t+0.12,0.4);
+    s.start(t,0.2);s.stop(t+2);return true;
+  }
   s.start(t);
-  if(id==='psch')s.stop(t+2.2);
   return true;
+}
+/* Des bruits doux, pour jouer sans bruit de batterie (mode Mains) : brefs, ronds, jamais agressifs. */
+const SOFT={
+  tap:'Tap doux',bois:'Bois doux',pop:'Pop',bulle:'Bulle',brosse:'Brosse',cloche:'Clochette',souffle:'Souffle'
+};
+function softVoice(id,t,k){
+  const T=(f0,f1,dur,peak,type)=>tone(t,f0,f1,dur,peak*k,type);
+  const N=(dur,peak,opt)=>noise(t,dur,peak*k,opt);
+  switch(id){
+    case 'tap':    T(420,300,0.1,0.32);N(0.03,0.06,{bp:1500,q:0.8});return;
+    case 'bois':   T(760,720,0.14,0.28);T(1140,1100,0.07,0.1);return;
+    case 'pop':    T(260,110,0.12,0.4);return;
+    case 'bulle':  T(330,780,0.13,0.28);return;
+    case 'brosse': N(0.14,0.2,{bp:3200,q:0.5});return;
+    case 'cloche': T(1320,1320,0.6,0.16);T(1980,1980,0.4,0.07);T(3300,3300,0.2,0.03);return;
+    case 'souffle':N(0.22,0.14,{bp:2200,q:0.4});return;
+  }
 }
 function voice(id,t,vel){
   if(!ctx)return;
   const k=vel==null?1:vel;
+  if(SOFT[id]){softVoice(id,t,k);return;}
   if(state.sound==='kit'&&kitBufs&&(kitBufs[id]||id==='tim'&&kitBufs.doum)){
     sampleVoice(id,t,k);
-    if(id==='psch')synthVoice(id,t,k*0.85);
+    if(id==='psch')synthVoice(id,t,k*0.9);
     return;
   }
   synthVoice(id,t,k);
 }
+/* pour les tests : rend un son hors ligne (3 s) et donne sa crête et sa force par tranche de 0,25 s */
+window.__voiceRender=async(id,sound)=>{
+  if(!ensureAudio())return null;
+  const keep=[ctx,master,noiseBuf,state.sound];
+  const sr=44100,oc=new OfflineAudioContext(1,sr*3,sr);
+  ctx=oc;master=oc.createGain();master.gain.value=0.7;master.connect(oc.destination);
+  noiseBuf=oc.createBuffer(1,sr,sr);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  if(sound)state.sound=sound;
+  try{voice(id,0,1);}finally{}
+  const buf=await oc.startRendering();
+  [ctx,master,noiseBuf,state.sound]=keep;
+  const x=buf.getChannelData(0);let peak=0;const env=[];
+  for(let i=0;i<x.length;i++)peak=Math.max(peak,Math.abs(x[i]));
+  for(let i=0;i<12;i++){let q=0;for(let j=i*sr/4;j<(i+1)*sr/4;j++)q+=x[j]*x[j];env.push(Math.round(1000*Math.sqrt(q/(sr/4)))/1000);}
+  return {peak,env};
+};
 /* Les kits de sons : la batterie enregistrée, et des batteries de synthèse de styles différents. */
 const SOUNDS={synth:'Synthé',kit:'Batterie',rock:'Rock',jazz:'Jazz',electro:'Électro'};
 function synthVoice(id,t,k){
@@ -914,8 +953,8 @@ function synthVoice(id,t,k){
     case 'tchak': N(0.28,0.85,{bp:1800,q:0.5});N(0.12,0.45,{hp:4000});T(200,150,0.15,0.6,'triangle');return;
     case 'tss':   N(0.07,0.5,{hp:7000});return;
     case 'tchaa': N(0.6,0.42,{hp:6000});return;
-    case 'psch':  N(1.8,0.5,{hp:3500});N(0.5,0.3,{bp:7000,q:0.5});return;
-    case 'ding':  N(1.4,0.3,{bp:5200,q:1.4});N(0.04,0.3,{hp:7000});T(3400,3400,0.9,0.06);T(4980,4980,0.6,0.03);return;
+    case 'psch':  crashSynth(t,k,2.2,1,1);return;
+    case 'ding':  rideSynth(t,k,1.8,1,1);return;
   }
   if(st==='jazz')switch(id){ /* petite grosse caisse, caisse claire aux balais, toms accordés haut, cymbales douces */
     case 'poum':  T(95,58,0.35,0.7);return;
@@ -925,8 +964,8 @@ function synthVoice(id,t,k){
     case 'tchak': N(0.16,0.5,{bp:3200,q:0.4});T(260,220,0.08,0.22,'triangle');return;
     case 'tss':   N(0.05,0.3,{hp:9000});T(5200,5200,0.05,0.04);return;
     case 'tchaa': N(0.9,0.26,{bp:6200,q:2});T(4300,4300,0.6,0.03);return;
-    case 'psch':  N(2.2,0.32,{hp:3000});return;
-    case 'ding':  N(1.8,0.2,{bp:4600,q:1.6});N(0.03,0.18,{hp:8000});T(3100,3100,1.2,0.04);return;
+    case 'psch':  crashSynth(t,k,2.8,0.75,0.9);return;
+    case 'ding':  rideSynth(t,k,2.4,0.7,0.9);return;
   }
   if(st==='electro')switch(id){ /* boîte à rythmes : grosse caisse qui descend, caisse claire et charley secs */
     case 'poum':  T(160,42,0.9,1.15);return;
@@ -936,8 +975,8 @@ function synthVoice(id,t,k){
     case 'tchak': N(0.18,0.75,{hp:1500});T(330,180,0.1,0.5,'triangle');return;
     case 'tss':   N(0.03,0.5,{hp:9500});return;
     case 'tchaa': N(0.3,0.42,{hp:8500});return;
-    case 'psch':  N(1.0,0.4,{hp:5000});return;
-    case 'ding':  T(3600,3600,0.5,0.07);T(5350,5350,0.35,0.04);N(0.25,0.2,{bp:7000,q:2});return;
+    case 'psch':  crashSynth(t,k,1.2,1,1.25);return;
+    case 'ding':  rideSynth(t,k,0.9,0.9,1.1);return;
   }
   switch(id){
     case 'poum':  T(150,46,0.5,1.0);N(0.025,0.3,{bp:2800,q:0.8});break;
@@ -947,9 +986,47 @@ function synthVoice(id,t,k){
     case 'tchak': N(0.2,0.75,{bp:2300,q:0.6});N(0.07,0.4,{hp:5000});T(235,160,0.12,0.5,'triangle');break;
     case 'tss':   N(0.06,0.4,{hp:8000});break;
     case 'tchaa': N(0.45,0.36,{hp:6500});break;
-    case 'psch':  N(1.2,0.42,{hp:4200});N(0.35,0.25,{bp:9000,q:0.5});break;
-    case 'ding':  N(1.2,0.26,{bp:5000,q:1.4});N(0.04,0.25,{hp:7500});T(3300,3300,0.8,0.05);T(4900,4900,0.5,0.025);break;
+    case 'psch':  crashSynth(t,k,1.9,1,1);break;
+    case 'ding':  rideSynth(t,k,1.6,1,1);break;
   }
+}
+/* La crash : une attaque franche (le coup de baguette), puis un souffle large fait de bandes de bruit
+   qui s'éteignent à des vitesses différentes (les aigus d'abord), et quelques partiels métalliques
+   qui donnent le scintillement. len : durée, amp : force, bright : plus ou moins brillant. */
+function crashSynth(t,k,len,amp,bright){
+  /* enveloppe de cymbale : attaque en 4 ms, puis une décroissance lente (−34 dB à len), puis le silence */
+  const env=(g,peak,d)=>{g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+0.004);g.gain.exponentialRampToValueAtTime(peak*0.02,t+d);g.gain.exponentialRampToValueAtTime(0.0001,t+d+0.25);};
+  const band=(f,q,peak,d,hp)=>{
+    const s=ctx.createBufferSource();s.buffer=noiseBuf;s.loop=true;
+    const fl=ctx.createBiquadFilter();fl.type=hp?'highpass':'bandpass';fl.frequency.value=f;if(!hp)fl.Q.value=q;
+    const g=ctx.createGain();env(g,peak*amp*k,d);
+    s.connect(fl);fl.connect(g);g.connect(master);s.start(t,Math.random()*0.5);s.stop(t+d+0.3);
+  };
+  noise(t,0.06,0.55*amp*k,{hp:2200*bright});
+  [[3600,0.7,0.34,1],[5600,0.6,0.32,0.9],[8200,0.6,0.26,0.75],[11500,0.5,0.14,0.55]].forEach(([f,q,pk,d])=>band(f*bright,q,pk,len*d));
+  [3170,4270,5320,6890,8150].forEach(f=>{
+    const o=ctx.createOscillator(),g=ctx.createGain();o.type='square';o.frequency.value=f*bright;
+    env(g,0.01*amp*k,len*0.7);o.connect(g);g.connect(master);o.start(t);o.stop(t+len*0.7+0.3);
+  });
+}
+/* La ride : la recette classique des boîtes à rythmes (le métal de la TR-808) : six oscillateurs carrés
+   désaccordés, passés dans un filtre qui ne garde que les aigus, ce qui donne le « tching » métallique ;
+   plus l'attaque de la baguette (un petit bruit sec) et la cloche (deux notes pures qui sonnent plus longtemps). */
+function rideSynth(t,k,len,amp,bright){
+  const dec=(g,peak,d)=>{g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+0.003);g.gain.exponentialRampToValueAtTime(peak*0.2,t+d*0.45);g.gain.exponentialRampToValueAtTime(0.0001,t+d);};
+  const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=9500*bright;bp.Q.value=0.7;
+  const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=6500*bright;
+  const g=ctx.createGain();dec(g,0.85*amp*k,len);
+  bp.connect(hp);hp.connect(g);g.connect(master);
+  [205.3,304.4,369.6,522.7,540,800].forEach(f=>{
+    const o=ctx.createOscillator(),og=ctx.createGain();o.type='square';o.frequency.value=f*1.05;og.gain.value=1/6;
+    o.connect(og);og.connect(bp);o.start(t);o.stop(t+len+0.05);
+  });
+  noise(t,0.035,0.4*amp*k,{hp:5500*bright});
+  [[3350,0.1,0.9],[5020,0.05,0.6],[7110,0.03,0.4]].forEach(([f,pk,d])=>{
+    const o=ctx.createOscillator(),bg=ctx.createGain();o.type='sine';o.frequency.value=f*bright;
+    dec(bg,pk*amp*k,len*d);o.connect(bg);bg.connect(master);o.start(t);o.stop(t+len*d+0.05);
+  });
 }
 function clickSound(t,accent){
   if(!ctx)return;tone(t,accent?1900:1300,accent?1900:1300,0.05,0.4,'sine');}
@@ -2201,18 +2278,20 @@ const MN_OPTS=[
   {v:4,frac:'¼ temps',note:'doubles',kod:'ti-ri-ti-ri',tak:'ta-ka-di-mi',cnt:'1 é et a'},
   {v:0,frac:'1 → ¼',note:'change à chaque temps',kod:'ta · ti-ti · tri-o-let · ti-ri-ti-ri',tak:'ta · ta-di · ta-ki-da · ta-ka-di-mi',cnt:'1 · 2 et · 3 et a · 4 é et a'}
 ];
-const mn={on:false,view:'couloirs',sel:{l:2,r:1},sound:'tout',mode:'ensemble',pg:null,bs:{},barT:[],shown:null,mute:false,walk:false,midi:false,bar:0,beat:0,nextT:0,timer:0,raf:0,q:[],cur:-1,exp:{l:[],r:[]},st:null};
+const mn={on:false,view:'couloirs',sel:{l:2,r:1},sound:'tout',vox:{l:'doum',r:'tchak'},mode:'ensemble',pg:null,bs:{},barT:[],shown:null,mute:false,walk:false,midi:false,bar:0,beat:0,nextT:0,timer:0,raf:0,q:[],cur:-1,exp:{l:[],r:[]},st:null};
 /* Au-delà de 4 coups par temps : « Plus de coups », sans plafond musical (garde-fou : MN_MAX). */
 const MN_MAX=64;
 const mnArr=v=>v===-1?[0,0,0,0]:v===0?[1,2,3,4]:[v,v,v,v];
 const mnHand=h=>h==='l'?'gauche':'droite';
-function mnSave(){try{localStorage.setItem(MN_KEY,JSON.stringify({sel:mn.sel,sound:mn.sound,mode:mn.mode,view:mn.view}));}catch(e){}}
+const mnVoxOk=v=>typeof v==='string'&&(IDS.includes(v)||Object.prototype.hasOwnProperty.call(SOFT,v));
+function mnSave(){try{localStorage.setItem(MN_KEY,JSON.stringify({sel:mn.sel,sound:mn.sound,vox:mn.vox,mode:mn.mode,view:mn.view}));}catch(e){}}
 function mnLoad(){
   try{
     const o=JSON.parse(localStorage.getItem(MN_KEY)||'null');
     const ok=v=>Number.isInteger(v)&&v>=-1&&v<=MN_MAX;
     if(o&&o.sel&&ok(o.sel.l)&&ok(o.sel.r))mn.sel={l:o.sel.l,r:o.sel.r};
     if(o&&['ensemble','empiler','ancre'].includes(o.mode))mn.mode=o.mode;
+    if(o&&o.vox)['l','r'].forEach(h=>{if(mnVoxOk(o.vox[h]))mn.vox[h]=o.vox[h];});
     if(o&&['couloirs','orbites'].includes(o.view))mn.view=o.view;
     if(o&&['tout','clic','rien'].includes(o.sound))mn.sound=o.sound;
     else if(o&&o.model===false)mn.sound='clic';
@@ -2276,6 +2355,7 @@ function mnRender(){
   });
   mnRow('l');mnRow('r');mnDo();
   [...$('#mnModel').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===mn.sound)));
+  ['l','r'].forEach(h=>{const sel=$(h==='l'?'#mnVoxL':'#mnVoxR');if(sel&&sel.options.length&&sel.value!==mn.vox[h])sel.value=mn.vox[h];});
   [...$('#mnWay').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===mn.mode)));
   $('#mnWayTxt').textContent=MN_WAY[mn.mode];
   document.body.dataset.mnview=mn.view;
@@ -2350,7 +2430,7 @@ window.__mnExp=h=>{
 function mnTap(h,at){
   mnHit(h);
   if(!ensureAudio())return;
-  if(mn.sound==='clic'||(!mn.on&&mn.sound==='tout'))voice(h==='l'?'doum':'tchak',ctx.currentTime,0.9);
+  if(mn.sound==='clic'||(!mn.on&&mn.sound==='tout'))voice(mn.vox[h],ctx.currentTime,0.9);
   /* Test du jour : n'importe quel pad compte, une seule main joue. */
   mnJudge(mn.place?'r':h,at!=null?at:ctx.currentTime-latency());
 }
@@ -2662,7 +2742,7 @@ function mnTick(){
       if(mn.sound!=='rien'){
         clickSound(mn.nextT,b===0);
         const p0=mn.plan||{l:mn.sel.l,r:mn.sel.r};
-        [['l','doum'],['r','tchak']].forEach(([h,id])=>{const n=mnArr(p0[h])[b];for(let k=0;k<n;k++)voice(id,mn.nextT+k*beat/n,0.7);});
+        [['l',mn.vox.l],['r',mn.vox.r]].forEach(([h,id])=>{const n=mnArr(p0[h])[b];for(let k=0;k<n;k++)voice(id,mn.nextT+k*beat/n,0.7);});
       }
       mn.q.push({t:mn.nextT,count:b+1});
     }
@@ -2697,7 +2777,7 @@ function mnTick(){
         mn.bar++;
       }
       if(mn.sound!=='rien'&&!mn.mute&&state.click)clickSound(mn.nextT,b===0);
-      [['l','doum'],['r','tchak']].forEach(([h,id])=>{
+      [['l',mn.vox.l],['r',mn.vox.r]].forEach(([h,id])=>{
         const n=mnArr(mn.plan[h])[b];
         for(let k=0;k<n;k++){
           const t=mn.nextT+k*beat/n;
@@ -2806,6 +2886,18 @@ $('#mnHow').addEventListener('click',()=>{
   $('#mnHowOk').addEventListener('click',sheetClose);
 });
 $('#mnWay').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mn.mode=b.dataset.v;if(mn.mode!=='ensemble'){mn.walk=false;$('#mnWalk').checked=false;}mnSave();mnRender();if(mn.on){mnStop();mnPlay();}});
+/* un son par main : liste des fûts, puis des bruits doux */
+['l','r'].forEach(h=>{
+  const sel=$(h==='l'?'#mnVoxL':'#mnVoxR');
+  const opt=(v,t)=>'<option value="'+v+'">'+t+'</option>';
+  sel.innerHTML='<optgroup label="Batterie">'+DRUMS.map(d=>opt(d.id,d.name)).join('')+'</optgroup><optgroup label="Bruits doux">'+Object.entries(SOFT).map(([v,t])=>opt(v,t)).join('')+'</optgroup>';
+  sel.value=mn.vox[h];
+  sel.addEventListener('change',()=>{
+    if(!mnVoxOk(sel.value))return;
+    mn.vox[h]=sel.value;mnSave();
+    if(ensureAudio())voice(mn.vox[h],ctx.currentTime+0.02,0.85);
+  });
+});
 $('#mnModel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mn.sound=b.dataset.v;mnSave();mnRender();});
 $('#mnWalk').addEventListener('change',e=>{
   mn.walk=e.target.checked;
