@@ -1192,6 +1192,15 @@ body[data-tab="reglages"] .navbar{position:static}
 .mn-vox{gap:10px;flex-wrap:wrap;margin-top:8px}
 .fld{display:flex;flex-direction:column;gap:4px;flex:1 1 130px;min-width:0;font-size:13px;font-weight:600;color:var(--muted)}
 .fld select{min-width:0;min-height:44px;border:1px solid var(--edge);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px;padding:0 10px}
+/* Mots : dictée et mot pour plusieurs fûts */
+.tr-mode{margin-bottom:8px}
+.tr-say.dictee small{display:block;font:600 12px var(--f-mono);color:var(--ok);margin-top:2px;overflow-wrap:anywhere}
+.fd-pick .chip{border-left:6px solid var(--c)}
+.fd-res{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:2px 0 6px}
+.fd-res .fd-w{font:800 30px var(--f-display);letter-spacing:-.02em}
+.fd-res small{color:var(--muted);font-size:13px}
+.fd-res p{flex-basis:100%;margin:2px 0}
+.fd-sug .chip{font:800 16px var(--f-display);min-height:42px;padding:6px 16px}
 
 /* Rythme : écrire en jouant */
 .rh-fun{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 4px}
