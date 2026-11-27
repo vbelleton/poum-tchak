@@ -4004,8 +4004,8 @@ function gmSetRate(r){
   gmScore();
 }
 const gmRateNow=()=>gmSetRate(gm.drop?GM_DROP_RATE:gm.ffOn?GM_RATE_FF:gm.slowRate);
-/* Ralentir quand ça coince : 4 coups manqués sur les 6 derniers font perdre 10 % de vitesse, et la
-   jauge remonte un peu pour laisser le temps de se rattraper. 11 coups justes sur 12 la rendent. */
+/* Ralentir quand ça coince : 5 coups manqués sur les 8 derniers font perdre 10 % de vitesse, et la
+   jauge remonte un peu pour laisser le temps de se rattraper. 7 coups justes sur 8 la rendent (10 % à la fois). */
 function gmSlower(){
   if(gm.slowRate<=GM_RATE_MIN+1e-6)return false;
   gm.slowRate=Math.round((gm.slowRate-0.1)*10)/10;gm.minRate=Math.min(gm.minRate,gm.slowRate);
@@ -4020,11 +4020,11 @@ function gmAdapt(kind){
   if(!gm.slow||gm.chart.kind==='echo'||gm.ended)return;
   const R=gm.recent;R.push(kind==='miss'||kind==='extra'?0:1);
   if(R.length>12)R.shift();
-  const last=R.slice(-6);
-  if(last.filter(x=>!x).length>=4){
+  const last=R.slice(-8);
+  if(last.length>=8&&last.filter(x=>!x).length>=5){
     R.length=0;
     if(gmSlower())gmGaugeSet(gm.gauge+0.25);
-  }else if(gm.slowRate<1&&R.length>=12&&R.filter(Boolean).length>=11){R.length=0;gmFaster();}
+  }else if(gm.slowRate<1&&last.length>=8&&last.filter(Boolean).length>=7){R.length=0;gmFaster();}
 }
 /* Écoute puis rejoue : la vitesse ne change qu'entre deux manches, pour ne pas bouger sous les doigts. */
 function gmEchoAdapt(now){
