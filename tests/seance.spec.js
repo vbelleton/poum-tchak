@@ -11,7 +11,7 @@ test('la séance de 10 minutes passe par tous les écrans, puis le bilan donne u
   await page.locator('#ssCardGo').click();
   await etape(page, 1, 7);
   await expect(page.locator('#ssBar')).toBeVisible();
-  await expect(page.locator('.navbar .tabs')).toBeHidden(); // la séance remplace les onglets
+  await expect(page.locator('.navbar .phead')).toBeHidden(); // la séance remplace les onglets
   // étape 1 : Réglages, validée à la main
   await page.locator('#ssIntroGo').click();
   await expect(page.locator('#p-reglages')).toBeVisible();
@@ -100,7 +100,7 @@ test('la croix met la séance de côté : l\'accueil propose de la reprendre au 
   await page.locator('#play').click(); // on l'arrête
   await page.locator('#ssX').click();
   await expect(page.locator('#p-accueil')).toBeVisible();
-  await expect(page.locator('.navbar .tabs')).toBeVisible();
+  await expect(page.locator('.navbar .phead')).toBeVisible();
   await expect(page.locator('#ssCardT')).toHaveText('Continuer ma séance');
   await expect(page.locator('#ssCardS')).toContainText('Étape 2 sur 5');
   await page.locator('#ssCardGo').click();

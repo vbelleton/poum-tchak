@@ -97,7 +97,9 @@ body[data-tab="rythme"] .stage,body[data-tab="pratique"] .stage,body[data-tab="e
 .ac-help{margin-top:14px}
 .rg-h{font:800 17px var(--f-display);margin:18px 0 4px}
 .rg-h:first-of-type{margin-top:4px}
-body[data-tab="accueil"] .stage,body[data-tab="reglages"] .stage,body[data-tab="jeux"] .stage,body[data-tab="parcours"] .stage{display:none}
+/* Les pads restent en haut partout ; le grand mot ne sert que là où l'on compose et joue un rythme. */
+body[data-tab="accueil"] .stage .top,body[data-tab="reglages"] .stage .top,body[data-tab="jeux"] .stage .top,body[data-tab="parcours"] .stage .top{display:none}
+body[data-tab="accueil"] .stage .kit,body[data-tab="reglages"] .stage .kit,body[data-tab="jeux"] .stage .kit,body[data-tab="parcours"] .stage .kit{margin-top:0}
 body:not([data-tab="reglages"]) .foot{display:none}
 .panel{margin:0}
 .panel>.first{margin-top:4px}
@@ -866,7 +868,7 @@ body:has(#kitView:not([hidden])) .dock,body.mn-live .dock{bottom:0;padding-botto
 .gm-more>summary::after{content:"›";font-size:22px;line-height:1;transition:transform .15s;color:var(--muted)}
 .gm-more[open]>summary::after{transform:rotate(90deg)}
 /* Mode simple : on ne garde que Jouer, Parcours et Réglages */
-html[data-simple] #g-creer,html[data-simple] #g-apprendre ~ #g-creer,html[data-simple] #t-mains,html[data-simple] #t-pratique,html[data-simple] #t-mots,html[data-simple] #t-rythme,html[data-simple] #t-ecoute,html[data-simple] .ac-tile[data-go="rythme"],html[data-simple] .ac-tile[data-go="kit"]{display:none!important}
+html[data-simple] #g-rythme,html[data-simple] .ac-more,html[data-simple] .ac-tiles{display:none!important}
 .wl-steps{margin:8px 0 0;padding-left:20px;font-size:15px;line-height:1.45}
 .wl-steps li{margin:2px 0}
 .gm-mine{margin:14px 0 4px}
@@ -1067,7 +1069,7 @@ body.pc-les.mn-live #pcBar{display:none}
 /* ===== La séance du jour : barre en haut (à la place des onglets) et carte de l'accueil ===== */
 .ss-bar{height:var(--nav-h);display:flex;align-items:center;gap:8px;padding:0 8px}
 .ss-bar[hidden]{display:none}
-body.ss-on .navbar .tabs{display:none}
+body.ss-on .navbar .phead{display:none}
 .ss-x{appearance:none;border:0;background:none;color:var(--muted);width:36px;height:36px;border-radius:10px;display:grid;place-items:center;cursor:pointer;flex:none}
 .ss-x svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 .ss-dots{appearance:none;border:0;background:none;padding:0;flex:1;min-width:0;display:flex;align-items:center;gap:4px;cursor:pointer;overflow:hidden}
@@ -1188,7 +1190,6 @@ body.fs-on .grp[aria-current=page]:not(#g-cherche) svg{background:transparent;co
 .tabs [role=tab][aria-selected=true]{color:var(--ink)}
 .tabs [role=tab][aria-selected=true]::after{content:"";position:absolute;left:12px;right:12px;bottom:4px;height:3px;border-radius:3px;background:var(--acc)}
 body[data-tab="reglages"] .navbar,body[data-tab="reglages"] .navbar+.bnav{border-bottom:0}
-body[data-tab="reglages"] .navbar .tabs{display:none}
 body[data-tab="reglages"] .navbar{position:static}
 .mn-vox{gap:10px;flex-wrap:wrap;margin-top:8px}
 .fld{display:flex;flex-direction:column;gap:4px;flex:1 1 130px;min-width:0;font-size:13px;font-weight:600;color:var(--muted)}
@@ -1214,3 +1215,30 @@ body[data-tab="reglages"] .navbar{position:static}
 @keyframes rh-pop{0%{transform:scale(.8)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){#grid .cell.pop{animation:none}}
 .rh-all{width:100%;margin-top:12px}
+
+/* Navigation à un seul niveau : un titre en haut (avec Retour pour les exercices), cinq pages en bas. */
+.phead{display:flex;align-items:center;gap:6px;height:var(--nav-h);padding-inline:6px}
+.ph-brand{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.1}
+.ph-logo{font:800 20px/1.1 var(--f-display);letter-spacing:-.01em;color:var(--acc);white-space:nowrap}
+.ph-t{min-width:0;margin:0;font:700 13px/1.2 var(--f-body,inherit);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none;text-transform:none;letter-spacing:0}
+.ph-back{appearance:none;border:0;background:var(--acc-soft);color:var(--acc);border-radius:999px;height:38px;padding:0 14px 0 8px;display:flex;align-items:center;gap:2px;font-weight:800;font-size:15px;cursor:pointer;touch-action:manipulation;flex:none}
+.ph-back svg,.ph-q svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ph-q{appearance:none;border:0;background:transparent;color:var(--ink);border-radius:999px;width:44px;height:44px;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;flex:none}
+.ph-q[aria-current=page]{background:var(--acc-soft);color:var(--acc)}
+.ac-more{margin:22px 0 10px}
+.ac-tiles .ac-tile:nth-child(5) svg{background:var(--c-tss,var(--acc))}
+.ph-snd{position:relative;flex:none}
+.ph-sb{width:auto;padding:0 10px;gap:4px;display:flex;font-weight:700;font-size:13px;border:1px solid var(--line);height:38px}
+.ph-sb svg{width:20px;height:20px}
+.ph-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);padding:6px;display:flex;flex-direction:column;min-width:150px}
+.ph-pop[hidden]{display:none}
+.ph-pop button{appearance:none;border:0;background:transparent;text-align:left;font-weight:700;font-size:16px;padding:12px 14px;border-radius:10px;color:var(--ink);cursor:pointer}
+.ph-pop button[aria-pressed=true]{background:var(--acc-soft);color:var(--acc)}
+.ph-back{padding:0 12px 0 6px}
+@media (max-width:360px){.ph-back span{display:none}.ph-back{padding:0 8px}}
+/* Le titre est déjà dans le bandeau : au repos, le grand mot invite à toucher un pad. */
+.word.is-title{font-size:0}
+.word.is-title::after{content:"Touche un pad pour l'entendre";font:600 16px/1.6 var(--f-body);color:var(--muted)}
+/* La recherche s'ouvre sous le bandeau du haut, qui reste utilisable (loupe pour fermer). */
+body.fs-on .navbar{z-index:41}
+.fs{top:calc(env(safe-area-inset-top,0px) + var(--nav-h) + 1px)}

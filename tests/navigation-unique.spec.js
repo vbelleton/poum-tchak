@@ -19,9 +19,9 @@ test('Recherche : la barre du bas reste visible et utilisable', async ({ page })
   const r = await page.evaluate(() => { const a = document.querySelector('#fsBox').getBoundingClientRect(), b = document.querySelector('.bnav').getBoundingClientRect(); return [a.bottom, b.top]; });
   expect(r[0]).toBeLessThanOrEqual(r[1] + 1);
   await expect(page.locator('#g-cherche')).toHaveAttribute('aria-current', 'page');
-  await page.locator('#g-apprendre').click();
+  await page.locator('#g-parcours').click();
   await expect(page.locator('#fsBox')).toBeHidden();
-  await expect(page.locator('#g-apprendre')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#g-parcours')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#g-cherche')).not.toHaveAttribute('aria-current', 'page');
   await page.locator('#g-cherche').click();
   await page.locator('#g-cherche').click();

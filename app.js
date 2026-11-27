@@ -716,7 +716,10 @@ const gmStars=p=>p>=95?3:p>=80?2:p>=60?1:0;
 //#pure-end
 
 const TAB_NAMES=['accueil','jeux','parcours','mains','pratique','mots','rythme','ecoute','reglages'];
-const TAB_GROUP={accueil:'jouer',jeux:'jouer',parcours:'apprendre',mains:'apprendre',pratique:'apprendre',mots:'apprendre',rythme:'creer',ecoute:'creer',reglages:'reglages'};
+/* Un seul niveau : cinq pages dans la barre du bas, les autres exercices s'ouvrent depuis l'Accueil avec « Retour ». */
+const TAB_MAIN=['accueil','parcours','jeux','rythme','reglages'];
+let tabFrom='accueil';
+const TAB_TITLE={accueil:'Accueil',jeux:'Jeux',parcours:'Parcours',mains:'Mes deux mains',pratique:"M'entraîner",mots:'Les mots du rythme',rythme:'Rythme',ecoute:'Écouter',reglages:'Réglages'};
 const $=(s,r=document)=>r.querySelector(s);
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;};
 const M=()=>METERS[state.meter];
@@ -1146,7 +1149,7 @@ function showWord(ids,lv){
   if(!key)return;
   const list=key.split('+');
   const w=showLevel(comboWord(dict,list),lv||2);
-  wordEl.textContent=w;kvWordEl.textContent=w;
+  wordEl.textContent=w;kvWordEl.textContent=w;wordEl.classList.remove('is-title');
   wsubEl.textContent=list.length>1?list.map(W).join(' + '):'';
   wordEl.classList.add('hot');kvWordEl.classList.add('hot');
   clearTimeout(wordTimer);wordTimer=setTimeout(()=>{wordEl.classList.remove('hot');kvWordEl.classList.remove('hot');},420);
@@ -1156,7 +1159,7 @@ function showWord(ids,lv){
 let titleTimer=null;
 function backToTitle(){
   if(state.playing||(typeof mn!=='undefined'&&mn.on)){titleTimer=setTimeout(backToTitle,4000);return;}
-  wordEl.textContent='Poum Tchak';wsubEl.textContent='';
+  wordEl.textContent='Poum Tchak';wsubEl.textContent='';wordEl.classList.add('is-title');
 }
 function flash(ids,lv){lightIcons(ids);showWord(ids,lv);}
 /* Plusieurs fûts touchés en même temps (moins de 60 ms d'écart) forment une seule frappe. */
@@ -3045,23 +3048,23 @@ const TABS=TAB_NAMES;
 function showTab(name,focus){
   if(!TABS.includes(name))name='accueil';
   state.tab=name;document.body.dataset.tab=name;
-  const grp=TAB_GROUP[name];grpLast[grp]=name;
-  document.querySelectorAll('.grp').forEach(g=>{if(g.dataset.g===grp)g.setAttribute('aria-current','page');else g.removeAttribute('aria-current');});
+  const main=TAB_MAIN.includes(name);
+  if(main)tabFrom=name;
+  document.querySelectorAll('.grp').forEach(g=>{if(g.dataset.t===(main?name:tabFrom))g.setAttribute('aria-current','page');else g.removeAttribute('aria-current');});
+  $('#pgBack').hidden=main;$('#pgT').textContent=TAB_TITLE[name];
   gmHalt();
   if(name!=='mains')mnStop();
   else requestAnimationFrame(()=>{mnCol=null;mnLanes();});
   TABS.forEach(t=>{
-    const on=t===name,b=$('#t-'+t);
-    b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;b.hidden=TAB_GROUP[t]!==grp;
-    $('#p-'+t).hidden=!on;
+    $('#p-'+t).hidden=t!==name;
   });
   if(name==='parcours')requestAnimationFrame(()=>pcScrollCur());
   if(ssReady)ssRender();
   /* Mesure, balancement, sons et modèles : les mêmes réglages en Rythme et en Pratique. */
   const slot=$('#slot-'+name);
   if(slot&&!slot.contains($('#rhythmCtl')))slot.appendChild($('#rhythmCtl'));
-  if(focus)$('#t-'+name).focus({preventScroll:true});
-  document.title=$('#t-'+name).textContent+' · Poum Tchak : apprendre la batterie';
+  if(focus)$('#pgT').focus({preventScroll:true});
+  document.title=TAB_TITLE[name]+' · Poum Tchak : apprendre la batterie';
   /* un lien de partage (#g=…) attend d'être lu : on n'y touche pas */
   {const h=location.hash.slice(1);if(!h||TAB_NAMES.includes(h)){try{history.replaceState(null,'','#'+name);}catch(e){}}}
   /* chaque rubrique s'ouvre par son début, sans animation */
@@ -3069,17 +3072,8 @@ function showTab(name,focus){
   if(name==='accueil')acRender();
   save();
 }
-const grpLast={};
-$('.groups').addEventListener('click',e=>{const g=e.target.closest('.grp');if(!g||!g.dataset.g)return;const k=g.dataset.g;fsClose(true);showTab(grpLast[k]||TABS.find(t=>TAB_GROUP[t]===k));});
-$('.tabs').addEventListener('click',e=>{const b=e.target.closest('[role=tab]');if(b)showTab(b.id.slice(2));});
-$('.tabs').addEventListener('keydown',e=>{
-  const L=TABS.filter(t=>TAB_GROUP[t]===TAB_GROUP[state.tab]&&$('#t-'+t).offsetParent!==null),i=L.indexOf(state.tab);let j=-1;
-  if(e.key==='ArrowRight')j=(i+1)%L.length;
-  else if(e.key==='ArrowLeft')j=(i+L.length-1)%L.length;
-  else if(e.key==='Home')j=0;
-  else if(e.key==='End')j=L.length-1;
-  if(j>=0){e.preventDefault();showTab(L[j],true);}
-});
+$('.groups').addEventListener('click',e=>{const g=e.target.closest('.grp');if(!g||!g.dataset.t)return;fsClose(true);showTab(g.dataset.t);});
+$('#pgBack').addEventListener('click',()=>showTab(tabFrom));
 
 /* ---------- Commandes ---------- */
 const meterSeg=$('#meterSeg');
@@ -3109,6 +3103,12 @@ function setSound(v,quiet){
     else{state.sound='synth';updateControls();smsg('Les sons de batterie n\'ont pas pu être chargés, retour à la synthèse.',true);}
   });
 }
+/* Le son, toujours à portée dans le bandeau du haut. */
+function sndClose(){$('#sndPop').hidden=true;$('#sndBtn').setAttribute('aria-expanded','false');}
+$('#sndBtn').addEventListener('click',e=>{e.stopPropagation();const o=$('#sndPop').hidden;$('#sndPop').hidden=!o;$('#sndBtn').setAttribute('aria-expanded',String(o));});
+$('#sndPop').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();setSound(b.dataset.v);sndClose();});
+document.addEventListener('click',e=>{if(!$('#sndPop').hidden&&!e.target.closest('.ph-snd'))sndClose();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sndPop').hidden){sndClose();$('#sndBtn').focus();}});
 $('#soundSeg').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   setSound(b.dataset.v);
@@ -5758,7 +5758,8 @@ function updateControls(){
   });
   [...$('#solfSeg').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===state.solf)));
   [...$('#brushSeg').children].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.v===state.brush)));
-  [...$('#soundSeg').children,...$('#rgSound').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===state.sound)));
+  $('#sndBtnT').textContent=SOUNDS[state.sound]||'Son';
+  [...$('#soundSeg').children,...$('#rgSound').children,...$('#sndPop').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===state.sound)));
   [...$('#kvSound').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===state.sound)));
   if(kvOpen&&$('#kvPat').value!==(state.pattern||''))fillKitPat();
   [...patHost.children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===state.pattern)));
@@ -7696,14 +7697,13 @@ function fsPath(el,tab){
   for(let d=el.closest('details');d;d=d.parentElement&&d.parentElement.closest('details')){
     const s=d.querySelector(':scope>summary');if(s&&!s.contains(el))parts.unshift(fsSumLabel(s));
   }
-  const g=$('#g-'+TAB_GROUP[tab]),T=$('#t-'+tab);
-  return [g&&g.textContent.trim(),T&&T.textContent.trim(),...parts].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).join(' › ');
+  return [TAB_MAIN.includes(tab)?'':'Accueil',TAB_TITLE[tab],...parts].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).join(' › ');
 }
 function fsIndex(){
   const out=[],seen=new Set();
   const add=(t,k,go,el,tab,prio)=>{
     const key=FS_NORM(t)+'|'+tab;if(seen.has(key))return;seen.add(key);
-    out.push({t,k:k||'',go,tab,prio,path:el?fsPath(el,tab):(()=>{const g=$('#g-'+TAB_GROUP[tab]);return (g?g.textContent.trim()+' › ':'')+$('#t-'+tab).textContent.trim();})(),n:FS_NORM(t),nk:FS_NORM(k)});
+    out.push({t,k:k||'',go,tab,prio,path:el?fsPath(el,tab):[TAB_MAIN.includes(tab)?'':'Accueil',TAB_TITLE[tab]].filter(Boolean).join(' › '),n:FS_NORM(t),nk:FS_NORM(k)});
   };
   FS_LIST.forEach(x=>{
     if(x.go.startsWith('tab:')){const tab=x.go.slice(4);if(TABS.includes(tab))add(x.t,x.k,x.go,null,tab,2);return;}
@@ -7711,7 +7711,7 @@ function fsIndex(){
     const p=el.closest('.panel');if(!p)return;
     add(x.t,x.k,x.go,el,p.id.slice(2),2);
   });
-  TABS.forEach(tab=>add($('#t-'+tab).textContent.trim(),'page',('tab:'+tab),null,tab,1));
+  TABS.forEach(tab=>add(TAB_TITLE[tab],'page',('tab:'+tab),null,tab,1));
   document.querySelectorAll('.panel h3, .panel .lab, .panel details>summary, .panel button.btn, .panel button.tog, .panel .ac-tile b').forEach(el=>{
     if(fsGone(el))return;
     let t=el.tagName==='SUMMARY'?fsSumLabel(el):el.textContent.replace(/\s+/g,' ').trim();
@@ -7760,7 +7760,7 @@ function fsOpen(q){
   fsAll=fsIndex();
   fsFrom=document.activeElement;
   const box=$('#fsBox');box.hidden=false;document.body.classList.add('fs-on');
-  [...document.body.children].forEach(c=>{if(c!==box&&c.tagName!=='SCRIPT'&&c.id!=='prToast'&&!c.classList.contains('bnav'))c.inert=true;});
+  [...document.body.children].forEach(c=>{if(c!==box&&c.tagName!=='SCRIPT'&&c.id!=='prToast'&&!c.classList.contains('bnav')&&!c.classList.contains('navbar'))c.inert=true;});
   $('#g-cherche').setAttribute('aria-current','page');$('#g-cherche').setAttribute('aria-expanded','true');
   $('#fsQ').value=q||'';fsRender();
   setTimeout(()=>$('#fsQ').focus(),30);

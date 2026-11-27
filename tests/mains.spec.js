@@ -150,7 +150,7 @@ test.describe('Mains', () => {
     await ouvrir(page);
     await page.locator('#play').click();
     await expect(page.locator('#play')).toContainText('Stop');
-    await expect(page.locator('.tabs')).toBeHidden();
+    await expect(page.locator('.phead')).toBeHidden();
     await page.locator('#play').click();
     await expect(page.locator('#play')).toContainText('Jouer');
     await rubrique(page, 'Rythme');
@@ -390,7 +390,7 @@ test.describe('Mains : vue de jeu', () => {
     await page.locator('#bpmIn').press('Enter');
     await page.locator('#mnColR .mn-opt[data-v="2"]').click();
     await page.locator('#play').click();
-    await expect(page.locator('.tabs')).toBeHidden(); // pendant le jeu, seulement l'essentiel
+    await expect(page.locator('.phead')).toBeHidden(); // pendant le jeu, seulement l'essentiel
     await expect(page.locator('.stage')).toBeHidden();
     await expect(page.locator('#kit')).toBeHidden();
     const y = () => page.evaluate(() => {
@@ -412,7 +412,7 @@ test.describe('Mains : vue de jeu', () => {
     ]);
     expect(stat).toBeLessThanOrEqual(pad);
     await page.locator('#play').click();
-    await expect(page.locator('.tabs')).toBeVisible();
+    await expect(page.locator('.phead')).toBeVisible();
   });
 });
 

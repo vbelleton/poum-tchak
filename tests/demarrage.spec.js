@@ -1,33 +1,34 @@
 const { test, expect, rubrique, memoire } = require('./outils/base');
 
 test.describe('Démarrage et rubriques', () => {
-  test("la page s'ouvre sur l'accueil : une leçon à reprendre et quatre portes", async ({ page }) => {
+  test("la page s'ouvre sur l'accueil : une leçon à reprendre, cinq boutons en bas, les exercices en tuiles", async ({ page }) => {
     await page.goto('index.html');
-    await expect(page.getByRole('tab', { name: 'Accueil', exact: true })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('#g-jouer')).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('.grp')).toHaveText(['Jouer', 'Apprendre', 'Créer', 'Réglages', 'Chercher']);
-    await expect(page.locator('.stage')).toBeHidden();
+    await expect(page.locator('#pgT')).toHaveText('Accueil');
+    await expect(page.locator('#g-accueil')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.grp')).toHaveText(['Accueil', 'Parcours', 'Jeux', 'Rythme', 'Réglages']);
+    await expect(page.locator('#pgBack')).toBeHidden();
+    await expect(page.locator('.stage .top')).toBeHidden(); // les pads restent, sans le grand mot;
     await expect(page.locator('.dock')).toBeHidden();
     await expect(page.locator('#acContT')).toHaveText('Main droite seule : 1 coup par temps');
-    await expect(page.locator('.ac-tile')).toHaveCount(4);
-    // seules les pages de la partie ouverte sont proposées
-    await expect(page.locator('.tabs [role=tab]:visible')).toHaveText(['Accueil', 'Jeux']);
-    await page.locator('.ac-tile', { hasText: 'Jouer un chant' }).click();
-    await expect(page.locator('#p-jeux')).toBeVisible();
-    await page.locator('#g-jouer').click();
-    await page.getByRole('tab', { name: 'Accueil', exact: true }).click();
+    await expect(page.locator('.ac-tile')).toHaveCount(5);
+    await page.locator('.ac-tile', { hasText: 'Mes deux mains' }).click();
+    await expect(page.locator('#p-mains')).toBeVisible();
+    await expect(page.locator('#pgBack')).toBeVisible();
+    await page.locator('#pgBack').click();
+    await expect(page.locator('#p-accueil')).toBeVisible();
     // « Continuer » lance directement la leçon du parcours
     await page.locator('#acCont').click();
     await expect(page.locator('#p-mains')).toBeVisible();
-    await expect(page.locator('#g-apprendre')).toHaveAttribute('aria-current', 'page');
   });
 
-  test('chaque grande partie rouvre sa dernière page', async ({ page }) => {
+  test('un exercice ouvert depuis une page y revient avec Retour, sans page dans la page', async ({ page }) => {
     await rubrique(page, 'Mots');
-    await page.locator('#g-creer').click();
-    await expect(page.locator('.tabs [role=tab]:visible')).toHaveText(['Rythme', 'Écoute']);
-    await page.locator('#g-apprendre').click();
-    await expect(page.locator('#p-mots')).toBeVisible();
+    await expect(page.locator('#g-accueil')).toHaveAttribute('aria-current', 'page');
+    await page.locator('#pgBack').click();
+    await expect(page.locator('#p-accueil')).toBeVisible();
+    await page.locator('#g-jeux').click();
+    await expect(page.locator('#p-jeux')).toBeVisible();
+    await expect(page.locator('#pgBack')).toBeHidden();
   });
 
   test('Réglages : le son de la batterie suit celui de la grille', async ({ page }) => {
@@ -42,7 +43,7 @@ test.describe('Démarrage et rubriques', () => {
   test("la grille garde le rythme rock par défaut, sans erreur", async ({ page }) => {
     await expect(page).toHaveTitle(/Poum Tchak/);
     await expect(page.locator('#kit .ic')).toHaveCount(10);
-    await expect(page.getByRole('tab', { name: 'Rythme' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#pgT')).toHaveText('Rythme');
     await expect(page.locator('#patterns [data-v="rock"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#grid .cell')).toHaveCount(10 * 16);
     await expect(page.locator('#txtPhrase')).toHaveValue(/^pouts \. tss \. tchats/);
@@ -56,21 +57,6 @@ test.describe('Démarrage et rubriques', () => {
       await expect(page.locator(panneau)).toBeVisible();
       await expect(page.locator('.panel:visible')).toHaveCount(1);
     }
-  });
-
-  test('les flèches du clavier passent d\'un onglet à l\'autre dans la partie ouverte', async ({ page }) => {
-    await rubrique(page, 'Parcours');
-    await page.getByRole('tab', { name: 'Parcours' }).focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Mains' })).toBeFocused();
-    await expect(page.locator('#p-mains')).toBeVisible();
-    await page.keyboard.press('End');
-    await expect(page.getByRole('tab', { name: 'Mots' })).toHaveAttribute('aria-selected', 'true');
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Parcours' })).toHaveAttribute('aria-selected', 'true');
-    await page.keyboard.press('ArrowLeft');
-    await expect(page.getByRole('tab', { name: 'Mots' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('[role=tab][tabindex="0"]')).toHaveCount(1);
   });
 
   test('la rubrique ouverte est retrouvée au rechargement', async ({ page }) => {
@@ -127,7 +113,7 @@ test.describe('Menu et batterie du haut', () => {
     }
     await rubrique(page, 'Mots');
     await page.evaluate(() => window.scrollTo(0, 800));
-    await page.getByRole('tab', { name: 'Pratique', exact: true }).click();
+    await rubrique(page, 'Pratique');
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
@@ -139,7 +125,7 @@ test.describe('Menu et batterie du haut', () => {
     await rubrique(page, 'Mots');
     await page.evaluate(() => window.scrollTo(0, 800));
     expect((await places(page)).menu).toBe(0);
-    await expect(page.locator('.tabs')).toBeInViewport();
+    await expect(page.locator('.phead')).toBeInViewport();
   });
 });
 
@@ -179,7 +165,7 @@ test.describe('Accueil, référencement et liens', () => {
     expect(new URL(page.url()).hash).toBe('#jeux');
     await page.goto('index.html#mains');
     await page.reload();
-    await expect(page.getByRole('tab', { name: 'Mains', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#pgT')).toHaveText('Mes deux mains');
   });
 
   test('le solfège renvoie vers ses références, avec des liens externes annoncés', async ({ page }) => {
