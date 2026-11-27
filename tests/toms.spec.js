@@ -6,7 +6,7 @@ test('le tom aigu a sa ligne dans la grille, son mot, et il est gardé', async (
   await expect(page.locator('#grid .cell[data-id="tim"]')).toHaveCount(16);
   await cellule(page, 'tim', 2).click();
   await expect(cellule(page, 'tim', 2)).toHaveClass(/\blv[123]\b/);
-  await expect.poll(async () => (await memoire(page)).bars?.[0]?.split(';').length).toBe(8);
+  await expect.poll(async () => (await memoire(page)).bars?.[0]?.split(';').length).toBe(9);
   await page.reload();
   await expect(cellule(page, 'tim', 2)).toHaveClass(/\blv[123]\b/);
 });

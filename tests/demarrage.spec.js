@@ -41,10 +41,10 @@ test.describe('Démarrage et rubriques', () => {
 
   test("la grille garde le rythme rock par défaut, sans erreur", async ({ page }) => {
     await expect(page).toHaveTitle(/Poum Tchak/);
-    await expect(page.locator('#kit .ic')).toHaveCount(8);
+    await expect(page.locator('#kit .ic')).toHaveCount(9);
     await expect(page.getByRole('tab', { name: 'Rythme' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#patterns [data-v="rock"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#grid .cell')).toHaveCount(8 * 16);
+    await expect(page.locator('#grid .cell')).toHaveCount(9 * 16);
     await expect(page.locator('#txtPhrase')).toHaveValue(/^pouts \. tss \. tchats/);
     await expect(page.locator('#bpmIn')).toHaveValue('100');
     await expect(page.locator('#tempoRead')).toHaveText('100 BPM · 4/4');

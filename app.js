@@ -10,14 +10,17 @@ const DRUMS=[
   {id:'toum', name:'Tom basse',         short:'Tom basse',     abbr:'Tom basse'},
   {id:'tss',  name:'Charleston fermé',  short:'Charley',       abbr:'Charley'},
   {id:'tchaa',name:'Charleston ouvert', short:'Charley ouvert',abbr:'Ch. ouvert'},
-  {id:'psch', name:'Crash',             short:'Crash',         abbr:'Crash'}
+  {id:'psch', name:'Crash',             short:'Crash',         abbr:'Crash'},
+  {id:'ding', name:'Ride',              short:'Ride',          abbr:'Ride'}
 ];
 const IDS=DRUMS.map(d=>d.id);
-/* Ordre des lignes d'un rythme gardé en texte (lien, mémoire). Le tom aigu est venu après :
-   il est rangé à la fin, et un ancien rythme sans lui se lit toujours. */
-const PACK_IDS=['poum','tchak','doum','toum','tss','tchaa','psch','tim'];
+/* Ordre des lignes d'un rythme gardé en texte (lien, mémoire). Le tom aigu puis la ride sont venus après :
+   ils sont rangés à la fin, et un ancien rythme sans eux (7 ou 8 lignes) se lit toujours. */
+const PACK_IDS=['poum','tchak','doum','toum','tss','tchaa','psch','tim','ding'];
 const PACK_OLD=7;
-const ROWS=['psch','tchaa','tss','tchak','tim','doum','toum','poum'];
+/* les fûts arrivés après les autres : absents des anciens rythmes gardés, ils restent vides */
+const LATE=new Set(['tim','ding']);
+const ROWS=['psch','ding','tchaa','tss','tchak','tim','doum','toum','poum'];
 const METERS={
   '44':{label:'4/4',steps:16,perBeat:4,beats:4,line:8,count:['1','e','&','a']},
   '34':{label:'3/4',steps:12,perBeat:4,beats:3,line:8,count:['1','e','&','a']},
@@ -35,6 +38,7 @@ const COMBOS_DEFAULT={
   'toum+tss':'touts','toum+tchaa':'tchaou','toum+psch':'touch',
   'tss+tchaa':'tsch','tss+psch':'psts','tchaa+psch':'pschaa',
   'poum+tim':'pim','tchak+tim':'tchim',
+  'poum+ding':'bing','tchak+ding':'tchding',
   'poum+tchak+tss':'patch','poum+tchak+tchaa':'patchaa','poum+tchak+psch':'pouf','tchak+tss+psch':'pschats'
 };
 function defaultEntries(){
@@ -48,6 +52,7 @@ function defaultEntries(){
     s('tss','tss','Beatbox'),s('ts','tss','Beatbox'),
     s('tchaa','tchaa','Dérivé de tchak'),s('tcha','tchaa','Autre graphie'),s('tsss','tchaa','Beatbox'),
     s('psch','psch','Beatbox (psh)'),s('psh','psch','Beatbox'),s('crash','psch','Nom de la cymbale'),
+    s('ding','ding','Le son de la ride'),s('ride','ding','Nom de la cymbale'),s('ting','ding','Cloche de la ride'),
     ...Object.entries(COMBOS_DEFAULT).map(([k,v])=>({w:v,ids:k.split('+'),src:"Mot de départ de l'appli"}))
   ];
 }
@@ -105,7 +110,7 @@ function gridFromStr(o,m,old){
   const g=emptyGrid(m);
   for(const d of DRUMS){
     const str=o[d.id];
-    if(str===undefined&&d.id==='tim')continue;
+    if(str===undefined&&LATE.has(d.id))continue;
     if(typeof str!=='string'||str.length!==m.steps)return null;
     for(let i=0;i<m.steps;i++){
       const v=str.charCodeAt(i)-48;
@@ -396,7 +401,7 @@ function packGrid(g,m){return PACK_IDS.map(id=>g[id].slice(0,m.steps).map(v=>v|0
 function unpackGrid(str,m){
   if(typeof str!=='string')return null;
   const parts=str.split(';');
-  if(parts.length!==PACK_IDS.length&&parts.length!==PACK_OLD)return null;
+  if(parts.length<PACK_OLD||parts.length>PACK_IDS.length)return null;
   const g=emptyGrid(m);
   for(let k=0;k<parts.length;k++){
     if(parts[k].length!==m.steps)return null;
@@ -425,13 +430,13 @@ function sanitizeGrooves(arr){
 /* Jeux : la partition d'une partie, tirée d'un rythme. Ce que le joueur frappe ne sort que s'il le
    frappe ; le reste (accompagnement) et le clic sont joués par l'appli. */
 const GM_LANES={
-  couloirs:[{ids:['poum']},{ids:['tchak']},{ids:['tss','tchaa']},{ids:['tim','doum','toum','psch']}],
+  couloirs:[{ids:['poum']},{ids:['tchak']},{ids:['tss','tchaa','ding']},{ids:['tim','doum','toum','psch']}],
   rebonds:[{ids:['poum']},{ids:['tchak']}],
   orbite:[{ids:[]}],
   ecoute:[{ids:['poum']},{ids:['tchak']}],
   /* réalité virtuelle : un pad par fût, comme sur une vraie batterie (grosse caisse à la gâchette ou à la pédale MIDI) */
-  vr:[{ids:['poum']},{ids:['tchak']},{ids:['tss','tchaa']},{ids:['doum']},{ids:['toum']},{ids:['psch']},{ids:['tim']}]
-  /* le tom aigu est venu après : couloir 6, pour que les numéros des autres ne changent pas */
+  vr:[{ids:['poum']},{ids:['tchak']},{ids:['tss','tchaa']},{ids:['doum']},{ids:['toum']},{ids:['psch']},{ids:['tim']},{ids:['ding']}]
+  /* le tom aigu puis la ride sont venus après : couloirs 6 et 7, pour que les numéros des autres ne changent pas */
 };
 const GM_LEVELS={facile:'Peu',moyen:'Moyen',difficile:'Beaucoup'};
 const GM_LV_TXT={facile:'peu de notes',moyen:'notes moyennes',difficile:'beaucoup de notes'};
@@ -510,7 +515,7 @@ function gmUnzip(buf){
 /* Correction en direct d'une partition transcrite : un batteur n'a que deux mains. Quand plus de deux
    frappes de main tombent au même instant (à 30 ms près), on garde les plus probables : caisse
    claire, puis charley, crash, toms. La grosse caisse (au pied) n'est jamais retirée. */
-const GM_HAND_PRIO={tchak:0,tss:1,tchaa:1,psch:2,tim:3,doum:3,toum:3};
+const GM_HAND_PRIO={tchak:0,tss:1,tchaa:1,ding:1,psch:2,tim:3,doum:3,toum:3};
 function gmTwoHands(out){
   for(let i=0;i<out.length;){
     let j=i;while(j<out.length&&out[j].t-out[i].t<0.03)j++;
@@ -664,7 +669,7 @@ function gmTiming(offs){
   return 'Justesse : '+bias+', et tu es '+reg+' (±'+Math.round(mad)+' ms)'+(Math.abs(med)>=30&&mad<=45?'. Touche « Régler le retard du son » pour corriger ce décalage':'');
 }
 /* Conseil par fût : « ta caisse claire est plutôt en avance » quand un fût frappé au moins 8 fois a un décalage net. */
-const GM_LANE_NAME={poum:'grosse caisse',tchak:'caisse claire',tss:'charley',tim:'tom'};
+const GM_LANE_NAME={poum:'grosse caisse',tchak:'caisse claire',tss:'charley',ding:'charley',tim:'tom'};
 function gmLaneTip(sc){
   const L=GM_LANES[gm.game]||[];let best=null;
   Object.keys(sc.byLane||{}).forEach(k=>{
@@ -724,6 +729,7 @@ function loadStore(){
     dict=d;
     /* un dictionnaire gardé avant l'arrivée du tom aigu : on lui donne son mot */
     if(!dict.some(e=>keyOf(e.ids)==='tim')&&!dict.some(e=>e.w==='tim'))dict.push({w:'tim',ids:['tim'],src:'Plus aigu que doum'});
+    if(!dict.some(e=>keyOf(e.ids)==='ding')&&!dict.some(e=>e.w==='ding'))dict.push({w:'ding',ids:['ding'],src:'Le son de la ride'});
   }
   if(typeof s.bpm==='number')state.bpm=Math.max(40,Math.min(220,Math.round(s.bpm)));
   if(METERS[s.meter])state.meter=s.meter;
@@ -844,15 +850,16 @@ function noise(t,dur,peak,opt){
 }
 /* Deux voix possibles : la synthèse, qui ne pèse rien, ou les échantillons
    d'une vraie batterie, décodés une fois puis gardés en mémoire. */
-const SGAIN={poum:1,tchak:0.92,tim:0.85,doum:0.88,toum:0.88,tss:0.5,tchaa:0.5,psch:0.4};
+const SGAIN={poum:1,tchak:0.92,tim:0.85,doum:0.88,toum:0.88,tss:0.5,tchaa:0.5,psch:0.4,ding:0.45};
 let kitBufs=null,kitState='';
 function loadKit(done){
   if(kitBufs||kitState==='load')return;
   const data=window.__KIT;
   if(!data||!ensureAudio()){kitState='fail';if(done)done(false);return;}
   kitState='load';
-  /* pas d'échantillon de tom aigu : celui du tom médium, joué plus aigu (voir sampleVoice) */
-  const list=IDS.filter(id=>id!=='tim'||data.tim);
+  /* pas d'échantillon de tom aigu : celui du tom médium, joué plus aigu (voir sampleVoice) ;
+     pas d'échantillon de ride : elle est jouée en synthèse (voir voice) */
+  const list=IDS.filter(id=>!LATE.has(id)||data[id]);
   const out={};let left=list.length,bad=false;
   const fin=()=>{
     if(--left)return;
@@ -908,6 +915,7 @@ function synthVoice(id,t,k){
     case 'tss':   N(0.07,0.5,{hp:7000});return;
     case 'tchaa': N(0.6,0.42,{hp:6000});return;
     case 'psch':  N(1.8,0.5,{hp:3500});N(0.5,0.3,{bp:7000,q:0.5});return;
+    case 'ding':  N(1.4,0.3,{bp:5200,q:1.4});N(0.04,0.3,{hp:7000});T(3400,3400,0.9,0.06);T(4980,4980,0.6,0.03);return;
   }
   if(st==='jazz')switch(id){ /* petite grosse caisse, caisse claire aux balais, toms accordés haut, cymbales douces */
     case 'poum':  T(95,58,0.35,0.7);return;
@@ -918,6 +926,7 @@ function synthVoice(id,t,k){
     case 'tss':   N(0.05,0.3,{hp:9000});T(5200,5200,0.05,0.04);return;
     case 'tchaa': N(0.9,0.26,{bp:6200,q:2});T(4300,4300,0.6,0.03);return;
     case 'psch':  N(2.2,0.32,{hp:3000});return;
+    case 'ding':  N(1.8,0.2,{bp:4600,q:1.6});N(0.03,0.18,{hp:8000});T(3100,3100,1.2,0.04);return;
   }
   if(st==='electro')switch(id){ /* boîte à rythmes : grosse caisse qui descend, caisse claire et charley secs */
     case 'poum':  T(160,42,0.9,1.15);return;
@@ -928,6 +937,7 @@ function synthVoice(id,t,k){
     case 'tss':   N(0.03,0.5,{hp:9500});return;
     case 'tchaa': N(0.3,0.42,{hp:8500});return;
     case 'psch':  N(1.0,0.4,{hp:5000});return;
+    case 'ding':  T(3600,3600,0.5,0.07);T(5350,5350,0.35,0.04);N(0.25,0.2,{bp:7000,q:2});return;
   }
   switch(id){
     case 'poum':  T(150,46,0.5,1.0);N(0.025,0.3,{bp:2800,q:0.8});break;
@@ -938,6 +948,7 @@ function synthVoice(id,t,k){
     case 'tss':   N(0.06,0.4,{hp:8000});break;
     case 'tchaa': N(0.45,0.36,{hp:6500});break;
     case 'psch':  N(1.2,0.42,{hp:4200});N(0.35,0.25,{bp:9000,q:0.5});break;
+    case 'ding':  N(1.2,0.26,{bp:5000,q:1.4});N(0.04,0.25,{hp:7500});T(3300,3300,0.8,0.05);T(4900,4900,0.5,0.025);break;
   }
 }
 function clickSound(t,accent){
@@ -1342,7 +1353,7 @@ function scoreTap(g){
     groups=known.map(id=>[[id],[id]]);
     note=' Comparé sur les fûts appris : '+known.map(W).join(', ')+'.';
   }else{
-    groups=[[['poum','doum','toum'],['poum']],[['tchak','tim'],['tchak']],[['tss','tchaa','psch'],['tss']]];
+    groups=[[['poum','doum','toum'],['poum']],[['tchak','tim'],['tchak']],[['tss','tchaa','psch','ding'],['tss']]];
     note=' Sans calibration, seuls les graves, les médiums et les aigus sont écoutés.';
   }
   let ok=0,miss=0,extra=0;
@@ -1360,7 +1371,7 @@ function scoreTap(g){
    une consigne, et des zones à frapper. Trois dispositions : la batterie,
    toutes les zones en bandes, ou seulement les fûts utiles au rythme. */
 const kvPads=$('#kvPads'),kvFall=$('#kvFall'),kvScore=$('#kvScore'),kvRead=$('#kvRead'),kvStaff=$('#kvStaff'),kvCount=$('#kvCount');
-const PAD_ORDER=['psch','tchaa','tss','tim','doum','toum','tchak','poum'];
+const PAD_ORDER=['psch','ding','tchaa','tss','tim','doum','toum','tchak','poum'];
 const padEls={};
 const lastHit={},downPtr=new Set();
 ['pointerup','pointercancel'].forEach(t=>window.addEventListener(t,e=>downPtr.delete(e.pointerId)));
@@ -1408,7 +1419,7 @@ function myDrums(){
   }
   return used;
 }
-const CASC_ORDER=['poum','toum','doum','tim','tchak','tss','tchaa','psch'];
+const CASC_ORDER=['poum','toum','doum','tim','tchak','tss','tchaa','ding','psch'];
 const zones=()=>{
   const lay=state.kvl.layout;
   if(lay==='utiles')return myDrums();
@@ -1833,9 +1844,10 @@ function micHits(ids,t,strength){
   ids.forEach(id=>{padFlash(id);judge(id,t-micLatency());});
 }
 /* Les numéros de notes de batterie General MIDI, ceux des Alesis (Nitro, DM10) et de la plupart des batteries électroniques.
-   Les trois toms de l'Alesis Nitro Max : tom 1 = 48 (bord 50), tom 2 = 45 (bord 47), tom 3 = 43 (bord 58). */
+   Les trois toms de l'Alesis Nitro Max : tom 1 = 48 (bord 50), tom 2 = 45 (bord 47), tom 3 = 43 (bord 58).
+   La ride : 51 (bord 59, cloche 53). */
 const GM_DRUM={35:'poum',36:'poum',37:'tchak',38:'tchak',39:'tchak',40:'tchak',
-  42:'tss',44:'tss',22:'tss',51:'tss',59:'tss',53:'tss',46:'tchaa',26:'tchaa',
+  42:'tss',44:'tss',22:'tss',51:'ding',59:'ding',53:'ding',46:'tchaa',26:'tchaa',
   48:'tim',50:'tim',47:'doum',45:'doum',43:'toum',41:'toum',58:'toum',
   49:'psch',57:'psch',55:'psch',52:'psch',27:'psch'};
 const midiHitsT=[];
@@ -3552,7 +3564,7 @@ async function midiAll(say){
 }
 const gmMidiToggle=midiAll;
 /* Accueil : la carte « batterie électronique » (donne envie de brancher, puis test des pads en direct) */
-const AC_PADS=[['poum','Grosse caisse'],['tchak','Caisse claire'],['tss','Charley'],['tchaa','Charley ouvert'],['tim','Tom aigu'],['doum','Tom médium'],['toum','Tom basse'],['psch','Cymbale']];
+const AC_PADS=[['poum','Grosse caisse'],['tchak','Caisse claire'],['tss','Charley'],['tchaa','Charley ouvert'],['tim','Tom aigu'],['doum','Tom médium'],['toum','Tom basse'],['psch','Cymbale'],['ding','Ride']];
 const acPadsEl=$('#acMidiPads');
 AC_PADS.forEach(([id,nm])=>{const c=document.createElement('span');c.className='ac-midi-pad';c.dataset.id=id;c.textContent=nm;acPadsEl.appendChild(c);});
 function acMidiSync(){
@@ -4976,8 +4988,8 @@ function exoSaved(){
     const L=JSON.parse(localStorage.getItem(EXOS_KEY)||'[]');
     /* un exercice gardé avant l'arrivée du tom aigu n'a pas sa ligne : elle est vide */
     return Array.isArray(L)?L.filter(e=>e&&typeof e.name==='string'&&METERS[e.meter]&&Array.isArray(e.bars)&&e.bars.length&&
-      e.bars.every(g=>g&&IDS.every(id=>(id==='tim'&&g[id]===undefined)||Array.isArray(g[id])&&g[id].length===METERS[e.meter].steps)))
-      .map(e=>({...e,bars:e.bars.map(g=>g.tim?g:{...g,tim:new Array(METERS[e.meter].steps).fill(0)})})):[];
+      e.bars.every(g=>g&&IDS.every(id=>(LATE.has(id)&&g[id]===undefined)||Array.isArray(g[id])&&g[id].length===METERS[e.meter].steps)))
+      .map(e=>({...e,bars:e.bars.map(g=>{const o={...g};LATE.forEach(id=>{if(!o[id])o[id]=new Array(METERS[e.meter].steps).fill(0);});return o;})})):[];
   }catch(e){return [];}
 }
 function exoList(){
@@ -6518,7 +6530,8 @@ const REF={
   toum:{txt:'Mot venu de ton cours. Son rond et grave, attribué ici au tom basse (à ajuster).',src:[['Tombak','tom'],['Cours de batterie','toum']]},
   tss:{txt:'Bruit court et aigu du charleston fermé.',src:[['Beatbox','ts / tss']]},
   tchaa:{txt:'Un tss qui dure : le charleston ouvert.',src:[['Beatbox','tsss']]},
-  psch:{txt:'Souffle large qui s\'éteint : la crash.',src:[['Beatbox','psh / kssh']]}
+  psch:{txt:'Souffle large qui s\'éteint : la crash.',src:[['Beatbox','psh / kssh']]},
+  ding:{txt:'Un son clair qui sonne longtemps : la ride, la grande cymbale à droite.',src:[['Cloche','ding'],['Nom de la cymbale','ride']]}
 };
 function addSingle(id,wIn,sIn){
   const err=checkWord(dict,wIn.value,[id],-1);
