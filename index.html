@@ -456,8 +456,13 @@
   <!-- Mots : traduire et dictionnaire -->
   <section class="panel" role="tabpanel" id="p-mots" aria-labelledby="t-mots" hidden>
     <h2 class="sr">Mots</h2>
-    <h3 class="first">S'entraîner à traduire</h3>
-    <p class="hint">L'appli te donne une consigne en onomatopées, comme ton prof : un mot par croche, « . » pour un silence. Coche dans la grille, ou touche la batterie coup par coup, ce que tu jouerais, puis Vérifier.</p>
+    <h3 class="first">S'entraîner aux mots</h3>
+    <div class="seg tr-mode" id="trMode" role="group" aria-label="Exercice">
+      <button type="button" data-v="lire">Lire une consigne</button>
+      <button type="button" data-v="dictee">Dictée</button>
+    </div>
+    <p class="hint" id="trHint" data-m="lire">L'appli te donne une consigne en onomatopées, comme ton prof : un mot par croche, « . » pour un silence. Coche dans la grille, ou touche la batterie coup par coup, ce que tu jouerais, puis Vérifier.</p>
+    <p class="hint" id="trHintD" data-m="dictee" hidden>Écoute le rythme, puis écris-le en mots : choisis un coup, touche le ou les fûts que tu entends. Le mot s'écrit tout seul (deux fûts ensemble donnent un mot fondu). Réécoute autant que tu veux, puis Vérifier.</p>
     <div class="ctrl">
       <div class="seg" id="trLvl" role="group" aria-label="Niveau">
         <button type="button" data-v="1">Facile</button>
@@ -488,6 +493,12 @@
     </div>
     <p class="msg" id="trMsg" role="status"></p>
     <div class="row"><button type="button" class="btn ghost" id="trPlay" hidden>La jouer sur l'écran</button></div>
+
+    <h3>Un mot pour plusieurs fûts</h3>
+    <p class="hint">Touche les fûts frappés en même temps : l'appli te dit le mot à dire. S'il n'y en a pas encore, elle t'en propose ; touche celui qui te plaît pour le garder.</p>
+    <div class="chips fd-pick" id="fdPick" role="group" aria-label="Fûts frappés ensemble"></div>
+    <div class="fd-res" id="fdRes" aria-live="polite"></div>
+    <div class="chips fd-sug" id="fdSug" role="group" aria-label="Mots proposés"></div>
 
     <h3>Traduire</h3>
     <p class="hint">Écris un rythme en mots ou en solfège : la mesure affichée se remplit. « . » est un silence, MAJUSCULES pour un accent, (parenthèses) pour une ghost note.</p>
