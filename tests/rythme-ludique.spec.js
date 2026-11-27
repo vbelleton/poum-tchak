@@ -1,4 +1,4 @@
-const { test, expect, cellule } = require('./outils/base');
+const { test, expect, cellule, rubrique } = require('./outils/base');
 
 const lignes = (page) => page.locator('#grid .bar').first().locator('.rl');
 
@@ -6,8 +6,7 @@ test.describe('Rythme simple et ludique', () => {
   test('trois sons au départ, « Plus de sons » montre le reste', async ({ page }) => {
     await page.evaluate(() => localStorage.setItem('poumtchak.rythme.tous', '0'));
     await page.reload();
-    await page.locator('.grp', { hasText: 'Créer' }).click();
-    await page.getByRole('tab', { name: 'Rythme', exact: true }).click();
+    await rubrique(page, 'Rythme');
     await page.locator('#barBar').getByRole('button', { name: 'Vider cette mesure' }).click();
     await expect(lignes(page)).toHaveCount(3);
     const plus = page.locator('#rhAllBtn');

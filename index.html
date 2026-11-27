@@ -57,24 +57,22 @@
   <div class="ss-dots" id="ssDots" role="group"></div>
   <button type="button" class="btn ss-nx ghost" id="ssNx">Passer</button>
 </div>
-<div class="tabs" role="tablist" aria-label="Pages">
-  <button type="button" role="tab" id="t-accueil" data-g="jouer" aria-controls="p-accueil" aria-selected="false" tabindex="-1"><span>Accueil</span></button>
-  <button type="button" role="tab" id="t-jeux" data-g="jouer" aria-controls="p-jeux" aria-selected="false" tabindex="-1"><span>Jeux</span></button>
-  <button type="button" role="tab" id="t-parcours" data-g="apprendre" aria-controls="p-parcours" aria-selected="false" tabindex="-1"><span>Parcours</span></button>
-  <button type="button" role="tab" id="t-mains" data-g="apprendre" aria-controls="p-mains" aria-selected="false" tabindex="-1"><span>Mains</span></button>
-  <button type="button" role="tab" id="t-pratique" data-g="apprendre" aria-controls="p-pratique" aria-selected="false" tabindex="-1"><span>Pratique</span></button>
-  <button type="button" role="tab" id="t-mots" data-g="apprendre" aria-controls="p-mots" aria-selected="false" tabindex="-1"><span>Mots</span></button>
-  <button type="button" role="tab" id="t-rythme" data-g="creer" aria-controls="p-rythme" aria-selected="false" tabindex="-1"><span>Rythme</span></button>
-  <button type="button" role="tab" id="t-ecoute" data-g="creer" aria-controls="p-ecoute" aria-selected="false" tabindex="-1"><span>Écoute</span></button>
-  <button type="button" role="tab" id="t-reglages" data-g="reglages" aria-controls="p-reglages" aria-selected="false" tabindex="-1"><span>Réglages</span></button>
+<div class="phead">
+  <button type="button" class="ph-back" id="pgBack" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Retour</span></button>
+  <div class="ph-brand"><b class="ph-logo">Poum Tchak</b><h2 class="ph-t" id="pgT" tabindex="-1">Accueil</h2></div>
+  <div class="ph-snd">
+    <button type="button" class="ph-q ph-sb" id="sndBtn" aria-haspopup="true" aria-expanded="false" aria-controls="sndPop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg><span id="sndBtnT">Batterie</span></button>
+    <div class="ph-pop" id="sndPop" role="group" aria-label="Son de la batterie" hidden><button type="button" data-v="synth">Synthé</button><button type="button" data-v="kit">Batterie</button><button type="button" data-v="rock">Rock</button><button type="button" data-v="jazz">Jazz</button><button type="button" data-v="electro">Électro</button></div>
+  </div>
+  <button type="button" class="ph-q grp-q" id="g-cherche" aria-haspopup="dialog" aria-label="Chercher"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg></button>
 </div>
 </div></nav>
-<nav class="bnav" aria-label="Parties de l'appli"><div class="groups">
-  <button type="button" class="grp" id="g-jouer" data-g="jouer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/></svg><span>Jouer</span></button>
-  <button type="button" class="grp" id="g-apprendre" data-g="apprendre"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2.5 4 2.5 4H6"/></svg><span>Apprendre</span></button>
-  <button type="button" class="grp" id="g-creer" data-g="creer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 12h18M9 5v14M15 5v14"/></svg><span>Créer</span></button>
-  <button type="button" class="grp" id="g-reglages" data-g="reglages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Réglages</span></button>
-  <button type="button" class="grp grp-q" id="g-cherche" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg><span>Chercher</span></button>
+<nav class="bnav" aria-label="Pages de l'appli"><div class="groups">
+  <button type="button" class="grp" id="g-accueil" data-t="accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/></svg><span>Accueil</span></button>
+  <button type="button" class="grp" id="g-parcours" data-t="parcours"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2.5 4 2.5 4H6"/></svg><span>Parcours</span></button>
+  <button type="button" class="grp" id="g-jeux" data-t="jeux"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="11" rx="4"/><path d="M8 10.5v4M6 12.5h4"/><circle cx="15.5" cy="11.5" r=".6"/><circle cx="17.5" cy="14" r=".6"/></svg><span>Jeux</span></button>
+  <button type="button" class="grp" id="g-rythme" data-t="rythme"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 12h18M9 5v14M15 5v14"/></svg><span>Rythme</span></button>
+  <button type="button" class="grp" id="g-reglages" data-t="reglages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Réglages</span></button>
 </div></nav>
 <div class="fs" id="fsBox" hidden role="dialog" aria-modal="true" aria-labelledby="fsT">
   <div class="fs-in">
@@ -93,7 +91,7 @@
 <header class="stage">
   <div class="in">
     <div class="top">
-      <div class="wordbox"><div class="word" id="word">Poum Tchak</div><div class="wsub" id="wsub"></div></div>
+      <div class="wordbox"><div class="word is-title" id="word">Poum Tchak</div><div class="wsub" id="wsub"></div></div>
       <div class="tempo-read" id="tempoRead"></div>
     </div>
     <div class="kit" id="kit" role="group" aria-label="La batterie : touche un fût pour l'entendre"></div>
@@ -115,7 +113,7 @@
   </div>
 
   <!-- Accueil : par où commencer -->
-  <section class="panel" role="tabpanel" id="p-accueil" aria-labelledby="t-accueil" hidden>
+  <section class="panel" id="p-accueil" aria-labelledby="pgT" hidden>
     <h2 class="ac-h">Bonjour ! Que veux-tu faire ?</h2>
     <div class="card welcome" id="welcome" hidden>
       <div><b>Salut, bienvenue sur Poum Tchak !</b><span>Ici, on apprend la batterie en s'amusant : tu dis « poum tchak », tu tapes, et ça groove. Pas besoin de batterie, ton téléphone suffit.</span>
@@ -143,22 +141,24 @@
       </div>
     </section>
     <button type="button" class="btn ghost ac-lvl" id="acLevel">Tu sais déjà jouer un peu ? Passe le test de niveau</button>
+    <h3 class="ac-more">Autres exercices</h3>
     <div class="ac-tiles">
-      <button type="button" class="ac-tile" data-go="jeux"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="11" rx="4"/><path d="M8 10.5v4M6 12.5h4"/><circle cx="15.5" cy="11.5" r=".6"/><circle cx="17.5" cy="14" r=".6"/></svg><b>Jouer un chant</b><span>Des notes descendent : tape au bon moment.</span></button>
-      <button type="button" class="ac-tile" data-go="parcours"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2.5 4 2.5 4H6"/></svg><b>Apprendre pas à pas</b><span>Une petite leçon à la fois, du plus facile au plus dur.</span></button>
       <button type="button" class="ac-tile" data-go="kit"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="9" rx="8" ry="3.5"/><path d="M4 9v7c0 2 3.6 3.5 8 3.5s8-1.5 8-3.5V9"/><path d="M14 3l5-1"/></svg><b>Taper sur l'écran</b><span>Une batterie sous tes doigts, pour t'amuser.</span></button>
-      <button type="button" class="ac-tile" data-go="rythme"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 12h18M9 5v14M15 5v14"/></svg><b>Créer un rythme</b><span>Compose ton rythme case par case, puis écoute-le.</span></button>
+      <button type="button" class="ac-tile" data-go="mains"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V5.5a1.5 1.5 0 013 0V10M10 9.5V4a1.5 1.5 0 013 0v6M13 10V5.5a1.5 1.5 0 013 0V12M16 11.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1a6 6 0 01-5-2.7L4.5 14a1.5 1.5 0 012.5-1.6L7 12"/></svg><b>Mes deux mains</b><span>Chaque main tape son rythme, gauche et droite.</span></button>
+      <button type="button" class="ac-tile" data-go="pratique"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><b>M'entraîner</b><span>Je tape un rythme avec le clic, chaque frappe est notée.</span></button>
+      <button type="button" class="ac-tile" data-go="mots"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg><b>Les mots du rythme</b><span>Lire et dire « ta ti-ti » pour sentir le rythme.</span></button>
+      <button type="button" class="ac-tile" data-go="ecoute"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg><b>Écouter</b><span>Le micro écoute la musique et trouve sa vitesse.</span></button>
     </div>
     <div class="inst" id="inst" hidden>
       <div><b>Installe Poum Tchak</b><span id="instTxt">Une icône sur ton écran d'accueil, en plein écran, même sans réseau.</span></div>
       <button type="button" class="btn" id="instBtn">Installer</button>
       <button type="button" class="inst-x" id="instX" aria-label="Plus tard">×</button>
     </div>
-    <p class="hint ac-help">Les quatre boutons du bas te ramènent toujours ici : <b>Jouer</b>, <b>Apprendre</b>, <b>Créer</b> et <b>Réglages</b>. En haut de l'écran, les pages de chaque partie.</p>
+    <p class="hint ac-help">Les cinq boutons du bas sont toujours là : <b>Accueil</b>, <b>Parcours</b>, <b>Jeux</b>, <b>Rythme</b> et <b>Réglages</b>. Les autres exercices s'ouvrent d'ici, avec <b>Retour</b> en haut.</p>
   </section>
 
   <!-- Parcours : une étape à la fois -->
-  <section class="panel" role="tabpanel" id="p-parcours" aria-labelledby="t-parcours" hidden>
+  <section class="panel" id="p-parcours" aria-labelledby="pgT" hidden>
     <h2 class="sr">Parcours</h2>
     <div class="pc-top"><div class="ser-bar" data-ser></div>
     <div class="pc-prog"><div class="pc-meter" aria-hidden="true"><i id="pcMeter"></i></div><span id="pcProgTxt"></span></div></div>
@@ -170,7 +170,7 @@
   </section>
 
   <!-- Jeux : les rythmes en jeux d'arcade -->
-  <section class="panel" role="tabpanel" id="p-jeux" aria-labelledby="t-jeux" hidden>
+  <section class="panel" id="p-jeux" aria-labelledby="pgT" hidden>
     <h2 class="sr">Jeux</h2>
     <p class="hint first">Ta partie est prête : appuie sur Jouer. Pour changer de musique ou de jeu, touche la carte.</p>
     <details class="gm-more gm-pick" id="gmPick" data-mem="jeux.choix"><summary><span><b class="gm-pick-k">Ta partie</b><b id="gmPickT"></b><small id="gmPickS"></small></span><em>Changer</em></summary>
@@ -235,7 +235,7 @@
   </section>
 
   <!-- Rythme : écrire et lire la mesure -->
-  <section class="panel" role="tabpanel" id="p-rythme" aria-labelledby="t-rythme" hidden>
+  <section class="panel" id="p-rythme" aria-labelledby="pgT" hidden>
     <h2 class="sr">Rythme</h2>
     <p class="hint first">Pioche un modèle ou lance le dé 🎲, puis touche les cases pour changer ton rythme : glisse le doigt sur une ligne pour en remplir plusieurs. Appuie sur ▶ en bas de l'écran pour l'écouter.</p>
     <div id="slot-rythme"><div id="rhythmCtl">
@@ -304,7 +304,7 @@
   </section>
 
   <!-- Pratique : jouer et travailler -->
-  <section class="panel" role="tabpanel" id="p-pratique" aria-labelledby="t-pratique" hidden>
+  <section class="panel" id="p-pratique" aria-labelledby="pgT" hidden>
     <h2 class="sr">Pratique</h2>
     <p class="hint first">À toi de jouer ! Tape le rythme de la rubrique Rythme ou boucle un bout de chant : chaque frappe reçoit sa note.</p>
     <div id="slot-pratique"></div>
@@ -361,7 +361,7 @@
 
   <!-- Écoute : micro, fichier, calibration -->
   <!-- Mains : indépendance, n coups par temps à chaque main -->
-  <section class="panel" role="tabpanel" id="p-mains" aria-labelledby="t-mains" hidden>
+  <section class="panel" id="p-mains" aria-labelledby="pgT" hidden>
     <h2 class="sr">Mains</h2>
     <p class="hint first">Choisis ce que fait chaque main, puis appuie sur ▶ en bas. Tape à gauche et à droite, chaque main a sa note.</p>
     <div class="mn-tab">
@@ -420,7 +420,7 @@
     <div class="pl-ban card" hidden><div><b>Test du jour</b><span>Moins d'une minute pour mesurer ta forme : la séance partira au bon tempo.</span></div><div class="row"><button type="button" class="btn pl-go">Faire le test</button><button type="button" class="btn ghost pl-no">Pas aujourd'hui</button></div></div>
   </section>
 
-  <section class="panel" role="tabpanel" id="p-ecoute" aria-labelledby="t-ecoute" hidden>
+  <section class="panel" id="p-ecoute" aria-labelledby="pgT" hidden>
     <h2 class="sr">Écoute</h2>
     <p class="hint first">Appuie sur Écouter : le micro entend ta batterie ou la musique autour de toi, et trouve sa vitesse.</p>
     <button type="button" class="btn live ec-go" id="liveBtn" aria-pressed="false">Écouter</button>
@@ -461,7 +461,7 @@
   </section>
 
   <!-- Mots : traduire et dictionnaire -->
-  <section class="panel" role="tabpanel" id="p-mots" aria-labelledby="t-mots" hidden>
+  <section class="panel" id="p-mots" aria-labelledby="pgT" hidden>
     <h2 class="sr">Mots</h2>
     <h3 class="first">S'entraîner aux mots</h3>
     <div class="seg tr-mode" id="trMode" role="group" aria-label="Exercice">
@@ -578,7 +578,7 @@
   </section>
 
   <!-- Réglages : ce qui vaut pour toute l'appli -->
-  <section class="panel" role="tabpanel" id="p-reglages" aria-labelledby="t-reglages" hidden>
+  <section class="panel" id="p-reglages" aria-labelledby="pgT" hidden>
     <h2 class="sr">Réglages</h2>
     <h3 class="rg-h">Son de la batterie</h3>
     <p class="hint">Le son de tes frappes, dans toute l'appli.</p>

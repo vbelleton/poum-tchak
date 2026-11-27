@@ -1,4 +1,4 @@
-const { test, expect } = require('./outils/base');
+const { test, expect, rubrique } = require('./outils/base');
 
 test.describe('Synchro et hors ligne des jeux', () => {
   test('les chants libres sont gardés puis lus sans réseau', async ({ page, context }) => {
@@ -16,8 +16,7 @@ test.describe('Synchro et hors ligne des jeux', () => {
   });
 
   test('le calage du son se règle depuis les Jeux', async ({ page }) => {
-    await page.locator('.grp', { hasText: 'Jouer' }).click();
-    await page.getByRole('tab', { name: 'Jeux', exact: true }).click();
+    await rubrique(page, 'Jeux');
     await expect(page.locator('#gmOffVal')).toHaveText('0 ms');
     await page.locator('#gmOffDown').click();
     await page.locator('#gmOffDown').click();

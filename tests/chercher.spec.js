@@ -15,10 +15,10 @@ test('« importer » mène au bouton Importer des chants, plis ouverts', async (
   await page.locator('#fsQ').fill('importer');
   const first = page.locator('#fsRes button').first();
   await expect(first).toContainText('Importer des chants');
-  await expect(first).toContainText('Jouer › Jeux');
+  await expect(first).toContainText('Jeux');
   await first.click();
   await expect(page.locator('#fsBox')).toBeHidden();
-  await expect(page.locator('#t-jeux')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#p-jeux')).toBeVisible();
   await expect(page.locator('#gmImp')).toBeVisible();
   await expect(page.locator('#gmImp')).toHaveClass(/fs-hit/);
 });

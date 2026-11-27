@@ -21,20 +21,17 @@ const test = base.test.extend({
 
 const expect = base.expect;
 
-/** Grande partie du menu (Jouer, Apprendre, Créer, Réglages) qui contient chaque page. */
-const PARTIE = {
-  Accueil: 'Jouer', Jeux: 'Jouer',
-  Parcours: 'Apprendre', Mains: 'Apprendre', Pratique: 'Apprendre', Mots: 'Apprendre',
-  Rythme: 'Créer', 'Écoute': 'Créer', 'Réglages': 'Réglages',
-};
+/** Pages de la barre du bas ; les autres s'ouvrent par une tuile de l'Accueil. */
+const BAS = { Accueil: 'accueil', Parcours: 'parcours', Jeux: 'jeux', Rythme: 'rythme', 'Réglages': 'reglages' };
+const TUILE = { Mains: 'mains', Pratique: 'pratique', Mots: 'mots', 'Écoute': 'ecoute' };
+const TITRE = { Mains: 'Mes deux mains', Pratique: "M'entraîner", Mots: 'Les mots du rythme', 'Écoute': 'Écouter' };
+const PARTIE = BAS;
 
-/** Ouvre une rubrique : sa grande partie dans le menu, puis son onglet. */
+/** Ouvre une rubrique : son bouton du bas, ou l'Accueil puis sa tuile. */
 async function rubrique(page, nom) {
-  if (PARTIE[nom]) await page.locator('.grp', { hasText: PARTIE[nom] }).click();
-  // Réglages est seul dans sa partie : pas d'onglets en haut, le bouton du bas suffit.
-  if (nom === 'Réglages') { await expect(page.locator('#t-reglages')).toHaveAttribute('aria-selected', 'true'); return; }
-  await page.getByRole('tab', { name: nom, exact: true }).click();
-  await expect(page.getByRole('tab', { name: nom, exact: true })).toHaveAttribute('aria-selected', 'true');
+  if (BAS[nom]) await page.locator('#g-' + BAS[nom]).click();
+  else { await page.locator('#g-accueil').click(); await page.locator(`.ac-tile[data-go="${TUILE[nom]}"]`).click(); }
+  await expect(page.locator('#pgT')).toHaveText(TITRE[nom] || nom);
 }
 
 /** Cellule de la grille : fût et numéro de pas (0 = premier pas). */
