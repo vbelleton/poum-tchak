@@ -238,8 +238,31 @@ const PATTERNS=[
   {id:'bossa',  label:'Bossa',  meter:'44',swing:false,spec:{poum:[0,6,8,14],tchak:[0,3,6,10,12],tss:EVEN16}},
   {id:'shuffle',label:'Shuffle',meter:'44',swing:true, spec:{poum:[0,8],tchak:[4,12],tss:EVEN16}},
   {id:'valse',  label:'Valse',  meter:'34',swing:false,spec:{poum:[0],tchak:[4,8],tss:[0,2,4,6,8,10]}},
-  {id:'68',     label:'6/8',    meter:'68',swing:false,spec:{poum:[0],tchak:[3],tss:[0,1,2,3,4,5]}}
+  {id:'68',     label:'6/8',    meter:'68',swing:false,spec:{poum:[0],tchak:[3],tss:[0,1,2,3,4,5]}},
+  /* Deux exercices tirés de vidéos de batteurs : plusieurs mesures (specs) et leur tempo (bpm). */
+  /* « Hosanna » : groove gospel / rock mi-lent. Grosse caisse 1 et 3, caisse claire 2 et 4, charley en croches,
+     crash sur le 1 de la première mesure, charley ouvert de temps en temps, petit enchaînement de toms à la fin. */
+  {id:'hosanna',label:'Hosanna (groove gospel)',meter:'44',swing:false,bpm:90,
+    spec:{poum:[0,8],tchak:[4,12],tss:[2,4,6,8,10,12,14],psch:[0]},
+    specs:[
+      {poum:[0,8],tchak:[4,12],tss:[2,4,6,8,10,12,14],psch:[0]},
+      {poum:[0,8,[10,1]],tchak:[4,12],tss:EVEN16},
+      {poum:[0,8],tchak:[4,12],tss:[0,2,4,6,8,10,12],tchaa:[14]},
+      {poum:[0],tchak:[4],tss:[0,2,4,6],tim:[8,10],doum:[12],toum:[14]}
+    ]},
+  /* « À jamais tu es saint » : intro plus ouverte, cymbales (crash puis ride) à chaque croche, montée de toms.
+     La ride est à droite : c'est la disposition droitier. */
+  {id:'saint',label:'Intro « À jamais tu es saint »',meter:'44',swing:false,bpm:98,
+    spec:{poum:[0,8],tchak:[4,12],psch:[0],ding:[2,4,6,8,10,12,14]},
+    specs:[
+      {poum:[0,8],tchak:[4,12],psch:[0],ding:[2,4,6,8,10,12,14]},
+      {poum:[0,8],tchak:[4,12],ding:EVEN16},
+      {poum:[0,8],tchak:[4,12],ding:EVEN16},
+      {poum:[0,8],tchak:[4],ding:[0,2,4,6,8],tim:[10,12],doum:[13],toum:[14],psch:[15]}
+    ]}
 ];
+/* les mesures d'un rythme intégré */
+const patBars=p=>(p.specs||[p.spec]).map(sp=>mk(METERS[p.meter],sp));
 function stepOffset(step,m,bpm,swing){
   const bd=60/bpm;
   const beat=Math.floor(step/m.perBeat),w=step%m.perBeat;
@@ -3008,7 +3031,9 @@ function setMeter(k){
 }
 function applyPattern(p){
   state.meter=p.meter;state.swing=p.swing;
-  oneBar(mk(M(),p.spec));state.pattern=p.id;renderAll();
+  if(p.specs){state.bars=patBars(p);state.bar=0;}else oneBar(mk(M(),p.spec));
+  if(p.bpm)setBpm(p.bpm);
+  state.pattern=p.id;renderAll();
 }
 function setBpm(v){
   state.bpm=Math.max(40,Math.min(220,Math.round(v)));
@@ -3433,7 +3458,7 @@ function gmSource(){
   if(grv){const m=METERS[grv.m],bars=grv.g.map(x=>unpackGrid(x,m)).filter(Boolean);if(bars.length)return {bars,meter:grv.m,swing:grv.s};}
   if(gm.rh==='mine'&&gmMyGroove())return {bars:state.bars,meter:state.meter,swing:state.swing};
   const p=PATTERNS.find(x=>x.id===gm.rh)||PATTERNS[0];
-  return {bars:[mk(METERS[p.meter],p.spec)],meter:p.meter,swing:p.swing};
+  return {bars:patBars(p),meter:p.meter,swing:p.swing};
 }
 const gmBest=key=>pr.s.reduce((b,x)=>x.g==='jeux'&&x.k===key&&x.score>b?x.score:b,0);
 function gmArt(game){
@@ -3594,7 +3619,9 @@ function gmRender(){
 }
 $('#gmGames').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;gm.game=b.dataset.v;gmSave();gmRender();});
 $('#gmFree').addEventListener('change',e=>{if(e.target.value){gm.rh=e.target.value;gmSave();gmRender();}});
-['#gmRh','#gmCh'].forEach(q=>$(q).addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;gm.rh=b.dataset.v;gmSave();gmRender();}));
+/* choisir un rythme : un rythme intégré qui a son tempo (Hosanna…) le règle aussi */
+function gmSetRh(id){gm.rh=id;const p=PATTERNS.find(x=>x.id===id);if(p&&p.bpm)gm.bpm=p.bpm;}
+['#gmRh','#gmCh'].forEach(q=>$(q).addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;gmSetRh(b.dataset.v);gmSave();gmRender();}));
 $('#gmPl').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;gm.plSel=b.dataset.v;gmRender();});
 $('#gmPlNew').addEventListener('click',()=>{const p=plsNew();gm.plSel=p.id;gmRender();plsEdit(p.id,'#plName');});
 $('#gmPlEdit').addEventListener('click',()=>plsEdit(gm.plSel));
@@ -5232,7 +5259,7 @@ const vrApi={
   opts(){const s=gmCurSong(),c=plsCur();return {sound:state.sound,sounds:SOUNDS,kick:vrKick,hhFoot:vrHHFoot,rh:c?'pl:'+c.pl.id:gm.rh,lvl:gm.lvl,tol:gm.tol,bpm:gm.bpm,slow:gm.slow,echo:vrEcho,ambi:gm.ambi,thin:gm.thin,mixOn:gm.mixOn,missSnd:gm.missSnd,missSnds:GM_MISS_SND,cut:gm.cut,thinSens:gm.thinSens,slowSens:gm.slowSens,thinMax:gm.thinMax,thinVer:gm.thinVer,mix:gm.mix,songBpm:s?Math.round(s.bpm):0,levels:GM_LEVELS,tols:Object.fromEntries(Object.entries(GM_TOL).map(([k,v])=>[k,v.label]))};},
   set(k,v){
     if(gm.on)return;
-    if(k==='rh'&&typeof v==='string'){if(v.startsWith('pl:'))plsStart(v.slice(3));else{gm.rh=v;gm.pl=null;}}
+    if(k==='rh'&&typeof v==='string'){if(v.startsWith('pl:'))plsStart(v.slice(3));else{gmSetRh(v);gm.pl=null;}}
     else if(k==='lvl'&&GM_LEVELS[v])gm.lvl=v;
     else if(k==='tol'&&GM_TOL[v])gm.tol=v;
     else if(k==='bpm')gm.bpm=Math.max(40,Math.min(220,Math.round(+v)||gm.bpm));
