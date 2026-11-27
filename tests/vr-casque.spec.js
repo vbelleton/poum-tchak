@@ -254,6 +254,14 @@ test('casque Quest 2 simulé : le stick enfoncé cale la batterie sous les bague
   e = await ecart();
   expect(Math.abs(e.dy - 0.01)).toBeLessThan(0.01);
   await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('haut-'); v.menuPress('haut-'); v.menuPress('back'); });
+  // un ancien décalage (recul) ne s'ajoute pas au calage suivant : la mesure des mains remet tout à zéro
+  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('kitmenu'); v.menuPress('placemenu'); v.menuPress('dist+'); v.menuPress('back'); v.menuPress('back'); });
+  expect((await vr(page)).offs[1]).toBeGreaterThan(0.05);
+  await enfonce();
+  expect((await vr(page)).offs).toEqual([0, 0, 0, 0]);
+  e = await ecart();
+  expect(Math.abs(e.dx)).toBeLessThan(0.02);
+  expect(Math.abs(e.dz)).toBeLessThan(0.02);
 
   // l'inclinaison (jouer allongé) : le calage tient aussi, la batterie inclinée
   await page.evaluate(() => window.__gm.vr().simPitch(45));
@@ -273,14 +281,20 @@ test('casque Quest 2 simulé : le stick enfoncé cale la batterie sous les bague
   expect(e.fit).toBe(true);
   expect(e.msg).toContain('Mains pas en position');
 
-  // recentrage du casque (bouton Meta maintenu) : le repère bouge, la batterie se recale
+  // recentrage du casque (bouton Meta maintenu) : rien n'est remesuré, la batterie garde le réglage du joueur
+  // et revient devant lui, à la même place par rapport à la tête
   await mains(-0.1, 1.15, -0.25, 0.2, 1.15, -0.25);
+  await enfonce();
+  const rel = async () => { const d = await vr(page), a = d.padsWorld[1]; return [a[0] - d.headW[0], a[1] - d.headW[1], a[2] - d.headW[2]]; };
+  const avant = await rel(), padH = (await vr(page)).padH;
   const n = (await vr(page)).recenters;
   await page.evaluate(() => { const d = window.__dev; d.position.set(0.5, 1.6, 0.3); d.recenter(); });
   await expect.poll(async () => (await vr(page)).recenters).toBe(n + 1);
-  e = await ecart();
-  expect(Math.abs(e.dx)).toBeLessThan(0.02);
-  expect(Math.abs(e.dz)).toBeLessThan(0.02);
+  expect((await vr(page)).msg).toContain('garde ton réglage');
+  expect((await vr(page)).fit).toBe(true);
+  expect((await vr(page)).padH).toBeCloseTo(padH, 3);
+  const apres = await rel();
+  expect(Math.hypot(apres[0] - avant[0], apres[2] - avant[2])).toBeLessThan(0.03);
 
   // réglage « Caler sur : ma tête » : la batterie revient sous la tête, sans regarder les manettes
   await page.evaluate(() => window.__gm.vr().menuPress('cal:tete'));

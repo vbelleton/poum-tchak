@@ -8,6 +8,7 @@
    y vers le haut. Tout ce qui bouge (pads, notes, panneaux) est dans ce repère. */
 import * as THREE from './three.module.min.js';
 import * as SPIN from './spin.js';
+import { SALLES, chapelleExtras, chapelleUpdate } from './salles.js';
 import { GLTFLoader } from './addons/loaders/GLTFLoader.js';
 
 const COL={poum:'#8D9CFF',tchak:'#FF8A70',tim:'#5CC8F2',doum:'#46D2AB',toum:'#CA9CF5',tss:'#F2BB4A',tchaa:'#BCD64A',psch:'#FF84B8',ding:'#7FD6E0',pchi:'#F59E5B'};
@@ -125,8 +126,10 @@ function applyStyle(){
      la croix brille quand la série est longue, et des rayons de lumière entrent quand la jauge est pleine.
    - Colline : la nuit laisse place à l'aube au fil du chant, le soleil se lève derrière les trois croix,
      les étoiles s'effacent, et des colombes s'envolent pendant les longues séries.
-   - Nuit : la scène sobre du début. */
-const DECORS={chapelle:'Chapelle',colline:'Colline',nuit:'Nuit'};
+   - Nuit : la scène sobre du début.
+   Les autres salles (Louange, Plage, Forêt, Espace) sont dans salles.js, construites au premier choix. */
+const DECORS={chapelle:'Chapelle',colline:'Colline',...Object.fromEntries(Object.entries(SALLES).map(([k,v])=>[k,v.name])),nuit:'Nuit'};
+const DECOR_SAY={chapelle:'Les vitraux s\'éclairent au fil du chant, une bougie par 4 coups justes.',colline:'L\'aube se lève derrière les trois croix, des colombes pendant les séries.',nuit:'La scène sobre : rien ne bouge, le plus léger pour le casque.'};
 const DC_KEY='poumtchak.vr.decor';
 function box(w,h,d,mat,x,y,z,parent){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);parent.add(m);return m;}
 function glassTexture(seed){
@@ -176,6 +179,7 @@ function buildDecors(){
       b.position.set(side*2.6,2.2,0.5-i*4);b.rotation.z=side*0.95;g.add(b);D.chapelle.beams.push(b);
     }
     D.chapelle.beamM=beamM;D.chapelle.bg=0x120D0A;
+    D.chapelle.extras=chapelleExtras(g);
   }
   /* --- la colline à l'aube --- */
   {
@@ -200,9 +204,12 @@ function buildDecors(){
   S.decorK={prog:0.3,gauge:1,streak:0};
 }
 function applyDecor(){
+  const SL=SALLES[S.decor];
+  if(SL&&!S.decors[S.decor]){const g=new THREE.Group();S.kit.add(g);S.decors[S.decor]={g,...SL.build(g)};}
   for(const k of Object.keys(S.decors))S.decors[k].g.visible=k===S.decor;
   S.grid.visible=S.decor==='nuit';S.stage.visible=S.decor==='nuit';
   if(S.decor==='nuit'){S.scene.background.set(BG);S.scene.fog.color.set(BG);S.scene.fog.near=3.5;S.scene.fog.far=9;}
+  else if(SL){S.scene.fog.near=SL.fog[0];S.scene.fog.far=SL.fog[1];}
   else{S.scene.fog.near=8;S.scene.fog.far=S.decor==='colline'?60:30;}
   S.renderer.setClearColor(S.scene.background,1);
 }
@@ -216,16 +223,25 @@ function updateDecor(t){
   if(S.decor==='nuit')return;
   const gm=S.api.gm,K=S.decorK,R=S.result;
   const dur=gm.on&&gm.chart?gm.chart.dur:0;
-  const prog=gm.on&&dur?Math.max(0,Math.min(1,S.api.now()/dur)):R&&!R.quit&&!R.fell?1:0.3;
-  const gauge=gm.on?Math.max(0,Math.min(1,gm.gauge==null?1:gm.gauge)):R&&R.fell?0.2:1;
-  const streak=gm.on&&gm.sc?gm.sc.streak:0;
-  K.prog+=(prog-K.prog)*0.03;K.gauge+=(gauge-K.gauge)*0.05;K.streak=streak;
+  let prog=gm.on&&dur?Math.max(0,Math.min(1,S.api.now()/dur)):R&&!R.quit&&!R.fell?1:0.3;
+  let gauge=gm.on?Math.max(0,Math.min(1,gm.gauge==null?1:gm.gauge)):R&&R.fell?0.2:1;
+  let streak=gm.on&&gm.sc?gm.sc.streak:0;
+  /* pour les tests : forcer l'avancée, la jauge et la série */
+  const F=S.decorForce;if(F){prog=F.prog??prog;gauge=F.gauge??gauge;streak=F.streak??streak;}
+  K.prog+=(prog-K.prog)*0.03;K.gauge+=(gauge-K.gauge)*0.05;
+  /* un petit sursaut à chaque coup juste, qui retombe tout seul */
+  K.pulse=streak>K.streak?1:(K.pulse||0)*0.9;K.streak=streak;
+  /* le temps de la musique, pour que les salles bougent en rythme (hors partie : 84 au métronome) */
+  {const bt=gm.on&&gm.chart&&gm.chart.beats,bd=bt&&bt.length>1?bt[1].t-bt[0].t:gm.on&&gm.chart&&gm.chart.bpm?60/gm.chart.bpm:60/84,x=gm.on?(S.api.now()-(bt&&bt.length?bt[0].t:0))/bd:t/1000/bd;
+   K.beatN=Math.floor(x);K.beat=x-K.beatN;}
+  if(SALLES[S.decor]){SALLES[S.decor].update(S.decors[S.decor],K,t,S.scene);S.renderer.setClearColor(S.scene.background,1);return;}
   if(S.decor==='chapelle'){
     const D=S.decors.chapelle,lit=0.2+0.8*K.prog*(0.4+0.6*K.gauge);
     for(const m of D.glass)m.material.color.setScalar(lit);
     const n=Math.min(12,Math.floor(K.streak/4))+(gm.on?0:4);
     D.flames.forEach((f,i)=>{f.visible=i<n;if(f.visible)f.scale.y=1.6+0.3*Math.sin(t/90+i*1.7);});
     D.cross.emissiveIntensity=0.1+Math.min(1,K.streak/32)*1.2;
+    chapelleUpdate(D.extras,K,t);
     D.beamM.opacity=Math.max(0,(K.gauge-0.6)/0.4)*K.prog*0.16;
     const c=new THREE.Color(D.bg).lerp(new THREE.Color(0x3A2C20),K.prog*K.gauge);
     S.scene.background.copy(c);S.scene.fog.color.copy(c);
@@ -1070,8 +1086,12 @@ function handsPose(head,headYaw){
   }
   return {T,yaw};
 }
-/* Recaler la batterie (stick enfoncé, recentrage du casque, « Recaler » du menu). */
-function recenter(){
+/* Recaler la batterie (stick enfoncé, « Recaler » du menu) ou suivre le recentrage du casque (bouton Meta).
+   - Recaler sous les baguettes : la mesure des mains remplace tout (place, hauteur, rotation) ; les anciens
+     décalages (Installer, Hauteur/recul) repartent de zéro, sinon ils s'ajouteraient à la mesure.
+   - Bouton Meta (meta=true) : on ne mesure rien, la batterie garde le réglage du joueur et revient
+     droit devant, là où il regarde ; le menu aussi. */
+function recenter(meta){
   if(S.preview){S.fit=null;place(S.head,S.yawH||0,true);return;}
   const cam=S.renderer.xr.getCamera(),pos=new THREE.Vector3(),q=new THREE.Quaternion();
   cam.getWorldPosition(pos);cam.getWorldQuaternion(q);
@@ -1079,12 +1099,14 @@ function recenter(){
   if(f.lengthSq()<1e-4)f.set(0,0,-1);
   let yaw=Math.atan2(-f.x,-f.z);
   S.menuMoved=false;S.recenters=(S.recenters||0)+1;
-  if(S.cal==='mains'){
+  if(meta)S.msg='Recentré : ta batterie garde ton réglage';
+  else if(S.cal==='mains'){
     const h=handsPose(pos,yaw);
     if(h.T){
       yaw=h.yaw;
       const R=new THREE.Quaternion().setFromEuler(new THREE.Euler(S.pitch,yaw,S.roll,'YXZ'));
       S.fit={D:h.T.clone().sub(pos).applyQuaternion(R.invert()),A:handsAnchor()};
+      if(S.hOff||S.dOff||S.sOff||S.yOff){S.hOff=S.dOff=S.sOff=S.yOff=0;saveOffsets();}
       S.msg='Batterie calée sous tes baguettes';
     }else S.msg=h.why+(S.fit?' : batterie replacée comme avant, devant toi':' : batterie calée sur ta tête');
   }else{S.fit=null;S.msg='';}
@@ -1422,7 +1444,7 @@ function loop(t,frame){
   }
   updateDecor(t);
   if(S.placed&&!S.spin)grabWork();
-  if(S.placed&&frame&&S.resetAsk){S.resetAsk=false;recenter();}
+  if(S.placed&&frame&&S.resetAsk){S.resetAsk=false;recenter(true);}
   if(S.placed&&S.recalAt){
     const r=S.recalAt-performance.now();
     if(r<=0){S.recalAt=0;recenter();}
@@ -1603,8 +1625,13 @@ function draw(t){
   if(mode){
     drawMenu(mode);
     /* en pause, le menu vient devant les couloirs ; masqué, il descend au bas du champ */
-    if(S.menuMode!==mode){S.menuMode=mode;if(!S.menuMoved)menuDefault();}
-  }
+    /* le menu revient en face à chaque fois qu'il réapparaît (fin de chant, pause, Menu) ou change d'écran ;
+       il ne reste où le joueur l'a posé que d'un écran de réglage à l'autre */
+    if(S.menuMode!==mode){
+      const sub=m=>!!m&&m!=='pause'&&m!=='mini',keep=S.menuMoved&&sub(S.menuMode)&&sub(mode);
+      S.menuMode=mode;if(!keep){S.menuMoved=false;menuDefault();}
+    }
+  }else S.menuMode=null;
 }
 
 /* Le menu dans le casque, en trois formes :
@@ -1622,7 +1649,7 @@ const qFold=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]
 const KICKS={gachette:'Gâchette',auto:'Automatique',tete:'Hoche la tête'};
 const KICK_HINT={gachette:'Gâchette d\'une main (ou la pédale MIDI)',auto:'La grosse caisse joue toute seule : tu la vois arriver, sans pénalité si tu ne la joues pas',tete:'Un petit coup de tête vers le bas = grosse caisse'};
 function menuMode(){const gm=S.api.gm;return gm.on?(S.paused?'pause':null):S.mini?'mini':S.sub||'main';}
-function subBack(){if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
+function subBack(){if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
 function menuItems(mode){
   const {api}=S,it=[];
   if(mode==='mini'){it.push({id:'open',x:MW/2-16,y:MH-14,w:32,h:10,txt:'☰ Menu',big:true});return it;}
@@ -1704,20 +1731,30 @@ function menuItems(mode){
     return it;
   }
   if(mode==='aff'){
-    row(17,'Mots');seg(17,'words',{oui:'Oui',non:'Non'},S.jeux.words);
-    row(24.5,'Verdicts');seg(24.5,'popAt',{pads:'Sur les pads',haut:'En haut',cache:'Cachés'},S.jeux.popAt);
-    /* les effets de réussite et d'échec : ils ne changent ni la tolérance ni le niveau de notes */
-    row(34,'Public');seg(34,'ambi',{rien:'Non',sons:'Applaudit et soupire'},o.ambi==='sons'?'sons':'rien');
-    row(41.5,'Musique');seg(41.5,'mixOn',{non:'Volume fixe',oui:'Plus forte si je joue bien'},o.mixOn?'oui':'non');
-    row(49,'Si ça coince');seg(49,'thin',{non:'Toutes les notes',oui:'Moins de notes'},o.thin?'oui':'non');
-    row(56.5,'Quand alléger');seg(56.5,'thinSens',{tot:'Vite',normal:'Normal',tard:'Tard'},o.thinSens);
-    row(64,'Jusqu\'où');seg(64,'thinMax',{1:'Un peu',2:'Moyen',3:'Beaucoup'},String(o.thinMax));
-    row(71.5,'Coup à côté');seg(71.5,'missSnd',o.missSnds,o.missSnd);
-    row(79,'Couloirs');seg(79,'lanes',LANES,S.lanes);
-    row(86.5,'Onde pieds');seg(86.5,'wave',WAVES,S.wave);
-    row(94,'Anticipation');seg(94,'ahead',AHEADS,S.ahead);
+    const sp=7.1;let ry=15.5;const nr=()=>{const y=ry;ry+=sp;return y;};
+    {let y=nr();row(y,'Mots');seg(y,'words',{oui:'Oui',non:'Non'},S.jeux.words);
+     y=nr();row(y,'Verdicts');seg(y,'popAt',{pads:'Sur les pads',haut:'En haut',cache:'Cachés'},S.jeux.popAt);
+     /* les effets de réussite et d'échec : ils ne changent ni la tolérance ni le niveau de notes */
+     y=nr();row(y,'Public');seg(y,'ambi',{rien:'Non',sons:'Applaudit et soupire'},o.ambi==='sons'?'sons':'rien');
+     y=nr();row(y,'Musique');seg(y,'mixOn',{non:'Volume fixe',oui:'Plus forte si je joue bien'},o.mixOn?'oui':'non');
+     y=nr();row(y,'Si ça coince');seg(y,'thin',{non:'Toutes les notes',oui:'Moins de notes'},o.thin?'oui':'non');
+     y=nr();row(y,'Quand alléger');seg(y,'thinSens',{tot:'Vite',normal:'Normal',tard:'Tard'},o.thinSens);
+     y=nr();row(y,'Jusqu\'où');seg(y,'thinMax',{1:'Un peu',2:'Moyen',3:'Beaucoup'},String(o.thinMax));
+     y=nr();row(y,'Coup à côté');seg(y,'missSnd',o.missSnds,o.missSnd);
+     y=nr();row(y,'Couloirs');seg(y,'lanes',LANES,S.lanes);
+     y=nr();row(y,'Onde pieds');seg(y,'wave',WAVES,S.wave);
+     y=nr();row(y,'Anticipation');seg(y,'ahead',AHEADS,S.ahead);
+     y=nr();row(y,'Ralentir');seg(y,'slowSens',{tot:'Vite',normal:'Normal',tard:'Tard'},o.slowSens);}
     it.push({id:'back',x:30,y:102,w:MW-60,h:9,txt:'‹ Retour',big:true});
     it.push({t:'say',x:5,y:112,w:MW-10,h:6,txt:'Ces effets marchent aussi en tolérance « Sans échec ».'});
+    return it;
+  }
+  if(mode==='decor'){
+    const ks=Object.keys(DECORS),w=(MW-15)/2;
+    ks.forEach((k,j)=>it.push({id:'decor:'+k,x:5+(j%2)*(w+5),y:19+Math.floor(j/2)*10,w,h:8.5,txt:DECORS[k],on:k===S.decor,big:true}));
+    const y=19+Math.ceil(ks.length/2)*10;
+    it.push({t:'say',x:5,y,w:MW-10,h:6,txt:(SALLES[S.decor]?SALLES[S.decor].say:DECOR_SAY[S.decor])||''});
+    it.push({id:'back',x:30,y:y+10,w:MW-60,h:9,txt:'‹ Retour',big:true});
     return it;
   }
   if(mode==='place'){
@@ -1731,6 +1768,9 @@ function menuItems(mode){
     {const w=(MW-35)/2;row(60,'Remettre');
      it.push({id:'resetpads',x:30,y:60,w:w-1.5,h:H,txt:'Pads d\'origine'});
      it.push({id:'resetkit',x:30+w,y:60,w:w-1.5,h:H,txt:'Batterie devant moi'});}
+    /* les vraies valeurs du moment, quel que soit le moyen qui les a changées (mains, stick, boutons) */
+    {const cm=v=>Math.round(v*100),deg=Math.round(((S.yOff||0)*180/Math.PI));
+     it.push({t:'val',x:5,y:67.5,w:MW-10,h:6,txt:'Maintenant : hauteur '+(S.hOff>0?'+':'')+cm(S.hOff)+' cm · recul '+(S.dOff>0?'+':'')+cm(S.dOff)+' cm · côté '+(S.sOff>0?'+':'')+cm(S.sOff)+' cm · tournée '+(deg>0?'+':'')+deg+'°'});}
     it.push({id:'back',x:30,y:75,w:MW-60,h:10,txt:'Terminé',big:true});
     return it;
   }
@@ -1744,7 +1784,7 @@ function menuItems(mode){
     row(56.5,'Incliner');
     pm(56.5,30,(MW-37)/2,'pitch','avant '+Math.round(S.pitch*180/Math.PI)+'°');
     pm(56.5,32+(MW-37)/2,(MW-37)/2,'roll','côté '+(S.roll>0.005?'+':'')+Math.round(S.roll*180/Math.PI)+'°');
-    row(64,'Décor');seg(64,'decor',DECORS,S.decor);
+    row(64,'Décor');it.push({id:'decormenu',x:30,y:64,w:MW-35,h:H,txt:DECORS[S.decor]+' : changer de salle ›'});
     row(71.5,'Caler sur');
     {const w=(MW-35)/3;Object.keys(CALS).forEach((k,j)=>it.push({id:'cal:'+k,x:30+j*w,y:71.5,w:w-1.5,h:H,txt:CALS[k],on:k===S.cal}));
      it.push({id:'recal',x:30+2*w,y:71.5,w:w-1.5,h:H,txt:'Recaler'});}
@@ -1810,6 +1850,11 @@ function drawMenu(mode){
     status={t:n+' résultat'+(n>1?'s':'')+(S.qOff||n>5?'  ·  '+(Math.min(n,(S.qOff||0)+1))+'–'+Math.min(n,(S.qOff||0)+5):''),c:'#97A1B2'};
     foot=[{t:'Vise une lettre, gâchette. ▲ ▼ : reste appuyé, ça défile tout seul.',c:'#C9D1DC'}];
   }
+  else if(mode==='decor'){
+    title='Choisir une salle';
+    status={t:'Ta salle : '+DECORS[S.decor]+' · elle vit avec ta partie (chant, jauge, série)',c:'#97A1B2'};
+    foot=[{t:'Vise + gâchette : la salle change tout de suite derrière le menu',c:'#C9D1DC'}];
+  }
   else if(mode==='place'){
     title='Installer ma batterie';
     status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:'Disposition : '+LAYOUTS[S.layout],c:'#97A1B2'};
@@ -1835,6 +1880,11 @@ function drawMenu(mode){
       ...(mode==='main'?[{t:'◀ ▶ ‹ › : reste appuyé, la liste défile toute seule · Chercher : un clavier pour trouver un chant',c:'#97A1B2'}]:[])
     ];
   }
+  /* le bouton visé explique ce qu'il fait ; sinon, le dernier réglage touché (S.msg) dans les écrans sans ligne d'état */
+  const hh=hov.map(helpOf).find(Boolean);
+  S.hint=hh?hh[0]+' : '+hh[1]:'';
+  if(hh&&mode!=='pause'&&mode!=='mini'&&mode!=='chants')status={t:hh[1],c:'#8FDDFF'};
+  else if(!status&&S.msg&&mode!=='pause'&&mode!=='mini')status={t:S.msg,c:'#F2BB4A'};
   const key=JSON.stringify([mode,S.items.map(x=>[x.txt,x.on]),hov,S.focus,status,foot]);
   if(key===p.key)return;p.key=key;
   const {cx,cv}=p,k=cv.width/MW;
@@ -1887,7 +1937,49 @@ function menuAt(origin,dir){
   const b=S.items.find(b=>b.id&&x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);
   return {hit:h,id:b?b.id:null};
 }
+/* Aide des boutons : viser un bouton affiche son explication en haut du menu ; l'activer ou le désactiver
+   rappelle ce qu'il fait et son nouvel état. Clé = début de l'id (avant « : », sans le + ou − final). */
+const HELP={
+  lvl:['Notes','Combien de notes tu joues : Peu = les temps, Moyen = les croches, Beaucoup = tout.'],
+  tol:['Tolérance','Précision demandée. « Sans échec » : la jauge ne se vide jamais.'],
+  bpm:['Tempo','Vitesse du rythme, en battements par minute (pas pour un chant).'],
+  src:['Chant','Change de rythme ou de chant. Reste appuyé : la liste défile.'],
+  kick:['Grosse caisse','Gâchette : tu la joues. Automatique : elle joue seule, visible, sans pénalité. Tête : coup de tête vers le bas.'],
+  hhfoot:['Charley pied','Gâchette gauche = pédale du charleston (jambe gauche de l\'Esprit).'],
+  slow:['Ralentir','Si ça coince, la musique ralentit de 10 % puis reprend quand tu te rattrapes. Réglage : Effets › Ralentir.'],
+  echo:['Écoute+rejoue','L\'Esprit joue un passage deux fois, puis c\'est à toi de le rejouer.'],
+  myhands:['Mes mains','Montre tes mains qui tiennent les baguettes (enregistre d\'abord Spin › Ma prise).'],
+  ghost:['Esprit','Non, écoute (il joue pendant l\'écoute) ou avec moi (il joue avec toi dans toutes les parties).'],
+  ghostkick:['Pieds','Montre ou cache les pédales de l\'Esprit : grosse caisse et charleston.'],
+  words:['Mots','Affiche Parfait, Bien, Raté… au-dessus des pads.'],
+  popAt:['Verdicts','Où s\'affichent Parfait, Bien, Raté : sur les pads, en haut, ou cachés.'],
+  ambi:['Public','Le public applaudit quand tu réussis et soupire quand tu rates.'],
+  mixOn:['Musique','Volume fixe, ou plus forte quand tu joues bien.'],
+  thin:['Si ça coince','Quand tu rates, l\'appli joue une partie des notes à ta place (elles s\'effacent).'],
+  thinSens:['Quand alléger','À quelle vitesse on t\'enlève des notes : vite, normal ou tard.'],
+  thinMax:['Jusqu\'où','Combien de notes l\'appli peut jouer à ta place : un peu, moyen, beaucoup.'],
+  missSnd:['Coup à côté','Le son quand tu frappes sans note attendue.'],
+  lanes:['Couloirs','Tous : chaque pad a son couloir. Ceux du chant : seulement ceux qui ont des notes.'],
+  wave:['Onde pieds','Taille du cercle bleu qui marque chaque coup de pédale de l\'Esprit.'],
+  ahead:['Anticipation','Voir les notes venir plus tôt ; dès « Longue », le pad suivant s\'allume avant la note.'],
+  slowSens:['Ralentir','Vite : ralentit dès que ça rate. Tard : laisse plus d\'erreurs et reprend plus facilement.'],
+  sound:['Sons','Le son des pads : synthé, batterie, rock, jazz ou électro.'],
+  lay:['Disposition','Standard, gaucher, compacte ou large : où sont les pads.'],
+  cal:['Caler sur','Mes mains : la batterie se place sous tes baguettes. Ma tête : devant toi.'],
+  decor:['Décor','Le décor autour de toi.'],
+  hv:['Mes mains','Montre ou cache tes mains qui tiennent les baguettes.']
+};
+const HELP_TOGGLES=new Set(['slow','echo','myhands','ghostkick','hhfoot']);
+const helpOf=id=>id&&HELP[String(id).split(':')[0].replace(/[+-]$/,'')]||null;
 function menuDo(id){
+  menuDo0(id);
+  if(!S||!id||S.msg)return; /* un message déjà posé par le bouton (ex. « enregistre d'abord ta prise ») passe avant */
+  const h=helpOf(id);if(!h)return;
+  const it=menuItems(menuMode()).find(b=>b.id===id);if(!it)return;
+  const k=String(id).split(':')[0];
+  S.msg=HELP_TOGGLES.has(k)?h[0]+(it.on||/^✓/.test(it.txt)?' activé':' désactivé')+'. '+h[1]:k==='ghost'?it.txt+'. '+h[1]:h[0]+' : '+it.txt.replace(/^✓ /,'')+'. '+h[1];
+}
+function menuDo0(id){
   const {api}=S,o=api.opts();
   if(!id||S.busy)return;
   S.focus=id;S.autoNext=0;
@@ -1925,6 +2017,7 @@ function menuDo(id){
   if(id==='mini'){S.mini=true;return;}
   if(id==='import'){S.afterExit=()=>s_importPrompt(api);exit();return;}
   if(id==='kitmenu'){S.sub='kit';S.focus='back';return;}
+  if(id==='decormenu'){S.sub='decor';S.focus='decor:'+S.decor;return;}
   if(id==='placemenu'){S.sub='place';S.focus='back';S.menuMoved=true;return;}
   if(id==='resetpads'){resetPlace('pads');S.msg='Pads remis en disposition Standard';return;}
   if(id==='resetkit'){resetPlace('kit');S.msg='Batterie remise devant toi';return;}
@@ -1967,6 +2060,7 @@ function menuDo(id){
     else if(k==='mixOn'||k==='thin')api.set(k,v==='oui');
     else if(k==='thinSens'||k==='thinMax')api.set(k,v);
     else if(k==='lanes')setLanes(v);
+    else if(k==='slowSens')api.set('slowSens',v);
     else if(k==='wave')setWave(v);
     else if(k==='ahead')setAhead(v);
     else if(k==='style')setStyle(v);
@@ -2054,7 +2148,9 @@ export function simPitch(deg){if(S)setPitch(deg*Math.PI/180);}
 export function simTurn(dir){if(S)turnBy(dir>0?-TURN:TURN);}
 export function menuHold(id){if(S&&S.menu.mesh.visible){S.hover.set('souris',id);menuDo(id);S.hold={st:'ptr',btn:0,id,last:performance.now(),n:0};S.ptrHeld=true;}}
 export function menuRelease(){if(S){S.ptrHeld=false;}}
+export function simDecor(o){if(S)S.decorForce=o||null;}
 export function menuPress(id){if(S&&S.menu.mesh.visible)menuDo(id);}
+export function simHover(id){if(S)S.hover.set('souris',id||null);}
 export function menuIds(){return S?S.items.filter(b=>b.id).map(b=>b.id):[];}
 
 /* Tests automatiques et aperçu : un coup de baguette simulé sur le pad d'un couloir,
@@ -2094,10 +2190,10 @@ function menuKickGap(){
 export function debug(){
   if(!S)return null;
   const w=v=>[+v.x.toFixed(3),+v.y.toFixed(3),+v.z.toFixed(3)];
-  return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
+  return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),headW:w(S.renderer.xr.isPresenting?S.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()):S.camera.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
-    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
+    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
 }
 /* Tests : le nombre d'images dessinées depuis l'entrée en VR. */
 export function frames(){return S?S.frames||0:0;}

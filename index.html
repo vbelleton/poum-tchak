@@ -237,7 +237,7 @@
   <!-- Rythme : écrire et lire la mesure -->
   <section class="panel" role="tabpanel" id="p-rythme" aria-labelledby="t-rythme" hidden>
     <h2 class="sr">Rythme</h2>
-    <p class="hint first">Pioche un modèle, ou touche les cases pour écrire ton rythme, puis appuie sur ▶ en bas de l'écran.</p>
+    <p class="hint first">Pioche un modèle ou lance le dé 🎲, puis touche les cases pour changer ton rythme : glisse le doigt sur une ligne pour en remplir plusieurs. Appuie sur ▶ en bas de l'écran pour l'écouter.</p>
     <div id="slot-rythme"><div id="rhythmCtl">
     <div class="chips" id="patterns" role="group" aria-label="Modèles de rythme"></div>
     <details class="more rh-more" id="rhMore" data-mem="rythme.plus"><summary>Réglages du rythme <small>temps, balancé, son</small></summary>
@@ -268,7 +268,13 @@
           <button type="button" data-v="3">Forte</button>
         </div>
       </div>
+      <div class="rh-fun">
+        <button type="button" class="btn" id="rhDice">🎲 Surprends-moi</button>
+        <button type="button" class="btn ghost" id="rhUndo" disabled>↶ Annuler</button>
+      </div>
       <div id="grid"></div>
+      <button type="button" class="btn ghost rh-all" id="rhAllBtn" aria-pressed="false">+ Plus de sons</button>
+      <p class="msg" id="rhFun" role="status"></p>
     </div>
     <details class="more rh-read" id="rhRead" data-mem="rythme.lire"><summary>Lire le rythme <small>onomatopées, solfège</small></summary>
     <div class="read">

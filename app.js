@@ -1067,7 +1067,7 @@ if(location.protocol==='http:'||location.protocol==='https:'){
         const pre=()=>{
           const c=navigator.connection;
           if(!navigator.onLine||(c&&(c.saveData||/^(slow-2g|2g)$/.test(c.effectiveType||''))))return;
-          navigator.serviceWorker.ready.then(reg=>{if(reg.active)reg.active.postMessage({type:'precache',urls:FREE_SONGS.map(x=>'chants/'+x.id+'.poumtchak').concat(['vr/vr.js','vr/spin.js','vr/three.module.min.js'])});}).catch(()=>{});
+          navigator.serviceWorker.ready.then(reg=>{if(reg.active)reg.active.postMessage({type:'precache',urls:FREE_SONGS.map(x=>'chants/'+x.id+'.poumtchak').concat(['vr/vr.js','vr/spin.js','vr/salles.js','vr/three.module.min.js'])});}).catch(()=>{});
         };
         (window.requestIdleCallback||(f=>setTimeout(f,4000)))(()=>setTimeout(pre,3000));
         window.addEventListener('online',pre);
@@ -1305,8 +1305,9 @@ function renderGrid(){
       headByStep[s]=h;bar.appendChild(h);
     }
     for(let i=n;i<m.line;i++)bar.appendChild(el('div','fill'));
-    ROWS.forEach(id=>{
-      const rl=el('div','rl');rl.style.setProperty('--c','var(--c-'+id+')');
+    gridRows().forEach(id=>{
+      const rl=el('button','rl');rl.type='button';rl.dataset.id=id;rl.style.setProperty('--c','var(--c-'+id+')');
+      rl.setAttribute('aria-label','Écouter : '+DRUMS.find(x=>x.id===id).name);
       rl.append(el('b',null,W(id)),el('small',null,DRUMS.find(x=>x.id===id).abbr));
       bar.appendChild(rl);
       for(let i=0;i<n;i++){
@@ -1332,15 +1333,110 @@ function cellLabel(id,s,m){
   const lv=G()[id][s];
   return W(id)+', temps '+(Math.floor(s/m.perBeat)+1)+' '+m.count[s%m.perBeat]+(lv?', '+LV[lv]:'');
 }
-$('#grid').addEventListener('click',e=>{
-  const c=e.target.closest('.cell');if(!c)return;
+/* Écrire en jouant : toucher une case la remplit (ou la vide), glisser le doigt sur une ligne
+   remplit (ou vide) toutes les cases traversées. Toucher le nom d'un son le fait entendre. */
+const RH_CORE=['tss','tchak','poum'];
+const RH_ALL_KEY='poumtchak.rythme.tous';
+let rhAll=(()=>{try{return localStorage.getItem(RH_ALL_KEY)==='1';}catch(e){return false;}})();
+function rhUsed(id){return state.bars.some(g=>g[id]&&g[id].some(v=>v>0));}
+/* Les lignes montrées : charley, caisse claire et grosse caisse, plus tout son déjà écrit dans une mesure. */
+function gridRows(){return rhAll?ROWS:ROWS.filter(id=>RH_CORE.includes(id)||rhUsed(id));}
+function renderRhAll(){
+  const b=$('#rhAllBtn');if(!b)return;
+  const hid=ROWS.length-gridRows().length;
+  b.setAttribute('aria-pressed',String(rhAll));
+  b.textContent=rhAll?'− Moins de sons':'+ Plus de sons ('+hid+')';
+  b.hidden=!rhAll&&!hid;
+}
+function setRhAll(v){rhAll=!!v;try{localStorage.setItem(RH_ALL_KEY,rhAll?'1':'0');}catch(e){}renderGrid();renderRhAll();}
+/* Annuler : on garde les derniers états de l'enchaînement avant chaque changement. */
+const rhHist=[];
+function rhSnap(){
+  rhHist.push(JSON.stringify({bars:state.bars,bar:state.bar,meter:state.meter,swing:state.swing,pattern:state.pattern}));
+  if(rhHist.length>60)rhHist.shift();
+  rhUndoBtn();
+}
+function rhUndoBtn(){const b=$('#rhUndo');if(b)b.disabled=!rhHist.length;}
+function rhUndo(){
+  if(!rhHist.length)return;
+  const o=JSON.parse(rhHist.pop());
+  state.meter=o.meter;state.swing=o.swing;state.bars=o.bars;state.bar=Math.min(o.bar,o.bars.length-1);state.pattern=o.pattern;
+  renderAll();save();rhUndoBtn();rhSay('Retour en arrière.');
+}
+function rhSay(t){const e=$('#rhFun');if(e)e.textContent=t;}
+function cellSet(c,v){
   const m=M(),id=c.dataset.id,s=+c.dataset.s;
-  const v=G()[id][s]===state.brush?0:state.brush;
-  G()[id][s]=v;
-  setCell(c,v);c.setAttribute('aria-label',cellLabel(id,s,m));
-  if(v){if(ensureAudio())voice(id,ctx.currentTime,VEL[v]);flash([id],v);}
-  state.pattern=null;refreshText();updateControls();
+  if(G()[id][s]===v)return;
+  G()[id][s]=v;setCell(c,v);c.setAttribute('aria-label',cellLabel(id,s,m));
+  if(v){c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');if(ensureAudio())voice(id,ctx.currentTime,VEL[v]);flash([id],v);}
+}
+function cellsChanged(){state.pattern=null;refreshText();updateControls();renderRhAll();}
+let paint=null,paintClick=false;
+const gridEl=$('#grid');
+gridEl.addEventListener('pointerdown',e=>{
+  const c=e.target.closest('.cell');if(!c||e.button>0)return;
+  rhSnap();
+  const v=G()[c.dataset.id][+c.dataset.s]===state.brush?0:state.brush;
+  paint={v,id:c.dataset.id,pid:e.pointerId,n:1};paintClick=true;
+  cellSet(c,v);cellsChanged();
+  try{c.releasePointerCapture(e.pointerId);}catch(_){}
 });
+gridEl.addEventListener('pointermove',e=>{
+  if(!paint||e.pointerId!==paint.pid)return;
+  const t=document.elementFromPoint(e.clientX,e.clientY);
+  const c=t&&t.closest&&t.closest('#grid .cell');
+  /* on reste sur la ligne du son touché : glisser ne déborde pas sur les autres sons */
+  if(!c||c.dataset.id!==paint.id)return;
+  const was=G()[c.dataset.id][+c.dataset.s];
+  if(was===paint.v)return;
+  cellSet(c,paint.v);paint.n++;cellsChanged();
+});
+const paintEnd=()=>{setTimeout(()=>{paintClick=false;},0);if(paint&&paint.n>2&&paint.v)rhSay(['Joli coup de pinceau !','Toute une ligne d\'un coup !','Ça roule !'][paint.n%3]);paint=null;};
+addEventListener('pointerup',paintEnd);addEventListener('pointercancel',paintEnd);
+gridEl.addEventListener('click',e=>{
+  const rl=e.target.closest('.rl');
+  if(rl){if(ensureAudio())voice(rl.dataset.id,ctx.currentTime,VEL[state.brush]);flash([rl.dataset.id],state.brush);return;}
+  const c=e.target.closest('.cell');if(!c)return;
+  /* déjà fait au toucher (pointerdown) ; le clic seul vient du clavier */
+  if(paintClick){paintClick=false;return;}
+  rhSnap();
+  cellSet(c,G()[c.dataset.id][+c.dataset.s]===state.brush?0:state.brush);
+  cellsChanged();
+});
+/* 🎲 Surprends-moi : un rythme tiré au sort, qui sonne toujours bien (charley régulier, caisse claire
+   sur les temps forts du groove, grosse caisse sur le 1), avec parfois une note fantôme, un charley
+   ouvert, une crash ou un petit roulement de toms à la fin. */
+const rhN=n=>Math.floor(Math.random()*n);
+const rhPick=a=>a[rhN(a.length)];
+function rhSurprise(){
+  const m=M(),g=emptyGrid(m),S=m.steps,pb=m.perBeat;
+  const put=(id,s,lv)=>{if(s>=0&&s<S)g[id][s]=lv;};
+  if(pb===3){
+    for(let s=0;s<S;s++)put('tss',s,s%3===0?3:2);
+    put('poum',0,3);put('tchak',3,2);
+    if(Math.random()<.5)put('poum',rhPick([2,5]),2);
+  }else{
+    const hh=rhPick([4,2,2,2,1]);
+    for(let s=0;s<S;s+=hh)put('tss',s,s%pb===0?2:(hh===1&&s%2?1:2));
+    const sn=m.beats===3?[pb,2*pb]:[pb,3*pb];
+    sn.forEach(s=>put('tchak',s,2));
+    put('poum',0,3);
+    const kk=(m.beats===3?[6,10]:[6,8,10,14,3,11,2]).filter(s=>!sn.includes(s));
+    for(let k=1+rhN(m.beats===3?1:3);k>0;k--)put('poum',rhPick(kk),2);
+    if(Math.random()<.35){const gs=[7,9,15,13].filter(s=>s<S&&!sn.includes(s));put('tchak',rhPick(gs),1);}
+    if(Math.random()<.25){const s=S-2;g.tss[s]=0;put('tchaa',s,2);}
+    if(Math.random()<.2){g.tss[0]=0;put('psch',0,3);}
+    if(Math.random()<.2){
+      const st=S-pb;['tim','tim','doum','toum'].forEach((id,i)=>{const s=st+i;IDS.forEach(d=>{if(d!=='poum')g[d][s]=0;});put(id,s,i===3?3:2);});
+    }
+  }
+  rhSnap();
+  state.bars[state.bar]=g;state.pattern=null;renderAll();save();
+  rhSay('🎲 Un nouveau rythme ! Appuie sur ▶ pour l\'écouter, puis change les cases qui ne te plaisent pas.');
+}
+$('#rhDice').addEventListener('click',rhSurprise);
+$('#rhUndo').addEventListener('click',rhUndo);
+$('#rhAllBtn').addEventListener('click',()=>setRhAll(!rhAll));
 function renderBars(){
   const host=$('#barBar');
   const ae=document.activeElement;
@@ -1360,10 +1456,10 @@ function renderBars(){
     b.disabled=!!off;b.addEventListener('click',fn);host.appendChild(b);
   };
   const full=state.bars.length>=MAXBARS;
-  mkb('add','+','Ajouter une mesure vide',()=>{state.bars.push(emptyGrid(M()));state.pattern=null;showBar(state.bars.length-1);save();},full);
-  mkb('dup','⧉','Dupliquer cette mesure',()=>{state.bars.splice(state.bar+1,0,copyGrid(G()));state.pattern=null;showBar(state.bar+1);save();},full);
-  mkb('del','×','Supprimer cette mesure',()=>{state.bars.splice(state.bar,1);state.pattern=null;showBar(Math.min(state.bar,state.bars.length-1));save();},state.bars.length<2);
-  mkb('clr','Vider','Vider cette mesure',()=>{state.bars[state.bar]=emptyGrid(M());state.pattern=null;renderAll();},false,'bn txt');
+  mkb('add','+','Ajouter une mesure vide',()=>{rhSnap();state.bars.push(emptyGrid(M()));state.pattern=null;showBar(state.bars.length-1);save();},full);
+  mkb('dup','⧉','Dupliquer cette mesure',()=>{rhSnap();state.bars.splice(state.bar+1,0,copyGrid(G()));state.pattern=null;showBar(state.bar+1);save();},full);
+  mkb('del','×','Supprimer cette mesure',()=>{rhSnap();state.bars.splice(state.bar,1);state.pattern=null;showBar(Math.min(state.bar,state.bars.length-1));save();},state.bars.length<2);
+  mkb('clr','Vider','Vider cette mesure',()=>{rhSnap();state.bars[state.bar]=emptyGrid(M());state.pattern=null;renderAll();},false,'bn txt');
   const f=el('span','flag','muet');f.id='silFlag';f.hidden=!wasSil;host.appendChild(f);
   if(keep){
     let t=host.querySelector('[data-act="'+keep+'"]');
@@ -3026,10 +3122,11 @@ $('#solfSeg').addEventListener('click',e=>{
   state.solf=b.dataset.v;refreshText();updateControls();mnBuildCols();mnRender();
 });
 function setMeter(k){
-  state.meter=k;if(k==='68')state.swing=false;
+  rhSnap();state.meter=k;if(k==='68')state.swing=false;
   oneBar(emptyGrid(M()));state.pattern=null;renderAll();
 }
 function applyPattern(p){
+  rhSnap();
   state.meter=p.meter;state.swing=p.swing;
   if(p.specs){state.bars=patBars(p);state.bar=0;}else oneBar(mk(M(),p.spec));
   if(p.bpm)setBpm(p.bpm);
@@ -3337,8 +3434,10 @@ const GM_CTL_HINT={glisser:'Glisse le doigt pour amener la balle sur la tuile. L
   frappe:'Tape à gauche (poum) ou à droite (tchak) au bon moment : c\'est le mode qui travaille le placement.'};
 /* Alléger : « quand » = combien de ratés sur les 6 derniers coups ; « jusqu'où » = nombre de crans (1 note par temps, par 2 temps, par mesure). */
 const GM_THIN_SENS={tot:{n:3,l:'Vite'},normal:{n:4,l:'Normal'},tard:{n:5,l:'Tard'}};
+/* Ralentir : sur les w derniers coups, m ratés font perdre 10 % de vitesse ; ok justes sur w les rendent */
+const GM_SLOW_SENS={tot:{w:6,m:4,ok:8,l:'Vite'},normal:{w:8,m:5,ok:7,l:'Normal'},tard:{w:8,m:6,ok:6,l:'Tard'}};
 const GM_THIN_MAX={1:'Un peu',2:'Moyen',3:'Beaucoup'};
-const gm={on:false,midi:false,words:'oui',popAt:'pads',ambi:'rien',thin:false,thinSens:'normal',thinMax:2,thinVer:0,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,two:false,sx2:0,vx2:0,tA:-9,tB:-9,
+const gm={on:false,midi:false,words:'oui',popAt:'pads',ambi:'rien',thin:false,thinSens:'normal',slowSens:'normal',thinMax:2,thinVer:0,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,two:false,sx2:0,vx2:0,tA:-9,tB:-9,
   songs:[],song:null,src:null,curBpm:90,count:[],busy:false,chart:null,t0:0,bi:0,cli:0,timer:0,raf:0,sc:null,gauge:1,flash:[],bursts:[],pops:[],nextMiss:0,ended:false,w:0,h:0,dpr:1,col:{}};
 try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(GM_INFO[o.game]&&o.game!=='vr')gm.game=o.game;
@@ -3358,11 +3457,12 @@ try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(['rien','visuel','sons'].includes(o.ambi))gm.ambi=o.ambi;
   gm.thin=o.thin===true;
   if(GM_THIN_SENS[o.thinSens])gm.thinSens=o.thinSens;
+  if(GM_SLOW_SENS[o.slowSens])gm.slowSens=o.slowSens;
   if([1,2,3].includes(o.thinMax))gm.thinMax=o.thinMax;
   if(GM_MISS_SND[o.missSnd])gm.missSnd=o.missSnd;
   gm.mixOn=o.mixOn===true;
 }}catch(e){}
-function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,two:gm.two,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin,thinSens:gm.thinSens,thinMax:gm.thinMax,missSnd:gm.missSnd,mixOn:gm.mixOn}));}catch(e){}}
+function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,two:gm.two,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin,thinSens:gm.thinSens,slowSens:gm.slowSens,thinMax:gm.thinMax,missSnd:gm.missSnd,mixOn:gm.mixOn}));}catch(e){}}
 /* Reprise : par jeu, rythme ou chant, et nombre de notes. Le score d'alors est gardé avec le point de
    contrôle, et la mesure compte en numéro plutôt qu'en secondes pour survivre à un changement de tempo. */
 const GM_CK_KEY='poumtchak.jeux.reprises';
@@ -4151,11 +4251,11 @@ function gmAdapt(kind){
   if(!gm.slow||gm.chart.kind==='echo'||gm.ended)return;
   const R=gm.recent;R.push(kind==='miss'||kind==='extra'?0:1);
   if(R.length>12)R.shift();
-  const last=R.slice(-8);
-  if(last.length>=8&&last.filter(x=>!x).length>=5){
+  const ss=GM_SLOW_SENS[gm.slowSens]||GM_SLOW_SENS.normal;
+  if(R.slice(-ss.w).length>=ss.w&&R.slice(-ss.w).filter(x=>!x).length>=ss.m){
     R.length=0;
     if(gmSlower())gmGaugeSet(gm.gauge+0.25);
-  }else if(gm.slowRate<1&&last.length>=8&&last.filter(Boolean).length>=7){R.length=0;gmFaster();}
+  }else if(gm.slowRate<1&&R.slice(-8).length>=8&&R.slice(-8).filter(Boolean).length>=ss.ok){R.length=0;gmFaster();}
 }
 /* Écoute puis rejoue : la vitesse ne change qu'entre deux manches, pour ne pas bouger sous les doigts. */
 function gmEchoAdapt(now){
@@ -5253,7 +5353,7 @@ const vrApi={
     gm.paused=!!on;
     if(on)ctx.suspend().catch(()=>{});else ctx.resume().catch(()=>{});
   },
-  opts(){const s=gmCurSong(),c=plsCur();return {sound:state.sound,sounds:SOUNDS,kick:vrKick,hhFoot:vrHHFoot,rh:c?'pl:'+c.pl.id:gm.rh,lvl:gm.lvl,tol:gm.tol,bpm:gm.bpm,slow:gm.slow,echo:vrEcho,ambi:gm.ambi,thin:gm.thin,mixOn:gm.mixOn,missSnd:gm.missSnd,missSnds:GM_MISS_SND,cut:gm.cut,thinSens:gm.thinSens,thinMax:gm.thinMax,thinVer:gm.thinVer,mix:gm.mix,songBpm:s?Math.round(s.bpm):0,levels:GM_LEVELS,tols:Object.fromEntries(Object.entries(GM_TOL).map(([k,v])=>[k,v.label]))};},
+  opts(){const s=gmCurSong(),c=plsCur();return {sound:state.sound,sounds:SOUNDS,kick:vrKick,hhFoot:vrHHFoot,rh:c?'pl:'+c.pl.id:gm.rh,lvl:gm.lvl,tol:gm.tol,bpm:gm.bpm,slow:gm.slow,echo:vrEcho,ambi:gm.ambi,thin:gm.thin,mixOn:gm.mixOn,missSnd:gm.missSnd,missSnds:GM_MISS_SND,cut:gm.cut,thinSens:gm.thinSens,slowSens:gm.slowSens,thinMax:gm.thinMax,thinVer:gm.thinVer,mix:gm.mix,songBpm:s?Math.round(s.bpm):0,levels:GM_LEVELS,tols:Object.fromEntries(Object.entries(GM_TOL).map(([k,v])=>[k,v.label]))};},
   set(k,v){
     if(gm.on)return;
     if(k==='rh'&&typeof v==='string'){if(v.startsWith('pl:'))plsStart(v.slice(3));else{gmSetRh(v);gm.pl=null;}}
@@ -5267,6 +5367,7 @@ const vrApi={
     else if(k==='ambi'&&['rien','visuel','sons'].includes(v))gm.ambi=v;
     else if(k==='thin')gm.thin=!!v;
     else if(k==='thinSens'&&GM_THIN_SENS[v])gm.thinSens=v;
+    else if(k==='slowSens'&&GM_SLOW_SENS[v])gm.slowSens=v;
     else if(k==='thinMax'&&GM_THIN_MAX[+v])gm.thinMax=+v;
     else if(k==='mixOn')gm.mixOn=!!v;
     else if(k==='missSnd'&&GM_MISS_SND[v])gm.missSnd=v;
@@ -5674,7 +5775,7 @@ function refreshTempoRead(){
   if(state.live&&res&&res.from==='live'&&res.bpm!=null&&res.clarity>=0.12)t='écoute ≈ '+Math.round(effBpm(res))+' BPM';
   $('#tempoRead').textContent=t;
 }
-function renderAll(){refreshLabels();refreshPads();renderBars();renderGrid();refreshText();updateControls();}
+function renderAll(){refreshLabels();refreshPads();renderBars();renderGrid();refreshText();updateControls();renderRhAll();rhUndoBtn();}
 
 /* ---------- Travailler ---------- */
 var grooves=[];
