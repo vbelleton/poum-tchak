@@ -1067,7 +1067,7 @@ if(location.protocol==='http:'||location.protocol==='https:'){
         const pre=()=>{
           const c=navigator.connection;
           if(!navigator.onLine||(c&&(c.saveData||/^(slow-2g|2g)$/.test(c.effectiveType||''))))return;
-          navigator.serviceWorker.ready.then(reg=>{if(reg.active)reg.active.postMessage({type:'precache',urls:FREE_SONGS.map(x=>'chants/'+x.id+'.poumtchak').concat(['vr/vr.js','vr/spin.js','vr/three.module.min.js'])});}).catch(()=>{});
+          navigator.serviceWorker.ready.then(reg=>{if(reg.active)reg.active.postMessage({type:'precache',urls:FREE_SONGS.map(x=>'chants/'+x.id+'.poumtchak').concat(['vr/vr.js','vr/spin.js','vr/salles.js','vr/three.module.min.js'])});}).catch(()=>{});
         };
         (window.requestIdleCallback||(f=>setTimeout(f,4000)))(()=>setTimeout(pre,3000));
         window.addEventListener('online',pre);
