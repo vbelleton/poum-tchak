@@ -18,4 +18,8 @@ Chaque fichier est un seul coup, converti en mp3 mono, normalisé et coupé cour
 | `cowbell.mp3` | Swirly, cloche de vache |
 | `woodblock-aigu.mp3`, `woodblock-grave.mp3` | Unruly, woodblock |
 
-Seule la ride est branchée pour l'instant. Les autres sont prêtes pour une prochaine version (rimshot, cerclage, accessoires).
+La batterie « Batterie » de l'appli (intégrée à `index.html`, `window.__KIT`) utilise aussi ces banques :
+grosse caisse Unruly (kick 20", micros dedans et dehors mélangés), caisse claire Swirly (timbre dessus et dessous),
+toms Swirly (très aigu, médium grave, basse), charleston fermé et ouvert, crash, ride et splash Swirly.
+
+Seules la ride et la batterie principale sont branchées pour l'instant. Les autres sont prêtes pour une prochaine version (rimshot, cerclage, accessoires).
