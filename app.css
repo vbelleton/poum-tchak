@@ -1201,3 +1201,15 @@ body[data-tab="reglages"] .navbar{position:static}
 .fd-res small{color:var(--muted);font-size:13px}
 .fd-res p{flex-basis:100%;margin:2px 0}
 .fd-sug .chip{font:800 16px var(--f-display);min-height:42px;padding:6px 16px}
+
+/* Rythme : écrire en jouant */
+.rh-fun{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 4px}
+.rh-fun .btn{flex:1 1 auto}
+#grid{user-select:none;-webkit-user-select:none}
+#grid .cell{touch-action:pan-y}
+#grid .rl{appearance:none;border:0;background:none;padding:0;text-align:left;cursor:pointer;border-radius:6px}
+#grid .rl:active{background:color-mix(in srgb,var(--c) 18%,transparent)}
+#grid .cell.pop{animation:rh-pop .18s ease-out}
+@keyframes rh-pop{0%{transform:scale(.8)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){#grid .cell.pop{animation:none}}
+.rh-all{width:100%;margin-top:12px}
