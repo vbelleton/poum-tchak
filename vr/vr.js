@@ -8,6 +8,7 @@
    y vers le haut. Tout ce qui bouge (pads, notes, panneaux) est dans ce repère. */
 import * as THREE from './three.module.min.js';
 import * as SPIN from './spin.js';
+import { SALLES, chapelleExtras, chapelleUpdate } from './salles.js';
 import { GLTFLoader } from './addons/loaders/GLTFLoader.js';
 
 const COL={poum:'#8D9CFF',tchak:'#FF8A70',tim:'#5CC8F2',doum:'#46D2AB',toum:'#CA9CF5',tss:'#F2BB4A',tchaa:'#BCD64A',psch:'#FF84B8',ding:'#7FD6E0'};
@@ -123,8 +124,10 @@ function applyStyle(){
      la croix brille quand la série est longue, et des rayons de lumière entrent quand la jauge est pleine.
    - Colline : la nuit laisse place à l'aube au fil du chant, le soleil se lève derrière les trois croix,
      les étoiles s'effacent, et des colombes s'envolent pendant les longues séries.
-   - Nuit : la scène sobre du début. */
-const DECORS={chapelle:'Chapelle',colline:'Colline',nuit:'Nuit'};
+   - Nuit : la scène sobre du début.
+   Les autres salles (Louange, Plage, Forêt, Espace) sont dans salles.js, construites au premier choix. */
+const DECORS={chapelle:'Chapelle',colline:'Colline',...Object.fromEntries(Object.entries(SALLES).map(([k,v])=>[k,v.name])),nuit:'Nuit'};
+const DECOR_SAY={chapelle:'Les vitraux s\'éclairent au fil du chant, une bougie par 4 coups justes.',colline:'L\'aube se lève derrière les trois croix, des colombes pendant les séries.',nuit:'La scène sobre : rien ne bouge, le plus léger pour le casque.'};
 const DC_KEY='poumtchak.vr.decor';
 function box(w,h,d,mat,x,y,z,parent){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);parent.add(m);return m;}
 function glassTexture(seed){
@@ -174,6 +177,7 @@ function buildDecors(){
       b.position.set(side*2.6,2.2,0.5-i*4);b.rotation.z=side*0.95;g.add(b);D.chapelle.beams.push(b);
     }
     D.chapelle.beamM=beamM;D.chapelle.bg=0x120D0A;
+    D.chapelle.extras=chapelleExtras(g);
   }
   /* --- la colline à l'aube --- */
   {
@@ -198,9 +202,12 @@ function buildDecors(){
   S.decorK={prog:0.3,gauge:1,streak:0};
 }
 function applyDecor(){
+  const SL=SALLES[S.decor];
+  if(SL&&!S.decors[S.decor]){const g=new THREE.Group();S.kit.add(g);S.decors[S.decor]={g,...SL.build(g)};}
   for(const k of Object.keys(S.decors))S.decors[k].g.visible=k===S.decor;
   S.grid.visible=S.decor==='nuit';S.stage.visible=S.decor==='nuit';
   if(S.decor==='nuit'){S.scene.background.set(BG);S.scene.fog.color.set(BG);S.scene.fog.near=3.5;S.scene.fog.far=9;}
+  else if(SL){S.scene.fog.near=SL.fog[0];S.scene.fog.far=SL.fog[1];}
   else{S.scene.fog.near=8;S.scene.fog.far=S.decor==='colline'?60:30;}
   S.renderer.setClearColor(S.scene.background,1);
 }
@@ -214,16 +221,25 @@ function updateDecor(t){
   if(S.decor==='nuit')return;
   const gm=S.api.gm,K=S.decorK,R=S.result;
   const dur=gm.on&&gm.chart?gm.chart.dur:0;
-  const prog=gm.on&&dur?Math.max(0,Math.min(1,S.api.now()/dur)):R&&!R.quit&&!R.fell?1:0.3;
-  const gauge=gm.on?Math.max(0,Math.min(1,gm.gauge==null?1:gm.gauge)):R&&R.fell?0.2:1;
-  const streak=gm.on&&gm.sc?gm.sc.streak:0;
-  K.prog+=(prog-K.prog)*0.03;K.gauge+=(gauge-K.gauge)*0.05;K.streak=streak;
+  let prog=gm.on&&dur?Math.max(0,Math.min(1,S.api.now()/dur)):R&&!R.quit&&!R.fell?1:0.3;
+  let gauge=gm.on?Math.max(0,Math.min(1,gm.gauge==null?1:gm.gauge)):R&&R.fell?0.2:1;
+  let streak=gm.on&&gm.sc?gm.sc.streak:0;
+  /* pour les tests : forcer l'avancée, la jauge et la série */
+  const F=S.decorForce;if(F){prog=F.prog??prog;gauge=F.gauge??gauge;streak=F.streak??streak;}
+  K.prog+=(prog-K.prog)*0.03;K.gauge+=(gauge-K.gauge)*0.05;
+  /* un petit sursaut à chaque coup juste, qui retombe tout seul */
+  K.pulse=streak>K.streak?1:(K.pulse||0)*0.9;K.streak=streak;
+  /* le temps de la musique, pour que les salles bougent en rythme (hors partie : 84 au métronome) */
+  {const bt=gm.on&&gm.chart&&gm.chart.beats,bd=bt&&bt.length>1?bt[1].t-bt[0].t:gm.on&&gm.chart&&gm.chart.bpm?60/gm.chart.bpm:60/84,x=gm.on?(S.api.now()-(bt&&bt.length?bt[0].t:0))/bd:t/1000/bd;
+   K.beatN=Math.floor(x);K.beat=x-K.beatN;}
+  if(SALLES[S.decor]){SALLES[S.decor].update(S.decors[S.decor],K,t,S.scene);S.renderer.setClearColor(S.scene.background,1);return;}
   if(S.decor==='chapelle'){
     const D=S.decors.chapelle,lit=0.2+0.8*K.prog*(0.4+0.6*K.gauge);
     for(const m of D.glass)m.material.color.setScalar(lit);
     const n=Math.min(12,Math.floor(K.streak/4))+(gm.on?0:4);
     D.flames.forEach((f,i)=>{f.visible=i<n;if(f.visible)f.scale.y=1.6+0.3*Math.sin(t/90+i*1.7);});
     D.cross.emissiveIntensity=0.1+Math.min(1,K.streak/32)*1.2;
+    chapelleUpdate(D.extras,K,t);
     D.beamM.opacity=Math.max(0,(K.gauge-0.6)/0.4)*K.prog*0.16;
     const c=new THREE.Color(D.bg).lerp(new THREE.Color(0x3A2C20),K.prog*K.gauge);
     S.scene.background.copy(c);S.scene.fog.color.copy(c);
@@ -1620,7 +1636,7 @@ const qFold=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]
 const KICKS={gachette:'Gâchette',auto:'Automatique',tete:'Hoche la tête'};
 const KICK_HINT={gachette:'Gâchette d\'une main (ou la pédale MIDI)',auto:'La grosse caisse joue toute seule : tu la vois arriver, sans pénalité si tu ne la joues pas',tete:'Un petit coup de tête vers le bas = grosse caisse'};
 function menuMode(){const gm=S.api.gm;return gm.on?(S.paused?'pause':null):S.mini?'mini':S.sub||'main';}
-function subBack(){if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
+function subBack(){if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
 function menuItems(mode){
   const {api}=S,it=[];
   if(mode==='mini'){it.push({id:'open',x:MW/2-16,y:MH-14,w:32,h:10,txt:'☰ Menu',big:true});return it;}
@@ -1720,6 +1736,14 @@ function menuItems(mode){
     it.push({t:'say',x:5,y:112,w:MW-10,h:6,txt:'Ces effets marchent aussi en tolérance « Sans échec ».'});
     return it;
   }
+  if(mode==='decor'){
+    const ks=Object.keys(DECORS),w=(MW-15)/2;
+    ks.forEach((k,j)=>it.push({id:'decor:'+k,x:5+(j%2)*(w+5),y:19+Math.floor(j/2)*10,w,h:8.5,txt:DECORS[k],on:k===S.decor,big:true}));
+    const y=19+Math.ceil(ks.length/2)*10;
+    it.push({t:'say',x:5,y,w:MW-10,h:6,txt:(SALLES[S.decor]?SALLES[S.decor].say:DECOR_SAY[S.decor])||''});
+    it.push({id:'back',x:30,y:y+10,w:MW-60,h:9,txt:'‹ Retour',big:true});
+    return it;
+  }
   if(mode==='place'){
     ['Un pad : serre la poignée la baguette dedans (ou vise-le de loin), bouge, lâche.',
      'En le tenant : tourne la main pour l\'incliner · stick haut / bas : taille · stick enfoncé : à plat.',
@@ -1744,7 +1768,7 @@ function menuItems(mode){
     row(56.5,'Incliner');
     pm(56.5,30,(MW-37)/2,'pitch','avant '+Math.round(S.pitch*180/Math.PI)+'°');
     pm(56.5,32+(MW-37)/2,(MW-37)/2,'roll','côté '+(S.roll>0.005?'+':'')+Math.round(S.roll*180/Math.PI)+'°');
-    row(64,'Décor');seg(64,'decor',DECORS,S.decor);
+    row(64,'Décor');it.push({id:'decormenu',x:30,y:64,w:MW-35,h:H,txt:DECORS[S.decor]+' : changer de salle ›'});
     row(71.5,'Caler sur');
     {const w=(MW-35)/3;Object.keys(CALS).forEach((k,j)=>it.push({id:'cal:'+k,x:30+j*w,y:71.5,w:w-1.5,h:H,txt:CALS[k],on:k===S.cal}));
      it.push({id:'recal',x:30+2*w,y:71.5,w:w-1.5,h:H,txt:'Recaler'});}
@@ -1809,6 +1833,11 @@ function drawMenu(mode){
     title='Chercher un chant';
     status={t:n+' résultat'+(n>1?'s':'')+(S.qOff||n>5?'  ·  '+(Math.min(n,(S.qOff||0)+1))+'–'+Math.min(n,(S.qOff||0)+5):''),c:'#97A1B2'};
     foot=[{t:'Vise une lettre, gâchette. ▲ ▼ : reste appuyé, ça défile tout seul.',c:'#C9D1DC'}];
+  }
+  else if(mode==='decor'){
+    title='Choisir une salle';
+    status={t:'Ta salle : '+DECORS[S.decor]+' · elle vit avec ta partie (chant, jauge, série)',c:'#97A1B2'};
+    foot=[{t:'Vise + gâchette : la salle change tout de suite derrière le menu',c:'#C9D1DC'}];
   }
   else if(mode==='place'){
     title='Installer ma batterie';
@@ -1972,6 +2001,7 @@ function menuDo0(id){
   if(id==='mini'){S.mini=true;return;}
   if(id==='import'){S.afterExit=()=>s_importPrompt(api);exit();return;}
   if(id==='kitmenu'){S.sub='kit';S.focus='back';return;}
+  if(id==='decormenu'){S.sub='decor';S.focus='decor:'+S.decor;return;}
   if(id==='placemenu'){S.sub='place';S.focus='back';S.menuMoved=true;return;}
   if(id==='resetpads'){resetPlace('pads');S.msg='Pads remis en disposition Standard';return;}
   if(id==='resetkit'){resetPlace('kit');S.msg='Batterie remise devant toi';return;}
@@ -2102,6 +2132,7 @@ export function simPitch(deg){if(S)setPitch(deg*Math.PI/180);}
 export function simTurn(dir){if(S)turnBy(dir>0?-TURN:TURN);}
 export function menuHold(id){if(S&&S.menu.mesh.visible){S.hover.set('souris',id);menuDo(id);S.hold={st:'ptr',btn:0,id,last:performance.now(),n:0};S.ptrHeld=true;}}
 export function menuRelease(){if(S){S.ptrHeld=false;}}
+export function simDecor(o){if(S)S.decorForce=o||null;}
 export function menuPress(id){if(S&&S.menu.mesh.visible)menuDo(id);}
 export function simHover(id){if(S)S.hover.set('souris',id||null);}
 export function menuIds(){return S?S.items.filter(b=>b.id).map(b=>b.id):[];}
@@ -2146,7 +2177,7 @@ export function debug(){
   return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
-    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
+    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
 }
 /* Tests : le nombre d'images dessinées depuis l'entrée en VR. */
 export function frames(){return S?S.frames||0:0;}
