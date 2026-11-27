@@ -19,11 +19,11 @@ test('aperçu VR : vérifier les pads, jouer aux baguettes, revenir', async ({ p
   const vr = () => page.evaluate(() => window.__gm.vr().debug());
   await expect.poll(async () => (await vr()).placed).toBe(true);
   // les trois toms : tom aigu (tim, couloir 6, ajouté à la fin), tom médium (doum), tom basse (toum)
-  expect((await vr()).pads).toEqual(['poum', 'tchak', 'tss', 'doum', 'toum', 'psch', 'tim']);
+  expect((await vr()).pads).toEqual(['poum', 'tchak', 'tss', 'doum', 'toum', 'psch', 'tim', 'ding']);
 
   // vérification des pads : chaque coup de baguette coche son pad, sans lancer la partie
-  await page.evaluate(() => [0, 1, 2, 3, 4, 5, 6].forEach((l) => window.__gm.vr().simStrike(l)));
-  await expect.poll(async () => (await vr()).checked.length).toBe(7);
+  await page.evaluate(() => [0, 1, 2, 3, 4, 5, 6, 7].forEach((l) => window.__gm.vr().simStrike(l)));
+  await expect.poll(async () => (await vr()).checked.length).toBe(8);
   expect(await page.evaluate(() => window.__gm.on())).toBe(false);
 
   // le menu du casque : changer le rythme, le nombre de notes et la tolérance, sans retirer le casque
