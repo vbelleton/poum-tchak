@@ -1068,8 +1068,12 @@ function handsPose(head,headYaw){
   }
   return {T,yaw};
 }
-/* Recaler la batterie (stick enfoncé, recentrage du casque, « Recaler » du menu). */
-function recenter(){
+/* Recaler la batterie (stick enfoncé, « Recaler » du menu) ou suivre le recentrage du casque (bouton Meta).
+   - Recaler sous les baguettes : la mesure des mains remplace tout (place, hauteur, rotation) ; les anciens
+     décalages (Installer, Hauteur/recul) repartent de zéro, sinon ils s'ajouteraient à la mesure.
+   - Bouton Meta (meta=true) : on ne mesure rien, la batterie garde le réglage du joueur et revient
+     droit devant, là où il regarde ; le menu aussi. */
+function recenter(meta){
   if(S.preview){S.fit=null;place(S.head,S.yawH||0,true);return;}
   const cam=S.renderer.xr.getCamera(),pos=new THREE.Vector3(),q=new THREE.Quaternion();
   cam.getWorldPosition(pos);cam.getWorldQuaternion(q);
@@ -1077,12 +1081,14 @@ function recenter(){
   if(f.lengthSq()<1e-4)f.set(0,0,-1);
   let yaw=Math.atan2(-f.x,-f.z);
   S.menuMoved=false;S.recenters=(S.recenters||0)+1;
-  if(S.cal==='mains'){
+  if(meta)S.msg='Recentré : ta batterie garde ton réglage';
+  else if(S.cal==='mains'){
     const h=handsPose(pos,yaw);
     if(h.T){
       yaw=h.yaw;
       const R=new THREE.Quaternion().setFromEuler(new THREE.Euler(S.pitch,yaw,S.roll,'YXZ'));
       S.fit={D:h.T.clone().sub(pos).applyQuaternion(R.invert()),A:handsAnchor()};
+      if(S.hOff||S.dOff||S.sOff||S.yOff){S.hOff=S.dOff=S.sOff=S.yOff=0;saveOffsets();}
       S.msg='Batterie calée sous tes baguettes';
     }else S.msg=h.why+(S.fit?' : batterie replacée comme avant, devant toi':' : batterie calée sur ta tête');
   }else{S.fit=null;S.msg='';}
@@ -1420,7 +1426,7 @@ function loop(t,frame){
   }
   updateDecor(t);
   if(S.placed&&!S.spin)grabWork();
-  if(S.placed&&frame&&S.resetAsk){S.resetAsk=false;recenter();}
+  if(S.placed&&frame&&S.resetAsk){S.resetAsk=false;recenter(true);}
   if(S.placed&&S.recalAt){
     const r=S.recalAt-performance.now();
     if(r<=0){S.recalAt=0;recenter();}
@@ -1601,8 +1607,13 @@ function draw(t){
   if(mode){
     drawMenu(mode);
     /* en pause, le menu vient devant les couloirs ; masqué, il descend au bas du champ */
-    if(S.menuMode!==mode){S.menuMode=mode;if(!S.menuMoved)menuDefault();}
-  }
+    /* le menu revient en face à chaque fois qu'il réapparaît (fin de chant, pause, Menu) ou change d'écran ;
+       il ne reste où le joueur l'a posé que d'un écran de réglage à l'autre */
+    if(S.menuMode!==mode){
+      const sub=m=>!!m&&m!=='pause'&&m!=='mini',keep=S.menuMoved&&sub(S.menuMode)&&sub(mode);
+      S.menuMode=mode;if(!keep){S.menuMoved=false;menuDefault();}
+    }
+  }else S.menuMode=null;
 }
 
 /* Le menu dans le casque, en trois formes :
@@ -1729,6 +1740,9 @@ function menuItems(mode){
     {const w=(MW-35)/2;row(60,'Remettre');
      it.push({id:'resetpads',x:30,y:60,w:w-1.5,h:H,txt:'Pads d\'origine'});
      it.push({id:'resetkit',x:30+w,y:60,w:w-1.5,h:H,txt:'Batterie devant moi'});}
+    /* les vraies valeurs du moment, quel que soit le moyen qui les a changées (mains, stick, boutons) */
+    {const cm=v=>Math.round(v*100),deg=Math.round(((S.yOff||0)*180/Math.PI));
+     it.push({t:'val',x:5,y:67.5,w:MW-10,h:6,txt:'Maintenant : hauteur '+(S.hOff>0?'+':'')+cm(S.hOff)+' cm · recul '+(S.dOff>0?'+':'')+cm(S.dOff)+' cm · côté '+(S.sOff>0?'+':'')+cm(S.sOff)+' cm · tournée '+(deg>0?'+':'')+deg+'°'});}
     it.push({id:'back',x:30,y:75,w:MW-60,h:10,txt:'Terminé',big:true});
     return it;
   }
@@ -2092,7 +2106,7 @@ function menuKickGap(){
 export function debug(){
   if(!S)return null;
   const w=v=>[+v.x.toFixed(3),+v.y.toFixed(3),+v.z.toFixed(3)];
-  return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
+  return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),headW:w(S.renderer.xr.isPresenting?S.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()):S.camera.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
     checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
