@@ -201,15 +201,14 @@ Tous droits réservés (voir `LICENSE`). Tu peux jouer à Poum Tchak et t'en
 servir librement pour t'entraîner ou enseigner, sans le revendre. Le copier,
 le republier, le modifier pour le diffuser ou le vendre demande mon accord.
 Les Chants libres (`chants/`, Creative Commons BY ou BY-SA 3.0), three.js
-(MIT) et les sons de batterie (Apache 2.0) gardent leur propre licence.
+(MIT) et les sons de batterie (CC0, domaine public) gardent leur propre licence.
 
 ## Crédits
 
-Les sons de batterie viennent de
-[Web Audio Samples](https://github.com/GoogleChromeLabs/web-audio-samples) de
-l'équipe Chrome Web Audio, sous licence Apache 2.0 : grosse caisse, caisse
-claire, toms, charleston et crash. Le charleston ouvert est fabriqué à partir du
-charleston fermé, et le tom aigu à partir du tom médium joué plus aigu.
+Les sons de batterie viennent de deux banques libres de droit, **Swirly Drums**
+et **Unruly Drums**, sous licence CC0 (domaine public) : grosse caisse (Unruly),
+caisse claire, trois toms, charleston fermé et ouvert, crash, ride et splash
+(Swirly). Détails dans `sons/CREDITS.md`.
 
 La 3D du mode VR utilise [three.js](https://threejs.org) (version 0.170, licence MIT,
 `vr/three-LICENSE.txt`).

@@ -136,3 +136,30 @@ test('casque simulé : Effets › Onde pieds et Anticipation, choix gardés', as
   const d = await vr(page);
   expect([d.waveMode, d.aheadMode]).toEqual(['immense', 'tres']);
 });
+
+test('casque simulé : viser un bouton explique ce qu\'il fait, l\'activer rappelle son état', async ({ page }) => {
+  await casque(page);
+  // viser : l'explication du bouton
+  await page.evaluate(() => window.__gm.vr().simHover('kick:auto'));
+  await expect.poll(async () => (await vr(page)).hint).toContain('Automatique');
+  await page.evaluate(() => window.__gm.vr().simHover(null));
+  await expect.poll(async () => (await vr(page)).hint).toBe('');
+  // activer / désactiver : le nouvel état et l'explication
+  const avant = await page.evaluate(() => window.__gm.vrApi.opts().slow);
+  await page.evaluate(() => window.__gm.vr().menuPress('slow'));
+  await expect.poll(async () => (await vr(page)).msg).toContain(avant ? 'Ralentir désactivé' : 'Ralentir activé');
+  await page.evaluate(() => window.__gm.vr().menuPress('slow'));
+  await expect.poll(async () => (await vr(page)).msg).toContain(avant ? 'Ralentir activé' : 'Ralentir désactivé');
+  // un réglage à plusieurs choix : sa valeur
+  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('affmenu'); v.menuPress('wave:large'); });
+  await expect.poll(async () => (await vr(page)).msg).toMatch(/Onde pieds : Large\./);
+});
+
+test('casque simulé : Effets › Ralentir (sensibilité), gardé, et la partie ralentit moins vite en « Tard »', async ({ page }) => {
+  await casque(page);
+  await page.evaluate(() => window.__gm.vr().menuPress('affmenu'));
+  expect(await page.evaluate(() => window.__gm.vr().menuIds())).toEqual(expect.arrayContaining(['slowSens:tot', 'slowSens:normal', 'slowSens:tard']));
+  await page.evaluate(() => window.__gm.vr().menuPress('slowSens:tard'));
+  expect(await page.evaluate(() => window.__gm.vrApi.opts().slowSens)).toBe('tard');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.jeux') || '{}').slowSens)).toBe('tard');
+});

@@ -873,16 +873,17 @@ function noise(t,dur,peak,opt){
 }
 /* Deux voix possibles : la synthèse, qui ne pèse rien, ou les échantillons
    d'une vraie batterie, décodés une fois puis gardés en mémoire. */
-const SGAIN={poum:1,tchak:0.92,tim:0.85,doum:0.88,toum:0.88,tss:0.5,tchaa:0.5,psch:0.9,ding:0.45};
+/* les sons (Swirly et Unruly Drums) sont naturels, avec peu de compression : les fûts sont montés, les cymbales baissées */
+const SGAIN={poum:1.7,tchak:1.9,tim:1.5,doum:1.2,toum:1.9,tss:0.5,tchaa:0.5,psch:0.85,ding:0.45,splash:0.8};
 let kitBufs=null,kitState='';
 function loadKit(done){
   if(kitBufs||kitState==='load')return;
   const data=window.__KIT;
   if(!data||!ensureAudio()){kitState='fail';if(done)done(false);return;}
   kitState='load';
-  /* pas d'échantillon de tom aigu : celui du tom médium, joué plus aigu (voir sampleVoice) ;
-     pas d'échantillon de ride : elle est jouée en synthèse (voir voice) */
-  const list=IDS.filter(id=>!LATE.has(id)||data[id]);
+  /* s'il manque le tom aigu, celui du tom médium joué plus aigu (voir sampleVoice) ; s'il manque la ride, la synthèse (voir voice).
+     La splash n'a pas encore de pad : son échantillon est chargé pour plus tard. */
+  const list=IDS.filter(id=>!LATE.has(id)||data[id]).concat(data.splash?['splash']:[]);
   const out={};let left=list.length,bad=false;
   const fin=()=>{
     if(--left)return;
@@ -907,14 +908,6 @@ function sampleVoice(id,t,k){
   if(up)s.playbackRate.value=1.3;
   const g=ctx.createGain();g.gain.value=Math.min(1.5,k)*SGAIN[id];
   s.connect(g);g.connect(master);
-  /* L'échantillon de crash monte lentement (0,3 s) et sonne sourd : on saute la montée, on coupe les graves
-     et on garde la fin ; la synthèse (voir voice) lui donne l'attaque et la longueur. */
-  if(id==='psch'){
-    const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=1800;
-    s.disconnect();s.connect(hp);hp.connect(g);
-    const v=g.gain.value;g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(v,t+0.006);g.gain.setTargetAtTime(0.0001,t+0.12,0.4);
-    s.start(t,0.2);s.stop(t+2);return true;
-  }
   s.start(t);
   return true;
 }
@@ -941,7 +934,6 @@ function voice(id,t,vel){
   if(SOFT[id]){softVoice(id,t,k);return;}
   if(state.sound==='kit'&&kitBufs&&(kitBufs[id]||id==='tim'&&kitBufs.doum)){
     sampleVoice(id,t,k);
-    if(id==='psch')synthVoice(id,t,k*0.9);
     return;
   }
   synthVoice(id,t,k);
@@ -3337,8 +3329,10 @@ const GM_CTL_HINT={glisser:'Glisse le doigt pour amener la balle sur la tuile. L
   frappe:'Tape à gauche (poum) ou à droite (tchak) au bon moment : c\'est le mode qui travaille le placement.'};
 /* Alléger : « quand » = combien de ratés sur les 6 derniers coups ; « jusqu'où » = nombre de crans (1 note par temps, par 2 temps, par mesure). */
 const GM_THIN_SENS={tot:{n:3,l:'Vite'},normal:{n:4,l:'Normal'},tard:{n:5,l:'Tard'}};
+/* Ralentir : sur les w derniers coups, m ratés font perdre 10 % de vitesse ; ok justes sur w les rendent */
+const GM_SLOW_SENS={tot:{w:6,m:4,ok:8,l:'Vite'},normal:{w:8,m:5,ok:7,l:'Normal'},tard:{w:8,m:6,ok:6,l:'Tard'}};
 const GM_THIN_MAX={1:'Un peu',2:'Moyen',3:'Beaucoup'};
-const gm={on:false,midi:false,words:'oui',popAt:'pads',ambi:'rien',thin:false,thinSens:'normal',thinMax:2,thinVer:0,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,two:false,sx2:0,vx2:0,tA:-9,tB:-9,
+const gm={on:false,midi:false,words:'oui',popAt:'pads',ambi:'rien',thin:false,thinSens:'normal',slowSens:'normal',thinMax:2,thinVer:0,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,two:false,sx2:0,vx2:0,tA:-9,tB:-9,
   songs:[],song:null,src:null,curBpm:90,count:[],busy:false,chart:null,t0:0,bi:0,cli:0,timer:0,raf:0,sc:null,gauge:1,flash:[],bursts:[],pops:[],nextMiss:0,ended:false,w:0,h:0,dpr:1,col:{}};
 try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(GM_INFO[o.game]&&o.game!=='vr')gm.game=o.game;
@@ -3358,11 +3352,12 @@ try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(['rien','visuel','sons'].includes(o.ambi))gm.ambi=o.ambi;
   gm.thin=o.thin===true;
   if(GM_THIN_SENS[o.thinSens])gm.thinSens=o.thinSens;
+  if(GM_SLOW_SENS[o.slowSens])gm.slowSens=o.slowSens;
   if([1,2,3].includes(o.thinMax))gm.thinMax=o.thinMax;
   if(GM_MISS_SND[o.missSnd])gm.missSnd=o.missSnd;
   gm.mixOn=o.mixOn===true;
 }}catch(e){}
-function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,two:gm.two,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin,thinSens:gm.thinSens,thinMax:gm.thinMax,missSnd:gm.missSnd,mixOn:gm.mixOn}));}catch(e){}}
+function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,two:gm.two,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin,thinSens:gm.thinSens,slowSens:gm.slowSens,thinMax:gm.thinMax,missSnd:gm.missSnd,mixOn:gm.mixOn}));}catch(e){}}
 /* Reprise : par jeu, rythme ou chant, et nombre de notes. Le score d'alors est gardé avec le point de
    contrôle, et la mesure compte en numéro plutôt qu'en secondes pour survivre à un changement de tempo. */
 const GM_CK_KEY='poumtchak.jeux.reprises';
@@ -4151,11 +4146,11 @@ function gmAdapt(kind){
   if(!gm.slow||gm.chart.kind==='echo'||gm.ended)return;
   const R=gm.recent;R.push(kind==='miss'||kind==='extra'?0:1);
   if(R.length>12)R.shift();
-  const last=R.slice(-8);
-  if(last.length>=8&&last.filter(x=>!x).length>=5){
+  const ss=GM_SLOW_SENS[gm.slowSens]||GM_SLOW_SENS.normal;
+  if(R.slice(-ss.w).length>=ss.w&&R.slice(-ss.w).filter(x=>!x).length>=ss.m){
     R.length=0;
     if(gmSlower())gmGaugeSet(gm.gauge+0.25);
-  }else if(gm.slowRate<1&&last.length>=8&&last.filter(Boolean).length>=7){R.length=0;gmFaster();}
+  }else if(gm.slowRate<1&&R.slice(-8).length>=8&&R.slice(-8).filter(Boolean).length>=ss.ok){R.length=0;gmFaster();}
 }
 /* Écoute puis rejoue : la vitesse ne change qu'entre deux manches, pour ne pas bouger sous les doigts. */
 function gmEchoAdapt(now){
@@ -5253,7 +5248,7 @@ const vrApi={
     gm.paused=!!on;
     if(on)ctx.suspend().catch(()=>{});else ctx.resume().catch(()=>{});
   },
-  opts(){const s=gmCurSong(),c=plsCur();return {sound:state.sound,sounds:SOUNDS,kick:vrKick,hhFoot:vrHHFoot,rh:c?'pl:'+c.pl.id:gm.rh,lvl:gm.lvl,tol:gm.tol,bpm:gm.bpm,slow:gm.slow,echo:vrEcho,ambi:gm.ambi,thin:gm.thin,mixOn:gm.mixOn,missSnd:gm.missSnd,missSnds:GM_MISS_SND,cut:gm.cut,thinSens:gm.thinSens,thinMax:gm.thinMax,thinVer:gm.thinVer,mix:gm.mix,songBpm:s?Math.round(s.bpm):0,levels:GM_LEVELS,tols:Object.fromEntries(Object.entries(GM_TOL).map(([k,v])=>[k,v.label]))};},
+  opts(){const s=gmCurSong(),c=plsCur();return {sound:state.sound,sounds:SOUNDS,kick:vrKick,hhFoot:vrHHFoot,rh:c?'pl:'+c.pl.id:gm.rh,lvl:gm.lvl,tol:gm.tol,bpm:gm.bpm,slow:gm.slow,echo:vrEcho,ambi:gm.ambi,thin:gm.thin,mixOn:gm.mixOn,missSnd:gm.missSnd,missSnds:GM_MISS_SND,cut:gm.cut,thinSens:gm.thinSens,slowSens:gm.slowSens,thinMax:gm.thinMax,thinVer:gm.thinVer,mix:gm.mix,songBpm:s?Math.round(s.bpm):0,levels:GM_LEVELS,tols:Object.fromEntries(Object.entries(GM_TOL).map(([k,v])=>[k,v.label]))};},
   set(k,v){
     if(gm.on)return;
     if(k==='rh'&&typeof v==='string'){if(v.startsWith('pl:'))plsStart(v.slice(3));else{gmSetRh(v);gm.pl=null;}}
@@ -5267,6 +5262,7 @@ const vrApi={
     else if(k==='ambi'&&['rien','visuel','sons'].includes(v))gm.ambi=v;
     else if(k==='thin')gm.thin=!!v;
     else if(k==='thinSens'&&GM_THIN_SENS[v])gm.thinSens=v;
+    else if(k==='slowSens'&&GM_SLOW_SENS[v])gm.slowSens=v;
     else if(k==='thinMax'&&GM_THIN_MAX[+v])gm.thinMax=+v;
     else if(k==='mixOn')gm.mixOn=!!v;
     else if(k==='missSnd'&&GM_MISS_SND[v])gm.missSnd=v;
@@ -5836,8 +5832,20 @@ $('#applySolf').addEventListener('click',()=>{
 /* ---------- Mots : s'entraîner à traduire une consigne ---------- */
 const TR_KEY='poumtchak.trad';
 const TR_LVL={1:['tchak','poum'],2:['tss','tchak','poum'],3:['psch','tss','tchak','tim','doum','toum','poum']};
-const tr={lvl:1,ans:null,me:null,seen:false,last:'',view:'grille',step:0,res:null};
-try{const v=+localStorage.getItem(TR_KEY);if(TR_LVL[v])tr.lvl=v;const w=localStorage.getItem(TR_KEY+'.vue');if(w==='kit'||w==='grille')tr.view=w;}catch(e){}
+const tr={lvl:1,ans:null,me:null,seen:false,last:'',view:'grille',step:0,res:null,mode:'lire'};
+try{const v=+localStorage.getItem(TR_KEY);if(TR_LVL[v])tr.lvl=v;const w=localStorage.getItem(TR_KEY+'.vue');if(w==='kit'||w==='grille')tr.view=w;
+  if(localStorage.getItem(TR_KEY+'.mode')==='dictee')tr.mode='dictee';}catch(e){}
+/* Dictée : on entend le rythme sans voir les mots, et on l'écrit. La consigne est cachée jusqu'à la bonne réponse. */
+const trDict=()=>tr.mode==='dictee'&&!tr.goal;
+const trHidden=()=>trDict()&&!tr.seen&&!(tr.res&&tr.ok);
+function trMyWord(st){const ids=IDS.filter(id=>tr.me[id][st]);return ids.length?comboWord(dict,ids):'.';}
+function trSetMode(m,keep){
+  tr.mode=m==='dictee'?'dictee':'lire';
+  if(!keep)try{localStorage.setItem(TR_KEY+'.mode',tr.mode);}catch(e){}
+  [...$('#trMode').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===tr.mode)));
+  $('#trHint').hidden=tr.mode==='dictee';$('#trHintD').hidden=tr.mode!=='dictee';
+  $('#trHear').textContent=tr.mode==='dictee'?'Réécouter':'Écouter';
+}
 const rnd=p=>Math.random()<p;
 function trMake(lvl){
   const g={};IDS.forEach(id=>{g[id]=new Array(8).fill(0);});
@@ -5867,17 +5875,23 @@ function trNew(){
   do{g=trMake(tr.lvl);k=trKey(g);n++;}while(k===tr.last&&n<20);
   tr.last=k;tr.ans=g;tr.seen=false;tr.tries=0;tr.counted=false;tr.ssDone=false;
   tr.me={};IDS.forEach(id=>{tr.me[id]=new Array(8).fill(0);});
-  tr.res=null;tr.step=0;
+  tr.res=null;tr.ok=false;tr.step=0;
   trSay();trDraw();$('#trMsg').textContent='';$('#trPlay').hidden=true;
+  if(trDict()&&tr.auto)setTimeout(trHear,250);
 }
 function trSay(){
   const host=$('#trSay');host.innerHTML='';
+  const hid=trHidden();host.classList.toggle('dictee',trDict());
   for(let b=0;b<4;b++){
     const d=document.createElement('div');
-    d.innerHTML='<i>temps '+(b+1)+'</i><b>'+trWord(tr.ans,2*b)+' '+trWord(tr.ans,2*b+1)+'</b>';
+    if(trDict()){
+      /* la dictée : ce que tu as écrit, et sous la bonne réponse une fois trouvée */
+      const mine=trMyWord(2*b)+' '+trMyWord(2*b+1);
+      d.innerHTML='<i>temps '+(b+1)+'</i><b>'+mine+'</b>'+(hid?'':'<small>'+trWord(tr.ans,2*b)+' '+trWord(tr.ans,2*b+1)+'</small>');
+    }else d.innerHTML='<i>temps '+(b+1)+'</i><b>'+trWord(tr.ans,2*b)+' '+trWord(tr.ans,2*b+1)+'</b>';
     host.appendChild(d);
   }
-  host.setAttribute('aria-label','La consigne : '+[...Array(8)].map((_,i)=>trWord(tr.ans,i)).join(' '));
+  host.setAttribute('aria-label',trDict()?'Ta dictée : '+[...Array(8)].map((_,i)=>trMyWord(i)).join(' '):'La consigne : '+[...Array(8)].map((_,i)=>trWord(tr.ans,i)).join(' '));
 }
 function trGrid(){
   const host=$('#trGrid');host.innerHTML='';
@@ -5907,6 +5921,7 @@ function trDraw(){
   $('#trGrid').hidden=kit;$('#trKitWrap').hidden=!kit;
   [...$('#trView').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===tr.view)));
   if(kit)trKit();else trGrid();
+  if(trDict())trSay();
 }
 /* Vue batterie : on choisit un coup (un mot de la consigne), puis on touche ses fûts. */
 function trKit(){
@@ -5915,9 +5930,10 @@ function trKit(){
   for(let i=0;i<8;i++){
     const c=document.createElement('button');c.type='button';c.className='tr-step'+(i%2===0&&i?' b2':'');
     const mine=IDS.filter(id=>tr.me[id][i]);
-    c.innerHTML='<i>'+(i%2?'et':String(i/2+1))+'</i><b>'+trWord(tr.ans,i)+'</b><span class="dots">'+mine.map(id=>'<span style="--c:var(--c-'+id+')"></span>').join('')+'</span>';
+    const sw=trHidden()?(mine.length?trMyWord(i):'?'):trWord(tr.ans,i);
+    c.innerHTML='<i>'+(i%2?'et':String(i/2+1))+'</i><b>'+sw+'</b><span class="dots">'+mine.map(id=>'<span style="--c:var(--c-'+id+')"></span>').join('')+'</span>';
     c.setAttribute('aria-pressed',String(i===tr.step));
-    c.setAttribute('aria-label','Coup '+(i+1)+' : « '+trWord(tr.ans,i)+' »'+(mine.length?', tu joues '+mine.map(id=>W(id)).join(' + '):''));
+    c.setAttribute('aria-label','Coup '+(i+1)+(trHidden()?'':' : « '+trWord(tr.ans,i)+' »')+(mine.length?', tu joues '+mine.map(id=>W(id)).join(' + '):''));
     if(tr.res){const bad=IDS.some(id=>tr.res[id][i]==='bad'||tr.res[id][i]==='miss');c.classList.add(bad?'bad':'good');}
     c.addEventListener('click',()=>{tr.step=i;trKit();});
     steps.appendChild(c);
@@ -5929,7 +5945,7 @@ function trKit(){
       const b=document.createElement('button');b.type='button';b.className='pad';b.dataset.id=id;
       b.style.setProperty('--c','var(--c-'+id+')');
       b.innerHTML='<span class="pw"></span><span class="pdn">'+d.name+'</span>';
-      b.addEventListener('click',()=>{trToggle(id,tr.step);trKit();});
+      b.addEventListener('click',()=>{trToggle(id,tr.step);trKit();if(trDict())trSay();});
       kit.appendChild(b);
     });
   }
@@ -5943,7 +5959,7 @@ function trKit(){
     if(tr.res&&tr.res[id][tr.step])b.classList.add(tr.res[id][tr.step]);
   });
   const w=trWord(tr.ans,tr.step);
-  $('#trCur').textContent='Coup '+(tr.step+1)+' sur 8 : « '+w+' »';
+  $('#trCur').textContent=trHidden()?'Coup '+(tr.step+1)+' sur 8 : tu écris « '+trMyWord(tr.step)+' »':'Coup '+(tr.step+1)+' sur 8 : « '+w+' »';
   $('#trPrev').disabled=tr.step===0;$('#trNext').disabled=tr.step===7;
 }
 function trCheck(){
@@ -5964,14 +5980,15 @@ function trCheck(){
   /* le verdict doit se voir sans chercher */
   requestAnimationFrame(()=>{const r=m.getBoundingClientRect();if(r.bottom>innerHeight-20||r.top<0)m.scrollIntoView({block:'center',behavior:'smooth'});});
   if(!bad&&!miss){
+    tr.ok=true;if(trDict())trDraw();
     if(ssCur()==='mots'&&!tr.ssDone){tr.ssDone=true;ss.trOk=(ss.trOk||0)+1;if(ss.trOk>=2){ss.trOk=0;ssDone('mots');}}
-    m.textContent=tr.seen?'C\'est la bonne grille.':'Juste ! Écoute-la, joue-la, puis Autre consigne.';
+    m.textContent=tr.seen?'C\'est la bonne grille.':trDict()?'Bravo, dictée juste ! Tu peux la jouer, ou passer à une autre.':'Juste ! Écoute-la, joue-la, puis Autre consigne.';
     m.className='msg';$('#trPlay').hidden=false;
     if(!tr.seen&&tr.tries===1&&!tr.counted){tr.counted=true;prTrad(tr.lvl);}
     if(tr.goal){
       if(!tr.seen&&tr.tries===1)tr.goal.count++;
       const g=tr.goal;
-      if(g.count>=g.need){tr.goal=null;g.cb(g.count);}
+      if(g.count>=g.need){tr.goal=null;if(tr.prevMode){trSetMode(tr.prevMode,true);tr.prevMode=null;}g.cb(g.count);}
       else{
         m.textContent=(tr.seen||tr.tries>1?'Juste, mais pas du premier coup : celle-ci ne compte pas. ':'Juste du premier coup ! ')+g.count+' sur '+g.need+'. Consigne suivante…';
         if(g.tick)g.tick();
@@ -5985,8 +6002,10 @@ function trCheck(){
   [...wrongSteps].sort((a,b)=>a-b).forEach(i=>{
     const w=trWord(tr.ans,i);if(done.has(w)||why.length>=2)return;done.add(w);
     const ids=trIds(tr.ans,i);
+    if(trDict()){why.push('coup '+(i+1)+' : tu as écrit « '+trMyWord(i)+' »');return;}
     why.push(w==='.'?'« . » = silence, on ne joue rien':'« '+w+' » = '+ids.map(id=>DRUMS.find(x=>x.id===id).name.toLowerCase()).join(' + '));
   });
+  if(trDict())why.push('réécoute ce passage');
   const where=tr.view==='kit'?' (coups soulignés en rouge ; sur la batterie : rouge = en trop, pointillés = manquant).':' (rouge : en trop, hachuré : manquant).';
   m.textContent=(bad+miss)+(bad+miss>1?' cases à revoir':' case à revoir')+where+' '+why.join(' ; ')+'.';
   m.className='msg err';
@@ -6018,9 +6037,16 @@ $('#trLvl').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   tr.lvl=+b.dataset.v;try{localStorage.setItem(TR_KEY,String(tr.lvl));}catch(err){}
   [...$('#trLvl').children].forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
-  trNew();
+  tr.auto=true;trNew();
 });
-$('#trNew').addEventListener('click',trNew);
+$('#trNew').addEventListener('click',()=>{tr.auto=true;trNew();});
+$('#trMode').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  trSetMode(b.dataset.v);
+  /* en dictée, la batterie est plus simple que la grille pour écrire */
+  if(tr.mode==='dictee'&&tr.view!=='kit'){tr.view='kit';try{localStorage.setItem(TR_KEY+'.vue',tr.view);}catch(err){}}
+  tr.auto=true;trNew();
+});
 $('#trCheck').addEventListener('click',trCheck);
 $('#trHear').addEventListener('click',trHear);
 $('#trShow').addEventListener('click',()=>{
@@ -6036,7 +6062,93 @@ $('#trPlay').addEventListener('click',()=>{
   $('#kitBtn').click();
 });
 [...$('#trLvl').children].forEach(x=>x.setAttribute('aria-pressed',String(+x.dataset.v===tr.lvl)));
+trSetMode(tr.mode,true);
 trNew();
+
+/* ---------- Mots : un mot pour plusieurs fûts joués ensemble ---------- */
+/* Un mot se coupe en attaque (consonnes du début), voyelle, et fin : « tch|a|k ».
+   Les mots sans voyelle (tss, psch) sont des souffles : ils se collent à la fin (« pou » + « ts »). */
+const FD_V=/[aeiouyàâäéèêëîïôöùûüœ]+/i;
+function fdCut(w){
+  const m=w.match(FD_V);
+  if(!m)return {on:w,nu:'',co:'',souffle:true};
+  return {on:w.slice(0,m.index),nu:m[0],co:w.slice(m.index+m[0].length),souffle:false};
+}
+const fdSouffle=w=>w==='tss'||w==='ts'?'ts':w==='psch'||w==='psh'?'ch':w.replace(/^p(?=s)/,'').slice(-2);
+function fdSuggest(d,ids){
+  const words=ids.map(id=>singleWord(d,id).toLowerCase());
+  const cuts=words.map(fdCut),voy=cuts.filter(c=>!c.souffle),sf=words.filter((w,i)=>cuts[i].souffle).map(fdSouffle);
+  const out=[];
+  const add=w=>{if(w&&w.length>=2&&w.length<=12&&WORD_RE.test(w)&&!out.includes(w))out.push(w);};
+  if(voy.length>=2){
+    const A=voy[0],B=voy[voy.length-1];
+    add(A.on+B.nu+B.co);                       /* p + ak = pak */
+    add(B.on+A.nu+A.co);                       /* tch + oum = tchoum */
+    if(!/r/.test(A.on))add(A.on+'r'+B.nu+B.co);/* d + r + oum = droum */
+    add(A.on+A.nu+B.co);
+  }
+  if(voy.length&&sf.length){
+    const A=voy[0];
+    add(A.on+A.nu+sf.join(''));                /* pou + ts = pouts */
+    add(A.on+A.nu+A.co+sf[sf.length-1]);
+    add(sf[0]+A.nu+A.co);                    /* ch + ing = ching */
+    if(voy.length>=2){const B=voy[voy.length-1];add(A.on+B.nu+B.co+sf[0]);}
+  }
+  if(!voy.length&&words.length>=2){
+    add(words[words.length-1].slice(0,1)+words[0]);
+    add(fdSouffle(words[1])+'a'+fdSouffle(words[0]).slice(0,1));
+    add(words.map(fdSouffle).join(''));
+  }
+  /* les mots déjà pris par un autre son ne sont pas proposés */
+  return out.filter(w=>!checkWord(d,w,ids,-1)).slice(0,4);
+}
+var fdSel=null;
+function fdRender(){
+  const pick=$('#fdPick');if(!pick)return;
+  if(!fdSel)fdSel=new Set();
+  pick.innerHTML='';
+  PAD_ORDER.forEach(id=>{
+    const b=el('button','chip',W(id));b.type='button';b.style.setProperty('--c','var(--c-'+id+')');
+    b.setAttribute('aria-pressed',String(fdSel.has(id)));
+    b.setAttribute('aria-label',W(id)+', '+DRUMS.find(x=>x.id===id).name);
+    b.addEventListener('click',()=>{
+      if(fdSel.has(id))fdSel.delete(id);else fdSel.add(id);
+      fdRender();const again=[...$('#fdPick').children].find(x=>x.getAttribute('aria-label').startsWith(W(id)+','));if(again)again.focus();
+      fdHear();
+    });
+    pick.appendChild(b);
+  });
+  const res=$('#fdRes'),sug=$('#fdSug');res.innerHTML='';sug.innerHTML='';
+  const ids=IDS.filter(id=>fdSel.has(id));
+  if(!ids.length){res.appendChild(el('p','hint','Touche deux fûts ou plus.'));return;}
+  const key=keyOf(ids),word=primaryWord(dict,key);
+  const big=el('b','fd-w',word||(ids.length===1?W(ids[0]):ids.map(W).join('+')));
+  res.appendChild(big);
+  const what=el('small',null,ids.map(id=>DRUMS.find(x=>x.id===id).name.toLowerCase()).join(' + '));res.appendChild(what);
+  if(ids.length===1){res.appendChild(el('p','hint','Ajoute un deuxième fût.'));return;}
+  if(word){res.appendChild(el('p','hint','Ce mot existe déjà. Tu peux en préférer un autre :'));}
+  else res.appendChild(el('p','hint','Pas encore de mot fondu pour ce mélange. Lequel te plaît ?'));
+  fdSuggest(dict,ids).forEach(w=>{
+    const b=el('button','chip',w);b.type='button';b.setAttribute('aria-label','Garder « '+w+' » pour '+ids.map(W).join(' + '));
+    b.addEventListener('click',()=>{
+      /* le mot choisi devient le mot affiché ; l'ancien reste compris quand on écrit */
+      const i=dict.findIndex(e=>keyOf(e.ids)===key&&!e.plus);
+      const e={w,ids,src:'Trouvé dans Mots'};
+      if(i>=0)dict.splice(i,0,e);else dict.push(e);
+      dmsg('« '+w+' » gardé pour '+ids.map(W).join(' + ')+'.',false,'combos');
+      commit();
+      $('#fdRes').prepend(el('p','msg','« '+w+' » est gardé : il s\'affiche maintenant partout.'));
+    });
+    sug.appendChild(b);
+  });
+  if(!sug.children.length&&!word)res.appendChild(el('p','hint','Aucune idée de mot ici : écris le tien dans Mots fondus, plus bas.'));
+}
+function fdHear(){
+  if(!fdSel||!fdSel.size||!ensureAudio())return;
+  const t=ctx.currentTime+0.03;[...fdSel].forEach(id=>voice(id,t,0.85));
+}
+fdRender();
+if(navigator.webdriver)window.__tr={ans:()=>[...Array(8)].map((_,i)=>IDS.filter(id=>tr.ans[id][i])),suggest:fdSuggest,base:()=>defaultEntries().filter(e=>e.ids.length===1)};
 
 /* ---------- Parcours : une étape à la fois ---------- */
 const PC_KEY='poumtchak.parcours',PC_OK=50;
@@ -6369,6 +6481,7 @@ function pcQuit(){
   pc.active=null;$('#pcBar').hidden=true;$('#p-mains').classList.remove('pc-on');pcLesMode(false);
   if(mn.goal){mn.goal=null;mnStop(true);}
   tr.goal=null;clearTimeout(tr.nextT);
+  if(tr.prevMode){trSetMode(tr.prevMode,true);tr.prevMode=null;}
 }
 const pcQuitBtn=['Quitter l\'étape',()=>{pcQuit();showTab('parcours');},true];
 function pcStart(id,bpm){
@@ -6402,7 +6515,7 @@ function pcStart(id,bpm){
     tr.lvl=st.lvl;try{localStorage.setItem(TR_KEY,String(tr.lvl));}catch(e){}
     [...$('#trLvl').children].forEach(x=>x.setAttribute('aria-pressed',String(+x.dataset.v===tr.lvl)));
     const g={need:st.need,count:0,cb:()=>pcTradDone(st),tick:()=>{pcLesProg(g.count/g.need);pcFbShow({k:'ok',t:PC_BRAVO[Math.floor(Math.random()*PC_BRAVO.length)],s:g.count+' sur '+g.need});pcBar(head+g.count+' sur '+g.need+' justes du premier coup.','',[pcQuitBtn]);}};
-    tr.goal=g;trNew();
+    tr.goal=g;tr.prevMode=tr.mode;trSetMode('lire',true);trNew();
     pcBar(head+'0 sur '+g.need+' justes du premier coup.','',[pcQuitBtn]);
     $('#trSay').scrollIntoView({block:'center'});
   }
@@ -6567,7 +6680,7 @@ function dmsg(text,err,key){
   const box=document.querySelector('.dm[data-k="'+key+'"]');
   if(box){box.textContent=t;box.className='msg dm'+(err?' err':'');}
 }
-function commit(){saveStore();refreshLabels();refreshPads();fillDrumSelect();renderGrid();refreshText();renderDict();renderPick();renderCal();restoreFocus();}
+function commit(){saveStore();refreshLabels();refreshPads();fillDrumSelect();renderGrid();refreshText();renderDict();renderPick();renderCal();fdRender();restoreFocus();}
 function restoreFocus(){
   const r=refocus;refocus=null;if(!r)return;
   let t=null;
