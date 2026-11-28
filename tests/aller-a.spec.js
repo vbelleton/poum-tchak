@@ -1,6 +1,7 @@
 const { test, expect, rubrique } = require('./outils/base');
 
 test('Aller à… : la barre de côté liste les parties et y descend', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await rubrique(page, 'Réglages');
   await page.locator('#zbBtn').click();
   const box = page.locator('#zbBox');
@@ -21,6 +22,7 @@ test('Aller à… : la barre de côté liste les parties et y descend', async ({
 });
 
 test('Aller à… : au clavier, Échap ferme et rend la main au bouton', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await rubrique(page, 'Rythme');
   await page.locator('#zbBtn').focus();
   await page.keyboard.press('Enter');
@@ -47,4 +49,34 @@ test('Aller à… : chaque page a ses parties', async ({ page }) => {
     expect(z.length, nom + ' : ' + z.join(' | ')).toBeGreaterThan(1);
     expect(new Set(z).size, nom).toBe(z.length);
   }
+});
+
+test('Plan : sur ordinateur, il reste ouvert à gauche et suit la lecture', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await rubrique(page, 'Réglages');
+  const box = page.locator('#zbBox');
+  await expect(box).toBeVisible();
+  await expect(box).toHaveAttribute('role', 'navigation');
+  await expect(page.locator('#zbBtn')).toBeHidden();
+  await page.locator('#zbList button', { hasText: 'Message de bienvenue' }).click();
+  await expect(box).toBeVisible();
+  await expect(page.locator('#rgHello')).toBeInViewport();
+  await expect(page.locator('#zbList button[aria-current=true]')).toHaveText('Message de bienvenue');
+  // la page change : le plan aussi ; la barre du bas ne passe pas dessous
+  await page.locator('#g-rythme').click();
+  await expect(page.locator('#zbList button').nth(1)).toHaveText('Les modèles de rythme');
+  const r = await page.evaluate(() => [document.querySelector('.zb-in').getBoundingClientRect().right, document.querySelector('.bnav').getBoundingClientRect().left]);
+  expect(r[1]).toBeGreaterThanOrEqual(r[0] - 1);
+  // retour au téléphone : il redevient une fenêtre fermée
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(box).toBeHidden();
+  await expect(page.locator('#zbBtn')).toBeVisible();
+});
+
+test('Plan : pas de bouton quand toute la page tient à l\'écran', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 2400 });
+  await rubrique(page, 'Écoute');
+  await expect(page.locator('#zbBtn')).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 500 });
+  await expect(page.locator('#zbBtn')).toBeVisible();
 });
