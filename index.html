@@ -59,6 +59,7 @@
 </div>
 <div class="phead">
   <button type="button" class="ph-back" id="pgBack" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Retour</span></button>
+  <button type="button" class="ph-q zb-b" id="zbBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="zbBox" aria-label="Plan : aller à une partie de la page" title="Aller à une partie de la page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".9"/><circle cx="4.5" cy="12" r=".9"/><circle cx="4.5" cy="18" r=".9"/></svg><span aria-hidden="true">Plan</span></button>
   <div class="ph-brand"><b class="ph-logo">Poum Tchak</b><h2 class="ph-t" id="pgT" tabindex="-1">Accueil</h2></div>
   <div class="ph-snd">
     <button type="button" class="ph-q ph-sb" id="sndBtn" aria-haspopup="true" aria-expanded="false" aria-controls="sndPop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg><span id="sndBtnT">Batterie</span></button>
@@ -74,6 +75,14 @@
   <button type="button" class="grp" id="g-rythme" data-t="rythme"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 12h18M9 5v14M15 5v14"/></svg><span>Rythme</span></button>
   <button type="button" class="grp" id="g-reglages" data-t="reglages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Réglages</span></button>
 </div></nav>
+<div class="zb" id="zbBox" hidden role="dialog" aria-modal="true" aria-labelledby="zbT">
+  <div class="zb-back" id="zbBack"></div>
+  <div class="zb-in">
+    <div class="zb-top"><h2 id="zbT">Plan de la page</h2><button type="button" class="btn ghost" id="zbX">Fermer</button></div>
+    <p class="hint zb-tip">Touche une partie : la page descend jusqu'à elle.</p>
+    <ul class="zb-list" id="zbList"></ul>
+  </div>
+</div>
 <div class="fs" id="fsBox" hidden role="dialog" aria-modal="true" aria-labelledby="fsT">
   <div class="fs-in">
     <h2 class="sr" id="fsT">Chercher une fonction</h2>
@@ -122,14 +131,14 @@
     </div>
     <button type="button" class="fs-open" id="acFind"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg><span>Je cherche… (importer des chants, playlist, vitesse…)</span></button>
     <div class="ser-bar" data-ser></div>
-    <div class="card ss-card" id="ssCard">
+    <div class="card ss-card" id="ssCard" data-zone="Ma séance du jour">
       <div class="ss-h"><b id="ssCardT">Ta séance du jour</b><span id="ssCardS"></span></div>
       <div class="ss-dots ss-card-dots" id="ssCardDots" role="group" aria-label="Les étapes de la séance"></div>
       <div class="ss-dur" id="ssCardDur" role="group" aria-label="Combien de temps as-tu ?"><button type="button" data-d="5">5 min</button><button type="button" data-d="10">10 min</button><button type="button" data-d="20">20 min</button></div>
       <button type="button" class="btn ss-go" id="ssCardGo">Commencer la séance</button>
     </div>
-    <button type="button" class="ac-cont" id="acCont"><span class="ac-k">Continuer ma leçon</span><b id="acContT"></b><span class="ac-s" id="acContS"></span></button>
-    <section class="ac-midi" id="acMidi" aria-labelledby="acMidiT">
+    <button type="button" class="ac-cont" id="acCont" data-zone="Continuer ma leçon"><span class="ac-k">Continuer ma leçon</span><b id="acContT"></b><span class="ac-s" id="acContS"></span></button>
+    <section class="ac-midi" id="acMidi" aria-labelledby="acMidiT" data-zone="Ma batterie électronique">
       <b id="acMidiT">Tu as une batterie électronique ?</b>
       <p id="acMidiTxt">Joue sur tes vrais fûts : l'appli reconnaît chaque pad, mesure ta force de frappe et te dit, au millième de seconde, si tu es en avance ou en retard.</p>
       <button type="button" class="btn" id="acMidiBtn" aria-pressed="false">Brancher ma batterie</button>
@@ -141,7 +150,7 @@
       </div>
     </section>
     <button type="button" class="btn ghost ac-lvl" id="acLevel">Tu sais déjà jouer un peu ? Passe le test de niveau</button>
-    <h3 class="ac-more">Autres exercices</h3>
+    <h3 class="ac-more" data-zone="Les autres exercices">Autres exercices</h3>
     <div class="ac-tiles">
       <button type="button" class="ac-tile" data-go="kit"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="9" rx="8" ry="3.5"/><path d="M4 9v7c0 2 3.6 3.5 8 3.5s8-1.5 8-3.5V9"/><path d="M14 3l5-1"/></svg><b>Taper sur l'écran</b><span>Une batterie sous tes doigts, pour t'amuser.</span></button>
       <button type="button" class="ac-tile" data-go="mains"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V5.5a1.5 1.5 0 013 0V10M10 9.5V4a1.5 1.5 0 013 0v6M13 10V5.5a1.5 1.5 0 013 0V12M16 11.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1a6 6 0 01-5-2.7L4.5 14a1.5 1.5 0 012.5-1.6L7 12"/></svg><b>Mes deux mains</b><span>Chaque main tape son rythme, gauche et droite.</span></button>
@@ -164,16 +173,16 @@
     <div class="pc-prog"><div class="pc-meter" aria-hidden="true"><i id="pcMeter"></i></div><span id="pcProgTxt"></span></div></div>
         <div class="pl-ban card" hidden><div><b>Test du jour</b><span>Moins d'une minute pour mesurer ta forme : la séance partira au bon tempo.</span></div><div class="row"><button type="button" class="btn pl-go">Faire le test</button><button type="button" class="btn ghost pl-no">Pas aujourd'hui</button></div></div>
     <div class="card pc-next" id="pcNext"></div>
-    <div id="pcList"></div>
-    <div class="pc-more-row"><h3 class="pc-more">Tes progrès</h3><button type="button" class="btn ghost" id="pcSkills">Mes compétences</button></div>
-    <div class="pr-box" id="prBox"></div>
+    <div id="pcList" data-zone="Le chemin des leçons"></div>
+    <div class="pc-more-row"><h3 class="pc-more" data-zone="Mes progrès">Tes progrès</h3><button type="button" class="btn ghost" id="pcSkills">Mes compétences</button></div>
+    <div class="pr-box" id="prBox" data-zone="-"></div>
   </section>
 
   <!-- Jeux : les rythmes en jeux d'arcade -->
   <section class="panel" id="p-jeux" aria-labelledby="pgT" hidden>
     <h2 class="sr">Jeux</h2>
     <p class="hint first">Ta partie est prête : appuie sur Jouer. Pour changer de musique ou de jeu, touche la carte.</p>
-    <details class="gm-more gm-pick" id="gmPick" data-mem="jeux.choix"><summary><span><b class="gm-pick-k">Ta partie</b><b id="gmPickT"></b><small id="gmPickS"></small></span><em>Changer</em></summary>
+    <details class="gm-more gm-pick" id="gmPick" data-mem="jeux.choix" data-zone="Choisir la musique et le jeu"><summary><span><b class="gm-pick-k">Ta partie</b><b id="gmPickT"></b><small id="gmPickS"></small></span><em>Changer</em></summary>
     <div class="gm-pick-in">
     <h3 class="gm-step"><i>1</i>Choisis ta musique</h3>
     <div class="gm-music" id="gmMusic"></div>
@@ -182,9 +191,9 @@
     <p class="hint" id="gmGameTxt"></p>
     </div>
     </details>
-    <div class="gm-quick"><button type="button" class="btn ghost" id="gmQImp"><b aria-hidden="true">＋</b> Importer des chants</button><button type="button" class="btn ghost" id="gmQPl">Mes playlists</button></div>
+    <div class="gm-quick" data-zone="Importer des chants, playlists"><button type="button" class="btn ghost" id="gmQImp"><b aria-hidden="true">＋</b> Importer des chants</button><button type="button" class="btn ghost" id="gmQPl">Mes playlists</button></div>
     <button type="button" class="btn ghost gm-how" id="gmHow"></button>
-    <details class="gm-more" id="gmMore"><summary><span>Plus d'options<small>Vitesse, difficulté, droit à l'erreur, batterie électronique…</small></span></summary>
+    <details class="gm-more" id="gmMore" data-zone="Plus d'options du jeu"><summary><span>Plus d'options<small>Vitesse, difficulté, droit à l'erreur, batterie électronique…</small></span></summary>
     <div class="gm-opts">
       <div id="gmCtlRow"><span class="lab" id="lab-gmCtl" data-help="Comment tu joues : avec les doigts sur l'écran, ou avec ta batterie électronique.">Commande</span><div class="seg" id="gmCtl" role="group" aria-labelledby="lab-gmCtl"></div><p class="hint" id="gmCtlHint" style="margin:6px 0 0"></p><button type="button" class="tog" id="gmTwoBtn" aria-pressed="false" style="margin-top:8px">Deux balles</button><p class="hint" id="gmTwoHint" style="margin:6px 0 0" hidden>Une deuxième balle (dorée) arrive après quelques tuiles, et les tuiles se partagent une sur deux. Un pouce par balle : moitié gauche de l'écran pour la blanche, moitié droite pour la dorée. Avec un seul doigt, la deuxième suit la première, et si une balle rate une tuile que l'autre couvre, ça compte quand même.</p><button type="button" class="tog" id="gmHHBtn" aria-pressed="false" style="margin-top:8px">Avec le charley</button><p class="hint" id="gmHHHint" style="margin:6px 0 0"></p></div>
       <div><label class="lab" for="gmFree">Chants libres, prêts à jouer</label><select class="sm" id="gmFree" style="width:100%"></select><p class="hint" style="margin:6px 0 0">De vraies chansons d'une minute, sous licence libre, avec leur batterie. Rien à importer. Le tempo est indiqué pour chacune, du plus lent au plus rapide.</p></div>
@@ -239,7 +248,7 @@
     <h2 class="sr">Rythme</h2>
     <p class="hint first">Pioche un modèle ou lance le dé 🎲, puis touche les cases pour changer ton rythme : glisse le doigt sur une ligne pour en remplir plusieurs. Appuie sur ▶ en bas de l'écran pour l'écouter.</p>
     <div id="slot-rythme"><div id="rhythmCtl">
-    <div class="chips" id="patterns" role="group" aria-label="Modèles de rythme"></div>
+    <div class="chips" id="patterns" role="group" aria-label="Modèles de rythme" data-zone="Les modèles de rythme"></div>
     <details class="more rh-more" id="rhMore" data-mem="rythme.plus"><summary>Réglages du rythme <small>temps, balancé, son</small></summary>
     <div class="ctrl">
       <div class="seg" id="meterSeg" role="group" aria-label="Mesure" data-help="La mesure, c'est le nombre de temps d'un petit bout de rythme. 4/4 : quatre temps, le plus courant, comme « 1, 2, 3, 4 »."></div>
@@ -258,7 +267,7 @@
     <p class="msg" id="soundMsg" role="status"></p>
     </details>
     </div></div>
-    <div class="card">
+    <div class="card" data-zone="La grille du rythme">
       <div class="bars" id="barBar" role="group" aria-label="Mesures de l'enchaînement"></div>
       <div class="tool">
         <span class="lab" id="lab-brush">Frappe</span>
@@ -308,7 +317,7 @@
     <h2 class="sr">Pratique</h2>
     <p class="hint first">À toi de jouer ! Tape le rythme de la rubrique Rythme ou boucle un bout de chant : chaque frappe reçoit sa note.</p>
     <div id="slot-pratique"></div>
-    <div class="cta">
+    <div class="cta" data-zone="Jouer : à l'écran ou en défi">
       <button type="button" class="btn xl" id="kitBtn">Jouer sur l'écran</button>
       <button type="button" class="btn xl" id="chalBtn">Défi : écoute, puis joue</button>
       <p class="hint">Le défi : l'appli joue le rythme, compte une mesure, puis c'est à toi de le taper. À 80 % de précision le tempo monte ; sinon il ralentit, autant de fois qu'il faut.</p>
@@ -364,7 +373,7 @@
   <section class="panel" id="p-mains" aria-labelledby="pgT" hidden>
     <h2 class="sr">Mains</h2>
     <p class="hint first">Choisis ce que fait chaque main, puis appuie sur ▶ en bas. Tape à gauche et à droite, chaque main a sa note.</p>
-    <div class="mn-tab">
+    <div class="mn-tab" data-zone="Ce que fait chaque main">
       <div class="mn-col" id="mnColL" role="radiogroup" aria-label="Main gauche : coups par temps"><div class="mn-th"><span class="mn-hand mn-l" aria-hidden="true">G</span>Main gauche</div></div>
       <div class="mn-col" id="mnColR" role="radiogroup" aria-label="Main droite : coups par temps"><div class="mn-th"><span class="mn-hand mn-r" aria-hidden="true">D</span>Main droite</div></div>
     </div>
@@ -376,11 +385,11 @@
     <div class="mn-say"><p class="mn-count" id="mnCount" aria-live="polite"></p><p class="mn-beatc" id="mnBeat" aria-hidden="true"></p></div>
     <div class="mn-goal" id="mnGoal" aria-live="polite"></div>
     <canvas class="mn-orbit" id="mnOrbit" aria-hidden="true"></canvas>
-    <div class="mn-pads" id="mnPads">
+    <div class="mn-pads" id="mnPads" data-zone="Les deux pads">
       <div class="mn-side"><p class="mn-do mn-dl" id="mnDoL"></p><p class="mn-stat" id="mnStatL"></p><canvas class="mn-lane" id="mnLaneL" aria-hidden="true"></canvas><button type="button" class="mn-pad mn-pl" id="mnPadL" aria-describedby="mnStatL">Gauche<small>touche F</small></button></div>
       <div class="mn-side"><p class="mn-do mn-dr" id="mnDoR"></p><p class="mn-stat" id="mnStatR"></p><canvas class="mn-lane" id="mnLaneR" aria-hidden="true"></canvas><button type="button" class="mn-pad mn-pr" id="mnPadR" aria-describedby="mnStatR">Droite<small>touche J</small></button></div>
     </div>
-    <details class="gm-more mn-more" id="mnMore" data-mem="mains.plus"><summary><span>Plus d'options<small>Vue, façon de travailler, son, batterie électronique…</small></span></summary>
+    <details class="gm-more mn-more" id="mnMore" data-mem="mains.plus" data-zone="Plus d'options"><summary><span>Plus d'options<small>Vue, façon de travailler, son, batterie électronique…</small></span></summary>
     <div class="gm-opts">
     <div class="ctrl" style="margin-top:12px">
       <div class="seg" id="mnView" role="group" aria-label="Vue">
@@ -423,8 +432,8 @@
   <section class="panel" id="p-ecoute" aria-labelledby="pgT" hidden>
     <h2 class="sr">Écoute</h2>
     <p class="hint first">Appuie sur Écouter : le micro entend ta batterie ou la musique autour de toi, et trouve sa vitesse.</p>
-    <button type="button" class="btn live ec-go" id="liveBtn" aria-pressed="false">Écouter</button>
-    <details class="more" id="ecFile" data-mem="ecoute.fichier"><summary>Ou un morceau du téléphone</summary>
+    <button type="button" class="btn live ec-go" id="liveBtn" aria-pressed="false" data-zone="Écouter avec le micro">Écouter</button>
+    <details class="more" id="ecFile" data-mem="ecoute.fichier" data-zone="Un morceau du téléphone"><summary>Ou un morceau du téléphone</summary>
       <p class="hint">Un fichier audio : 45 secondes au plus sont analysées.</p>
       <label class="btn ghost file"><input type="file" id="file" accept="audio/*"><span>Choisir un morceau</span></label>
     </details>

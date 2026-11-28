@@ -1250,3 +1250,44 @@ body.ss-on .kv{top:calc(var(--nav-h) + env(safe-area-inset-top,0px))}
 /* La recherche s'ouvre sous le bandeau du haut, qui reste utilisable (loupe pour fermer). */
 body.fs-on .navbar{z-index:41}
 .fs{top:calc(env(safe-area-inset-top,0px) + var(--nav-h) + 1px)}
+/* Barre de côté « Aller à… » : la liste des parties de la page, pour y descendre d'un geste. */
+.zb{position:fixed;inset:0;z-index:45}
+.zb[hidden]{display:none}
+.zb-back{position:absolute;inset:0;background:rgba(20,16,40,.38);animation:zb-fade .2s ease-out}
+.zb-in{position:absolute;top:0;bottom:0;left:0;width:min(320px,86vw);background:var(--surface);box-shadow:8px 0 32px -12px rgba(20,16,40,.45);border-radius:0 22px 22px 0;overflow:auto;overscroll-behavior:contain;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(20px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px));animation:zb-in .22s ease-out}
+.zb-top{display:flex;align-items:center;gap:8px;min-height:44px}
+.zb-top h2{flex:1;margin:0;font:800 20px/1.2 var(--f-display);color:var(--ink);letter-spacing:0;text-transform:none}
+.zb-top .btn{padding:8px 14px}
+.zb-tip{margin:4px 4px 10px}
+.zb-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.zb-list button{width:100%;min-height:48px;display:flex;align-items:center;gap:10px;text-align:left;border:0;background:transparent;color:var(--ink);border-radius:14px;padding:10px 12px;font:inherit;font-size:16px;font-weight:700;cursor:pointer;touch-action:manipulation}
+.zb-list button::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--line)}
+.zb-list button:hover{background:var(--acc-soft)}
+.zb-list button[aria-current=true]{background:var(--acc-soft);color:var(--acc)}
+.zb-list button[aria-current=true]::before{background:var(--acc)}
+.zb-list button:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+#zbBtn[aria-expanded=true]{background:var(--acc-soft);color:var(--acc)}
+body.zb-on{overflow:hidden}
+body.gm-live #zbBtn,body:has(#kitView:not([hidden])) #zbBtn{display:none}
+@keyframes zb-in{from{transform:translateX(-100%)}to{transform:none}}
+@keyframes zb-fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.zb-in,.zb-back{animation:none}}
+/* Sur un petit écran, avec Retour et Aller à…, le bouton du son garde son icône seule. */
+@media (max-width:430px){.phead:has(#pgBack:not([hidden])) #sndBtnT{display:none}.phead:has(#pgBack:not([hidden])) .ph-sb{padding:0 9px}}
+@media (max-width:360px){.phead .ph-logo{font-size:18px}}
+/* Bouton « Plan » : l'icône et un mot, pour qu'on devine à quoi il sert. */
+.zb-b{width:46px;display:flex;flex-direction:column;gap:0;line-height:1}
+.zb-b span{font-size:10.5px;font-weight:800;margin-top:1px}
+.zb-b svg{width:20px;height:20px}
+#zbBtn[hidden]{display:none}
+/* Ordinateur et tablette en largeur : le plan reste ouvert à gauche, la page se décale. */
+body.zb-pin{--zb-off:248px;padding-left:var(--zb-off)}
+body.zb-pin:is(.pc-les,.mn-live,.gm-live,.ss-on,:has(#kitView:not([hidden]))){--zb-off:0px}
+body.zb-pin .zb{inset:0 auto 0 0;width:248px;z-index:5}
+body.zb-pin .zb-back,body.zb-pin #zbX,body.zb-pin .zb-tip{display:none}
+body.zb-pin .zb-in{position:static;width:auto;height:100%;box-sizing:border-box;border-radius:0;box-shadow:none;border-right:1px solid var(--line);background:var(--bg);animation:none;padding-top:calc(14px + env(safe-area-inset-top,0px))}
+body.zb-pin .zb-top h2{font-size:17px;color:var(--muted)}
+body.zb-pin .zb-list button{min-height:42px;font-size:15px;padding:8px 10px}
+body.zb-pin:is(.pc-les,.mn-live,.gm-live,.ss-on,:has(#kitView:not([hidden]))) .zb{display:none}
+body.zb-pin .bnav,body.zb-pin .dock,body.zb-pin .fs{left:var(--zb-off)}
+body.zb-pin.zb-on{overflow:auto}
