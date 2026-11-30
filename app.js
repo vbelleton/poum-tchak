@@ -514,8 +514,15 @@ function gmParseSong(buf){
   const notes=h.notes.filter(n=>Array.isArray(n)&&fin(n[0],0)&&fin(n[1],0)&&IDS.includes(h.drums[n[2]])).map(n=>[n[0],n[1],h.drums[n[2]]]).sort((a,b)=>a[0]-b[0]);
   if(!notes.length)throw new Error('Ce chant ne contient aucune note.');
   return {id:h.id,title:h.title.slice(0,80),bpm:h.bpm,dur:fin(h.dur,1)?h.dur:notes[notes.length-1][0]+3,notes,
-    downbeats:Array.isArray(h.downbeats)?h.downbeats.filter(x=>fin(x,0)):[],audio:buf.slice(9+len)};
+    downbeats:Array.isArray(h.downbeats)?h.downbeats.filter(x=>fin(x,0)):[],tags:gmTags(h.tags),audio:buf.slice(9+len)};
 }
+/* Tags facultatifs de l'en-tête (ex. « enregistrement-perso », « culte-2026-11-29 ») : un fichier
+   sans tags reste valable, et un tag mal formé est simplement ignoré. */
+function gmTags(t){return Array.isArray(t)?[...new Set(t.filter(x=>typeof x==='string'&&/^[a-z0-9][a-z0-9-]{0,39}$/.test(x)))].slice(0,20):[];}
+const GM_PERSO='enregistrement-perso';
+const gmIsPerso=s=>Array.isArray(s.tags)&&s.tags.includes(GM_PERSO);
+/* « culte-2026-11-29 » → « 29/11/2026 » */
+const gmCulte=s=>{const t=(s.tags||[]).find(x=>/^culte-\d{4}-\d{2}-\d{2}$/.test(x));if(!t)return '';const [,y,m,d]=t.split('-');return d+'/'+m+'/'+y;};
 /* Un seul fichier pour tous les chants : une archive .zip sans compression (le son l'est déjà). */
 function gmUnzip(buf){
   const dv=new DataView(buf),n=buf.byteLength;
@@ -3656,11 +3663,13 @@ function gmRender(){
   $('#lab-gmCh').textContent=gm.songs.length?'Mes chants':'Mes chants (aucun pour l\'instant)';
   const q=($('#gmChQ').value||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const fold=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const shown=gm.songs.filter(x=>!q||fold(x.title).includes(q));
-  shown.forEach(x=>chip(ch,'chant:'+x.id,x.title));
+  const nPerso=gm.songs.filter(gmIsPerso).length;if(!nPerso)gm.chPerso=false;
+  const fp=$('#gmChPerso');fp.hidden=!nPerso;fp.setAttribute('aria-pressed',String(!!gm.chPerso));fp.textContent='Mes enregistrements · '+nPerso;
+  const shown=gm.songs.filter(x=>(!q||fold(x.title).includes(q))&&(!gm.chPerso||gmIsPerso(x)));
+  shown.forEach(x=>{chip(ch,'chant:'+x.id,x.title);if(gmIsPerso(x)){const b=ch.lastChild,d=gmCulte(x);b.appendChild(el('span','gm-badge','Mon culte'));b.title=x.title+' · mon culte'+(d?' du '+d:'');}});
   $('#gmChQ').hidden=!gm.songs.length;$('#gmDelAll').hidden=!gm.songs.length;
   const cn=$('#gmChN');cn.hidden=!gm.songs.length;
-  cn.textContent=q?(shown.length?shown.length+' sur '+gm.songs.length+' chants':'Aucun chant ne correspond à « '+q+' ».'):gm.songs.length+' chant'+(gm.songs.length>1?'s':'')+' importé'+(gm.songs.length>1?'s':'');
+  cn.textContent=gm.chPerso?(shown.length?shown.length+' enregistrement'+(shown.length>1?'s':'')+' sur '+gm.songs.length+' chants':'Aucun de tes enregistrements ne correspond à « '+q+' ».'):q?(shown.length?shown.length+' sur '+gm.songs.length+' chants':'Aucun chant ne correspond à « '+q+' ».'):gm.songs.length+' chant'+(gm.songs.length>1?'s':'')+' importé'+(gm.songs.length>1?'s':'');
   const pls=$('#gmPl');pls.textContent='';
   if(!plsGet(gm.plSel))gm.plSel=gmPls[0]?gmPls[0].id:null;
   gmPls.forEach(p=>{const n=plsItems(p).length,b=el('button','chip',p.name+' · '+n+' chant'+(n>1?'s':''));b.type='button';b.dataset.v=p.id;b.title=p.name;b.setAttribute('aria-pressed',String(gm.plSel===p.id));pls.appendChild(b);});
@@ -3825,6 +3834,7 @@ $('#lpMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#lpMsg').textConte
 $('#rgMidi').addEventListener('click',()=>midiAll(t=>{$('#rgMidiMsg').textContent=t;}));
 $('#gmImp').addEventListener('click',()=>$('#gmFile').click());
 $('#gmChQ').addEventListener('input',()=>gmRender());
+$('#gmChPerso').addEventListener('click',()=>{gm.chPerso=!gm.chPerso;gmRender();});
 $('#gmDelAll').addEventListener('click',async()=>{
   const b=$('#gmDelAll');
   if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Sûr ? Touche encore pour tout supprimer';setTimeout(()=>{delete b.dataset.sure;b.textContent='Tout supprimer';},4000);return;}
