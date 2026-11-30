@@ -748,6 +748,7 @@ body[data-mnview="orbites"] .mn-lane{display:none}
 .gm-tempo output{min-width:88px;text-align:center;font:600 16px var(--f-mono)}
 .pl-list{margin:8px 0 12px;padding-left:22px}.pl-list li{display:flex;align-items:center;gap:6px;margin:4px 0}.pl-list li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pl-list .ib{min-width:34px}
 .gm-ch .chip{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gm-badge{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;border:1px solid currentColor;font-size:11px;font-weight:700;opacity:.8;vertical-align:1px}
 .welcome{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
 .welcome b{display:block;font:800 18px/1.2 var(--f-display)}
 .welcome span{display:block;margin-top:4px}
