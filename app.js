@@ -5314,7 +5314,7 @@ function gmRecBars(song){
     const ns=all.filter(n=>n.t>=lo&&n.t<hi).map(n=>{
       const q16=Math.round((n.t-b0)/s16),q12=Math.round((n.t-b0)/s12),e16=n.t-(b0+q16*s16),e12=n.t-(b0+q12*s12);
       const tri=Math.abs(e12)<Math.abs(e16)*0.6,slot=tri?'t'+q12:'s'+q16,tq=tri?b0+q12*s12:b0+q16*s16,dev=tri?e12:e16;
-      return {...n,slot,tq,off:Math.abs(dev)>Math.max(0.035,s16*0.3)};});
+      return {...n,slot,tq,off:Math.abs(dev)>Math.max(0.045,s16*0.35)};});
     const core=new Set(ns.filter(n=>ESP_CORE.includes(n.lane)).map(n=>n.slot+':'+n.lane));
     out.push({i,b0,b1:B[i+1],d,lo,hi,ns,core,sig:[...core].sort().join(' '),toms:ns.filter(n=>ESP_TOMS.includes(n.lane)).length});
   }
@@ -5325,14 +5325,18 @@ function gmRecAnalyse(song){
   const fill=b=>b.toms>=2||!b.ns.length;
   const res=bars.map(b=>{
     const r={b,fix:[],moved:[],add:[],rem:[],score:0};
-    /* le groove des voisines : la forme la plus fréquente sur 4 mesures de chaque côté */
+    /* le groove des voisines : la forme la plus fréquente sur 6 mesures de chaque côté */
     let dom=null;
     if(!fill(b)){const cnt=new Map();
-      for(let j=Math.max(0,b.i-4);j<=Math.min(bars.length-1,b.i+4);j++){const x=bars[j];if(j===b.i||fill(x)||!x.core.size)continue;cnt.set(x.sig,(cnt.get(x.sig)||{n:0,x}));cnt.get(x.sig).n++;}
+      for(let j=Math.max(0,b.i-6);j<=Math.min(bars.length-1,b.i+6);j++){const x=bars[j];if(j===b.i||fill(x)||!x.core.size)continue;cnt.set(x.sig,(cnt.get(x.sig)||{n:0,x}));cnt.get(x.sig).n++;}
       /* si les voisines jouent aussi cette mesure-là, c'est une variante voulue ; sinon, la forme répétée la plus proche */
       let best=null;
-      if(!cnt.has(b.sig))for(const v of cnt.values()){if(v.n<2)continue;const A=v.x.core,add=[...A].filter(k=>!b.core.has(k)),rem=[...b.core].filter(k=>!A.has(k)),d=add.length+rem.length;
-        if(d>=1&&d<=3&&(!best||d<best.d||d===best.d&&v.n>best.n))best={d,n:v.n,add,rem,ref:v.x};}
+      /* mieux vaut rater un passage qu'accuser à tort : un groove répété au moins 3 fois, 1 ou 2 différences seulement,
+         et un pad qui gagne un coup ici et en perd un là joue une variante, pas une faute */
+            if(!cnt.has(b.sig))for(const v of cnt.values()){if(v.n<3)continue;const A=v.x.core;let add=[...A].filter(k=>!b.core.has(k)),rem=[...b.core].filter(k=>!A.has(k));
+        const ln=k=>k.split(':')[1],both=new Set(add.map(ln).filter(l=>rem.some(r=>ln(r)===l)));add=add.filter(a=>!both.has(ln(a)));rem=rem.filter(r=>!both.has(ln(r)));
+        const d=add.length+rem.length;
+        if(d>=1&&d<=2&&(!best||d<best.d||d===best.d&&v.n>best.n))best={d,n:v.n,add,rem,ref:v.x};}
       if(best)dom=best;}
     const remK=new Set(dom?dom.rem:[]);
     for(const n of b.ns){
@@ -5343,10 +5347,12 @@ function gmRecAnalyse(song){
     if(dom)for(const k of dom.add){const [slot,l]=k.split(':'),lane=+l,ref=dom.ref.ns.find(n=>n.slot+':'+n.lane===k);
       const t=b.b0+(ref?ref.tq-dom.ref.b0:0)*(b.d/dom.ref.d);const n={t,lane,id:ref?ref.id:espId(lane),slot,k:'add'};r.add.push(n);r.fix.push(n);}
     r.fix.sort((a,c)=>a.t-c.t);
-    r.score=r.moved.length+2*(r.add.length+r.rem.length);
+    /* le plus grave : la caisse claire qui manque sur 2 ou 4, puis le charley qui saute ; la grosse caisse varie souvent exprès */
+    const w=n=>n.lane===1&&/^s(4|12)$/.test(n.slot)?3:n.lane===2||n.lane===7?2:1;
+    r.score=r.moved.length+r.add.reduce((a,n)=>a+w(n),0)+r.rem.reduce((a,n)=>a+w(n),0);
     return r;
   });
-  const bad=res.filter(r=>r.score>=2).sort((a,c)=>c.score-a.score||a.b.i-c.b.i).slice(0,3).sort((a,c)=>a.b.i-c.b.i);
+  const bad=res.filter(r=>r.score>=3).sort((a,c)=>c.score-a.score||a.b.i-c.b.i).slice(0,3).sort((a,c)=>a.b.i-c.b.i);
   const out=[];
   for(const r of bad){const last=out[out.length-1];if(last&&r.b.i===last.to+1){last.to=r.b.i;last.rs.push(r);}else out.push({from:r.b.i,to:r.b.i,rs:[r]});}
   return out.map(p=>{
@@ -5362,7 +5368,7 @@ function gmRecAnalyse(song){
     for(const [id,c] of by(moved))lines.push((c>1?c+' coups décalés':'Un coup décalé')+' sur '+espNom(id)+' : l\'Esprit '+(c>1?'les remet':'le remet')+' sur la pulsation.');
     const rows=[...new Set([...recN,...fixN].map(n=>n.lane))].sort((a,c)=>a-c);
     return {ck:Math.max(0,p.from-1),end:hi+0.1,
-      title:p.from===p.to?'Mesure '+(p.from+1):'Mesures '+(p.from+1)+' et '+(p.to+1),lines:[...new Set(lines)].slice(0,3),
+      title:p.from===p.to?'Mesure '+(p.from+1):'Mesures '+(p.from+1)+(p.to-p.from>1?' à ':' et ')+(p.to+1),lines:[...new Set(lines)].slice(0,3),
       rec:{lo,hi,notes:recN.map(n=>({t:n.t,lane:n.lane,id:n.id}))},fix:{lo,hi,notes:fixN.map(n=>({t:n.t,lane:n.lane,id:n.id}))},
       cmp:{t0:first.b0,t1:lastB.b1,bars:B.filter(x=>x>first.b0+0.01&&x<lastB.b1-0.01),rows:rows.map(l=>({lane:l,id:espId(l),w:singleWord(dict,espId(l))})),
         mine:recN.map(n=>({t:n.t,lane:n.lane,k:remS.has(n)?'extra':movS.has(n)?'off':'ok'})),want:fixN.map(n=>({t:n.t,lane:n.lane,k:n.k}))}};
