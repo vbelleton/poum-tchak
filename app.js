@@ -4071,6 +4071,9 @@ function gmStart(song,buffer,opt={}){
   const from=ck?c.bars[ck.at]:0;
   gm.ckFrom=ck?gmCkLabel(ck):null;
   ns.forEach(n=>{n.done=n.t<from-0.03;n.res=n.done?'old':'';n.at=null;n.light=false;n.lp=0;});
+  /* l'Esprit joue : toutes les notes sont à lui (rien n'est noté), jusqu'à la fin du passage s'il y en a une */
+  if(gm.watch)ns.forEach(n=>{if(!n.done)n.light=true;});
+  gm.until=gm.watch&&opt.until||null;gm.extras=[];
   gm.thinOn=false;gm.thinR=[];gm.missRun=0;gm.ambiAt=-99;gm.mix=1;gm.mixR=[];gm.cut=0;gm.cutAt=-99;gm.cutR=[];gmPlLiveRender();
   gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};
   if(ck)Object.assign(gm.sc,ck.sc,{streak:0,offs:(ck.sc.offs||[]).slice()});
@@ -4215,11 +4218,13 @@ function gmHalt(why){
   if(!gm.on)return;
   if(gm.paused){gm.paused=false;ctx.resume().catch(()=>{});}
   gmWhySet(typeof why==='string'?why:'quitter');
+  if(!gm.watch&&gm.game==='vr'&&gm.song&&!gm.loop&&gm.chart&&gm.chart.kind!=='echo'&&!vrMains&&!vrExo)gm.lastPlay={song:gm.song,chart:gm.chart,extras:(gm.extras||[]).slice(),lvl:gm.lvl};
   gm.on=false;clearInterval(gm.timer);cancelAnimationFrame(gm.raf);
   if(gm.src){try{gm.src.stop();}catch(e){}gm.src=null;}
   gm.clipSrcs.forEach(x=>{try{x.stop();}catch(e){}});gm.clipSrcs=[];gm.buffer=null;
   $('#gm').hidden=true;document.body.classList.remove('gm-live');
   keepAwake(false);
+  if(gm.watch){gm.watchEnd=gm.watch;gm.watch=null;}
   const P=gm.loop;
   if(P){gm.game=P.game;gm.loop=null;$('#gmGauge').hidden=false;}
   gmRender();
@@ -4230,6 +4235,7 @@ function gmTick(){
   const c=gm.chart,lim=ctx.currentTime+0.12;
   while(gm.cli<gm.sched.length&&gmToCtx(gm.sched[gm.cli].t)<lim){const b=gm.sched[gm.cli++];if(!b.mute)clickSound(Math.max(ctx.currentTime,gmToCtx(b.t)),b.accent);}
   while(gm.bi<c.backing.length&&gmToCtx(c.backing[gm.bi].t)<lim){const b=c.backing[gm.bi++];voice(b.id,Math.max(ctx.currentTime,gmToCtx(b.t)),VEL[b.vel]*(gm.mixOn?gm.mix:1));}
+  if(gm.watch)for(let i=gm.nextMiss;i<c.notes.length;i++){const n=c.notes[i],ct=gmToCtx(n.t);if(ct>=lim)break;if(n.light&&!n.lp&&!n.done){n.lp=1;voice(n.id,Math.max(ctx.currentTime,ct),(VEL[n.vel]||0.8)*0.7);gm.bursts.push({t:n.t,lane:n.lane,id:n.id,note:n});if(gm.bursts.length>16)gm.bursts.shift();}}
   if(gm.thinOn)for(let i=gm.nextMiss;i<c.notes.length;i++){const n=c.notes[i],ct=gmToCtx(n.t);if(ct>=lim)break;if(n.light&&!n.lp){n.lp=1;if(!gm.song)voice(n.id,Math.max(ctx.currentTime,ct),VEL[n.vel]||0.8);}}
   while(gm.buffer&&c.clips&&gm.clipI<c.clips.length&&gmToCtx(c.clips[gm.clipI].t)<ctx.currentTime+0.2)gmClip(c.clips[gm.clipI++]);
 }
@@ -4400,6 +4406,8 @@ function gmHit(lane,at,withSound){
   if(!gm.on||gm.ended||gm.paused||gmSteers())return;
   if(gm.chart.nLanes===1)lane=0; /* une seule zone : tout pad, toute touche compte */
   gm.flash[lane]=gmNow();
+  /* l'Esprit joue : on peut taper avec lui, rien ne compte */
+  if(gm.watch){if(withSound)voice((GM_LANES[gm.game][lane]||{ids:[]}).ids[0]||'tss',ctx.currentTime,0.6);return;}
   const win=gmWin();let best=null,bd=1e9,autoNear=false;
   for(const n of gm.chart.notes){
     if(n.t-at>win)break;
@@ -4439,6 +4447,7 @@ function gmHit(lane,at,withSound){
       gm.taps.push({t:at,lane,r:gm.chart.rounds.indexOf(r)});
     }
     sc.extra++;sc.streak=0;gmMissRun();gmGaugeMove('extra');
+    if(gm.extras)gm.extras.push({t:at,lane});
     gm.pops.push({t:gmNow(),lane,txt:'En trop',kind:'bad'});
   }
   if(gm.pops.length>12)gm.pops.shift();
@@ -4603,6 +4612,7 @@ function gmVrStep(){
   gmStallCheck();gmTick();
   const now=gmUpdate();
   if(gmLoopCheck(now))return;
+  if(gm.watch&&gm.until&&now>gm.until){gmWatchNext();return;}
   if(gm.on&&!gm.ended&&now>gm.chart.dur+0.6){gm.ended=true;gmFinish(false);}
 }
 function gmFrame(){
@@ -5115,6 +5125,7 @@ function gmPlLiveRender(){
 }
 function gmFinish(fell){
   if(!gm.on)return;
+  if(gm.watch){gmWatchNext();return;}
   gmHalt(fell?'jauge':'fin');
   const sc=gm.sc,p=gmPct(sc),n=sc.perfect+sc.good+sc.approx+sc.miss+sc.extra,slowed=gm.minRate<1,key=gmKey()+(slowed?'|lent':'')+(gm.seeks?'|travail':''),ckKey=gmCkKey();
   if(!fell)gmCkDrop(ckKey);
@@ -5279,6 +5290,86 @@ function vrExoChart(e){
 }
 let vrMod=null;
 const vrPreview=/[?&]vr=apercu\b/.test(location.search);
+/* L'Esprit sur les chants de mes enregistrements (étiquette « enregistrement-perso » ou « culte… ») :
+   « Regarder » : il joue tout le chant, on le regarde (rien n'est noté) ;
+   « Il explique » : après une partie, il rejoue les 3 passages les plus ratés et dit en mots simples ce qu'il fallait jouer. */
+const gmIsRec=s=>!!(s&&Array.isArray(s.tags)&&s.tags.some(t=>t==='enregistrement-perso'||/^culte/.test(String(t))));
+gm.watch=null;gm.watchEnd=null;gm.lastPlay=null;
+const ESP_NOM={poum:'la grosse caisse',tchak:'la caisse claire',tss:'le charley',tchaa:'le charley ouvert',tim:'le tom aigu',doum:'le tom médium',toum:'le tom basse',psch:'la cymbale',ding:'la ride',pchi:'le splash'};
+const espNom=id=>{const w=singleWord(dict,id);return (ESP_NOM[id]||id)+(w&&w!==id||!ESP_NOM[id]?' (« '+w+' »)':'');};
+const espDe=id=>{const n=espNom(id);return n.startsWith('le ')?'du '+n.slice(3):'de '+n;};
+const espFois=k=>k>1?' ('+k+' fois)':'';
+function gmExplainLines(b){
+  const L=[],idOf=l=>((GM_LANES.vr[l]||{ids:[]}).ids[0])||'tss',used=new Set(),sw=new Map(),swN=new Set();
+  /* un coup en trop tout près d'une note ratée d'un autre pad : c'est le mauvais pad */
+  for(const n of b.miss){const x=b.extra.find(e=>!used.has(e)&&Math.abs(e.t-n.t)<0.15&&e.lane!==n.lane);
+    if(x){used.add(x);swN.add(n);const k=n.id+'>'+idOf(x.lane);sw.set(k,(sw.get(k)||0)+1);}}
+  for(const [k,c] of sw){const [a,z]=k.split('>');L.push('Il fallait '+espNom(a)+', tu as tapé '+espNom(z)+espFois(c)+'.');}
+  /* un coup raté et un coup en trop sur le même pad, dans la même mesure : le bon pad, au mauvais moment */
+  const late=new Set();
+  for(const n of b.miss){if(swN.has(n))continue;const x=b.extra.find(e=>!used.has(e)&&idOf(e.lane)===(n.lane===0?'poum':idOf(n.lane)));if(x){used.add(x);swN.add(n);late.add(n.id);}}
+  for(const id of late)L.push('Sur '+espNom(id)+', le bon pad mais pas au bon moment : regarde quand l\'Esprit le frappe.');
+  const by=a=>{const m=new Map();a.forEach(id=>m.set(id,(m.get(id)||0)+1));return m;};
+  for(const [id,c] of by(b.miss.filter(n=>!swN.has(n)).map(n=>n.id)))L.push('Il manquait '+(c>1?c+' coups ':'un coup ')+espDe(id)+'.');
+  for(const [id,c] of by(b.early.map(n=>n.id)))L.push('Sur '+espNom(id)+', tu étais en avance'+espFois(c)+' : attends le temps.');
+  for(const [id,c] of by(b.late.map(n=>n.id)))L.push('Sur '+espNom(id)+', tu étais en retard'+espFois(c)+' : prépare le coup plus tôt.');
+  for(const [id,c] of by(b.extra.filter(e=>!used.has(e)).map(e=>idOf(e.lane))))L.push((c>1?c+' coups':'Un coup')+' en trop sur '+espNom(id)+' : là, il fallait un silence.');
+  return L;
+}
+function gmExplainList(lp){
+  const c=lp.chart,B=c.bars||[];if(B.length<2)return [];
+  const barOf=t=>{let lo=0,hi=B.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(B[m]<=t+0.02)lo=m;else hi=m-1;}return lo;};
+  const per=new Map(),get=i=>{if(!per.has(i))per.set(i,{i,miss:[],early:[],late:[],extra:[]});return per.get(i);};
+  for(const n of c.notes){
+    if(!n.done||n.auto||n.res==='old'||n.res==='auto')continue;
+    if(n.res==='miss')get(barOf(n.t)).miss.push(n);
+    else if(n.res==='approx'&&n.at!=null)get(barOf(n.t))[n.at<n.t?'early':'late'].push(n);
+  }
+  for(const x of lp.extras)get(barOf(x.t)).extra.push(x);
+  const score=b=>2*b.miss.length+b.early.length+b.late.length+b.extra.length;
+  const bad=[...per.values()].filter(b=>score(b)>=2).sort((a,b)=>score(b)-score(a)||a.i-b.i).slice(0,3).sort((a,b)=>a.i-b.i);
+  /* deux mesures voisines : un seul passage */
+  const out=[];
+  for(const b of bad){const lines=gmExplainLines(b),last=out[out.length-1];
+    if(last&&b.i<=last.to+1){last.to=b.i;last.lines=last.lines.concat(lines);}else out.push({from:b.i,to:b.i,lines});}
+  return out.map(p=>({ck:Math.max(0,p.from-1),end:B[p.to+1]!=null?B[p.to+1]+0.1:c.dur,
+    title:p.from===p.to?'Mesure '+(p.from+1):'Mesures '+(p.from+1)+' et '+(p.to+1),lines:[...new Set(p.lines)].slice(0,3)}));
+}
+function gmWatchPassage(){
+  const w=gm.watch,P=w.list[w.i];
+  gmStart(w.song,w.buf,{ck:{at:P.ck,sc:{perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]}},until:P.end});
+}
+/* fin d'un passage (ou du chant) : le passage suivant, ou c'est fini */
+function gmWatchNext(){
+  const w=gm.watch;if(!w)return;
+  /* chaque passage passe deux fois : on lit, puis on regarde */
+  if(w.kind==='explique'&&(w.pass<1||w.i+1<w.list.length)){gmHalt('esprit');gm.watch=w;gm.watchEnd=null;if(w.pass<1)w.pass++;else{w.i++;w.pass=0;}gmWatchPassage();if(gm.on)return;gm.watch=w;}
+  w.done=true;gm.ended=true;if(gm.on)gmHalt('fin');else{gm.watchEnd=w;gm.watch=null;}
+}
+async function gmWatchGo(){
+  if(gm.on||gm.busy)return '';
+  vrMains=null;vrExo=null;gm.watch={kind:'regarder'};
+  const m=await vrLaunch();
+  if(!gm.on)gm.watch=null;
+  return m;
+}
+async function gmExplainGo(){
+  if(gm.on||gm.busy)return '';
+  const lp=gm.lastPlay,s=gmCurSong();
+  if(!lp||!s||lp.song.id!==s.id)return 'Joue d\'abord ce chant : l\'Esprit t\'expliquera ensuite ce qu\'il fallait jouer.';
+  const list=gmExplainList(lp);
+  if(!list.length)return 'L\'Esprit n\'a rien à redire : tout était juste !';
+  if(!ensureAudio())return 'Le son n\'est pas disponible.';
+  sheetClose();gm.busy=true;let buf;
+  try{buf=await gmDecode(lp.song);}catch(e){return 'Impossible de charger ce chant.';}finally{gm.busy=false;}
+  vrMains=null;vrExo=null;gm.game='vr';
+  gm.watch={kind:'explique',list,i:0,pass:0,song:lp.song,buf};
+  gmWatchPassage();
+  if(!gm.on){gm.watch=null;return $('#gmMsg').textContent||'Impossible de rejouer ce passage.';}
+  return '';
+}
+/* Tests : marquer un chant comme venant de mes enregistrements, le choisir, lire les explications */
+if(navigator.webdriver)window.__esp={tag(id){const x=gmAllSongs().find(y=>y.id===id);if(x)x.tags=['enregistrement-perso'];return !!x;},pick:id=>gmSetRh('chant:'+id),list:()=>gm.lastPlay?gmExplainList(gm.lastPlay):null,watch:()=>gm.watch&&gm.watch.kind};
 const vrApi={
   gm,
   word:id=>singleWord(dict,id),
@@ -5292,9 +5383,17 @@ const vrApi={
   recToggle:()=>vrRec?recStop():recStart(),
   step:()=>gmVrStep(),
   stop:()=>gmHalt(),
-  launch:()=>{vrMains=null;vrExo=null;return vrLaunch();},
-  launchMains:()=>{vrExo=null;vrMains={...vrMainsCfg};return vrLaunch();},
-  launchExo(){vrMains=null;const e=exoFind(vrExoCfg.id);if(!e)return Promise.resolve('Choisis un exercice.');vrExo={...e,rep:vrExoCfg.rep};return vrLaunch();},
+  launch:()=>{gm.watch=null;vrMains=null;vrExo=null;return vrLaunch();},
+  /* l'Esprit : seulement sur les chants de mes enregistrements */
+  isRec:()=>gmIsRec(gmCurSong()),
+  canExplain(){const s=gmCurSong();return !!(gm.lastPlay&&s&&gm.lastPlay.song.id===s.id);},
+  launchWatch:()=>gmWatchGo(),
+  launchExplain:()=>gmExplainGo(),
+  watchNow(){const w=gm.watch;if(!w||!gm.on)return null;if(w.kind==='regarder')return {kind:w.kind};const P=w.list[w.i];return {kind:w.kind,i:w.i,n:w.list.length,pass:w.pass,title:P.title,lines:P.lines};},
+  watchEnd(){const w=gm.watchEnd;gm.watchEnd=null;if(!w)return null;
+    return w.kind==='regarder'?(w.done?'L\'Esprit a joué tout le chant. À toi, avec « Jouer » !':'L\'Esprit s\'est arrêté.'):(w.done?'L\'Esprit a fini ses explications. Rejoue le chant pour essayer !':'Explications arrêtées.');},
+  launchMains:()=>{gm.watch=null;vrExo=null;vrMains={...vrMainsCfg};return vrLaunch();},
+  launchExo(){gm.watch=null;vrMains=null;const e=exoFind(vrExoCfg.id);if(!e)return Promise.resolve('Choisis un exercice.');vrExo={...e,rep:vrExoCfg.rep};return vrLaunch();},
   exoOpts(){const L=exoList(),i=Math.max(0,L.findIndex(x=>x.id===vrExoCfg.id)),e=L[i]||null;
     return {id:e?e.id:'',rep:vrExoCfg.rep,label:e?e.label:'—',i,n:L.length,rand:!!(e&&e.rand),
       lines:e?exoTokens(e).map(b=>b.map(x=>x.w).join(' ')):[]};},
