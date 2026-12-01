@@ -442,6 +442,8 @@ function ghostPlan(chart,mode){
   if(chart.kind==='echo')for(const x of chart.backing){const id=x.id==='tchaa'?'tss':x.id,p=S.pads.find(q=>q.P.id===id);if(mine(p))ev.push({t:x.t,p});}
   /* notes jouées par l'appli (allégées) : le fantôme ne les joue pas non plus */
   if(mode==='avec')for(const n of chart.notes)if(!n.light)ev.push({t:n.t,p:S.pads[n.lane]});
+  /* « Regarder l'Esprit » et ses explications : il joue toutes les notes */
+  if(mode==='tout')for(const n of chart.notes)if(!n.auto||n.lane===0)ev.push({t:n.t,p:S.pads[n.lane]});
   ev.sort((a,b)=>a.t-b.t);
   const per={left:[],right:[],kick:ev.filter(e=>e.p&&e.p.P.kick).map(e=>e.t)};let alt=0;
   /* le charleston passe au pied (pédale de gauche) seulement quand les deux mains sont prises au même
@@ -466,8 +468,8 @@ function updateGhost(now,show){
   const G=S.ghost;if(!G)return;
   if(!show){for(const h of G.hands){h.g.visible=false;h.ring.visible=false;}for(const k in G.feet)G.feet[k].pedal.visible=false;return;}
   now-=GH_DELAY;
-  const ch=S.api.gm.chart;
-  if(G.chart!==ch||G.mode!==S.ghostMode||!G.plan||G.ver!==S.api.gm.thinVer){G.ver=S.api.gm.thinVer;G.chart=ch;G.mode=S.ghostMode;G.plan=ghostPlan(ch,S.ghostMode);G.hands.forEach(h=>{h.i=0;});for(const k in G.feet)G.feet[k].i=0;
+  const ch=S.api.gm.chart,md=S.api.gm.watch?'tout':S.ghostMode;
+  if(G.chart!==ch||G.mode!==md||!G.plan||G.ver!==S.api.gm.thinVer){G.ver=S.api.gm.thinVer;G.chart=ch;G.mode=md;G.plan=ghostPlan(ch,md);G.hands.forEach(h=>{h.i=0;});for(const k in G.feet)G.feet[k].i=0;
     /* la pédale du charleston sous le charleston (côté gauche), où qu'il soit placé */
     const hp=S.pads.find(q=>q.P.id==='tss');if(hp)G.feet.hhf.pedal.position.x=Math.max(-0.5,Math.min(-0.18,hp.g.position.x*0.7));}
   if(G.lastNow!=null&&now<G.lastNow-0.05){G.hands.forEach(h=>{h.i=0;});for(const k in G.feet)G.feet[k].i=0;} /* retour en arrière (boucle) */
@@ -621,6 +623,53 @@ function panel(w,h,ppm=520){
   const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false});
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);
   return {cv,cx:cv.getContext('2d'),tex,mesh,key:null,ppm};
+}
+/* L'Esprit explique : deux bandes sur le même axe de temps, « Ton enregistrement » (ce que tu as joué au culte)
+   et « L'Esprit conseille » (sa version), une ligne par pad. Orange : coup décalé ; croix rouge : coup en trop ;
+   vert : remis en place ; rond vert : ajouté. La bande qui joue en ce moment est éclairée, le trait blanc suit l'Esprit. */
+const CMP_COL={ok:'#E8ECF2',off:'#F2BB4A',extra:'#FF8A70',moved:'#7BE3A6',add:'#7BE3A6'};
+function drawCmp(p,wn){
+  const c=wn.cmp,now=Math.round(wn.now*20)/20;
+  const key=JSON.stringify([wn.title,wn.i,wn.pass,now]);if(key===p.key)return;p.key=key;
+  const {cx,cv}=p,W=cv.width,H=cv.height,k=p.ppm/100;
+  cx.clearRect(0,0,W,H);
+  cx.fillStyle='rgba(11,14,20,0.9)';cx.beginPath();
+  if(cx.roundRect)cx.roundRect(2,2,W-4,H-4,Math.min(W,H)*0.08);else cx.rect(2,2,W-4,H-4);
+  cx.fill();cx.strokeStyle='#39414F';cx.lineWidth=3;cx.stroke();
+  cx.textBaseline='middle';cx.textAlign='center';
+  cx.font='800 '+4*k+'px '+FONT;cx.fillStyle='#F2BB4A';
+  cx.fillText(wn.title+'  ·  '+(wn.pass?'L\'Esprit conseille':'ton enregistrement'),W/2,H*0.06,W*0.94);
+  const L=(wn.lines||[]).slice(0,2);
+  cx.font='600 '+2.7*k+'px '+FONT;cx.fillStyle='#E8ECF2';
+  L.forEach((t,j)=>cx.fillText(t,W/2,H*(0.125+0.05*j),W*0.94));
+  const rows=c.rows.length||1,lx=W*0.27,rx=W*0.97,top=H*(0.15+0.05*L.length),bot=H*0.88,gap=H*0.03,sh=(bot-top-gap)/2,rh=sh/rows;
+  const pad=W*0.025,X=t=>lx+pad+(rx-lx-2*pad)*Math.max(0,Math.min(1,(t-c.t0)/((c.t1-c.t0)||1)));
+  const slotW=(rx-lx-2*pad)/(16*(c.bars.length+1)); /* une double croche */
+  const strip=(y0,label,col,on,pts,draw)=>{
+    cx.fillStyle=on?'#1E2533':'#141821';cx.fillRect(lx,y0,rx-lx,sh);
+    if(on){cx.strokeStyle=col;cx.lineWidth=3;cx.strokeRect(lx,y0,rx-lx,sh);}
+    cx.strokeStyle='#2E3644';cx.lineWidth=2;
+    for(const b of c.bars){const x=X(b);cx.beginPath();cx.moveTo(x,y0);cx.lineTo(x,y0+sh);cx.stroke();}
+    cx.textAlign='left';cx.font='800 '+3*k+'px '+FONT;cx.fillStyle=on?col:'#6B7486';
+    label.forEach((t,j)=>cx.fillText(t,W*0.025,y0+sh/2+(j-(label.length-1)/2)*3.4*k,W*0.16));
+    c.rows.forEach((r,j)=>{const y=y0+rh*(j+0.5);
+      if(j){cx.fillStyle='#232A36';cx.fillRect(lx,y0+rh*j,rx-lx,1.5);}
+      cx.textAlign='right';cx.font='600 '+Math.min(2.5*k,rh*0.8)+'px '+FONT;cx.fillStyle='#97A1B2';cx.fillText(r.w,lx-W*0.01,y,W*0.08);
+      for(const q of pts)if(q.lane===r.lane)draw(q,X(q.t),y,Math.min(rh*0.32,H*0.03,slotW*0.42));});
+    if(on&&now>=c.t0-0.05&&now<=c.t1+0.05){const x=X(now);cx.strokeStyle='rgba(255,255,255,0.9)';cx.lineWidth=3;cx.beginPath();cx.moveTo(x,y0-3);cx.lineTo(x,y0+sh+3);cx.stroke();}
+  };
+  strip(top,['Ton','enregistrement'],'#F2BB4A',!wn.pass,c.mine,(q,x,y,R)=>{
+    if(q.k==='extra'){cx.strokeStyle=CMP_COL.extra;cx.lineWidth=R*0.45;cx.beginPath();cx.moveTo(x-R,y-R);cx.lineTo(x+R,y+R);cx.moveTo(x+R,y-R);cx.lineTo(x-R,y+R);cx.stroke();}
+    else{cx.fillStyle=CMP_COL[q.k];cx.beginPath();cx.arc(x,y,R,0,Math.PI*2);cx.fill();}});
+  strip(top+sh+gap,['L\'Esprit','conseille'],'#7BE3A6',!!wn.pass,c.want,(q,x,y,R)=>{
+    if(q.k==='add'){cx.strokeStyle=CMP_COL.add;cx.lineWidth=R*0.4;cx.beginPath();cx.arc(x,y,R*1.45,0,Math.PI*2);cx.stroke();}
+    cx.fillStyle=CMP_COL[q.k]||CMP_COL.ok;cx.beginPath();cx.arc(x,y,R,0,Math.PI*2);cx.fill();});
+  const items=[['●','décalé',CMP_COL.off],['✕','en trop',CMP_COL.extra],['●','remis en place',CMP_COL.moved],['○','ajouté',CMP_COL.add]];
+  cx.font='600 '+2.5*k+'px '+FONT;cx.textAlign='left';
+  const ws=items.map(([a,b])=>cx.measureText(a+' '+b).width),sp=W*0.035,tw=ws.reduce((a,b)=>a+b,0)+sp*(items.length-1);
+  let x=(W-tw)/2;const ly=H*0.94;
+  items.forEach(([a,b,col],i)=>{cx.fillStyle=col;cx.fillText(a,x,ly);cx.fillStyle='#97A1B2';cx.fillText(' '+b,x+cx.measureText(a).width,ly);x+=ws[i]+sp;});
+  p.tex.needsUpdate=true;
 }
 /* lines : [{t, size (en cm), color, weight}] ; fond arrondi sombre si bg. */
 function drawPanel(p,lines,opt={}){
@@ -830,6 +879,7 @@ function buildWorld(){
   for(let i=0;i<10;i++){const m=new THREE.Mesh(popGeo,new THREE.MeshBasicMaterial({map:popTexture('Bien','ok'),transparent:true,depthWrite:false}));m.visible=false;m.renderOrder=5;kit.add(m);S.pops.push(m);}
   /* score au-dessus de la batterie, menu devant */
   S.hud=panel(0.9,0.2);kit.add(S.hud.mesh);
+  S.espP=panel(1.5,0.8);S.espP.mesh.visible=false;kit.add(S.espP.mesh);
   /* bannière au-dessus du score : multiplicateur gagné, série perdue */
   S.banner=new THREE.Mesh(new THREE.PlaneGeometry(0.64,0.2),new THREE.MeshBasicMaterial({map:popTexture('×2 !','ok'),transparent:true,depthWrite:false}));
   S.banner.visible=false;S.banner.renderOrder=6;kit.add(S.banner);S.bannerT=-1e9;S.banners=[];
@@ -1413,7 +1463,7 @@ function headKick(t,frame){
 async function start(mains){
   if(S.busy||S.api.gm.on)return;
   S.busy=true;S.msg='Chargement…';S.result=null;S.kind=mains||false;
-  try{S.msg=await (mains==='exo'?S.api.launchExo():mains?S.api.launchMains():S.api.launch())||'';}catch(e){S.msg='Impossible de lancer la partie.';}
+  try{S.msg=await (mains==='watch'?S.api.launchWatch():mains==='explain'?S.api.launchExplain():mains==='exo'?S.api.launchExo():mains?S.api.launchMains():S.api.launch())||'';}catch(e){S.msg='Impossible de lancer la partie.';}
   if(!S)return;
   S.busy=false;
   if(S.api.gm.on){
@@ -1472,6 +1522,9 @@ const AUTO_NEXT=8; /* secondes avant le chant suivant d'une playlist */
 function finished(){
   const gm=S.api.gm,sc=gm.sc;
   if(!sc)return;
+  const we=S.api.watchEnd&&S.api.watchEnd();
+  if(we||S.kind==='watch'||S.kind==='explain'){S.result=null;S.autoNext=0;if(!S.busy){S.msg=we||'';S.kind=false;}S.focus=S.api.canExplain&&S.api.canExplain()?'explain':'play';
+    for(const n of S.notes.values()){n.visible=false;S.pool.push(n);}S.notes.clear();return;}
   const p=S.api.pct(),fell=gm.gauge<=0;
   const pn=S.api.plNow&&S.api.plNow();if(pn&&pn.next)S.focus='plnext';
   S.autoNext=0;
@@ -1479,6 +1532,8 @@ function finished(){
   S.hist=S.result.quit||!S.api.history?null:S.api.history();
   /* playlist : le chant suivant part tout seul après quelques secondes (n'importe quel bouton du menu l'annule) */
   if(pn&&pn.next&&!pn.last&&!S.result.quit&&!S.result.fell)S.autoNext=performance.now()+AUTO_NEXT*1000;
+  /* chant de mes enregistrements : l'Esprit propose d'expliquer */
+  else if(!S.result.quit&&S.api.canExplain&&S.api.canExplain())S.focus='explain';
   for(const n of S.notes.values()){n.visible=false;S.pool.push(n);}S.notes.clear();
 }
 /* Après une partie : la courbe des dernières parties sur ce chant, au-dessus de la batterie */
@@ -1500,7 +1555,7 @@ function draw(t){
   const near={};
   if(on&&S.ahead!=='normale'){
     const ns=gm.chart.notes;
-    for(let i=Math.max(0,gm.nextMiss-1);i<ns.length;i++){const nt=ns[i],dt=nt.t-now;if(dt>0.9)break;if(nt.done||nt.auto||nt.light||dt<-0.05)continue;if(near[nt.lane]==null||dt<near[nt.lane])near[nt.lane]=dt;}
+    for(let i=Math.max(0,gm.nextMiss-1);i<ns.length;i++){const nt=ns[i],dt=nt.t-now;if(dt>0.9)break;if(nt.done||nt.auto||nt.light&&!gm.watch||dt<-0.05)continue;if(near[nt.lane]==null||dt<near[nt.lane])near[nt.lane]=dt;}
   }
   /* les pads s'allument quand on les frappe */
   for(const p of pads){
@@ -1520,7 +1575,7 @@ function draw(t){
       const dt=nt.t-now;
       if(dt>lead)break;
       if(dt<-0.3)continue;
-      if(nt.done&&nt.res!=='miss'||nt.light)continue;
+      if(nt.done&&nt.res!=='miss'||nt.light&&!gm.watch)continue;
       const p=pads[nt.lane];if(!p)continue;
       const m=gemFor(nt,p);seen.add(nt);
       const d=Math.max(-0.25,dt/lead)*FAR;
@@ -1555,7 +1610,7 @@ function draw(t){
     }
   }
   {const ec2=on&&gm.chart&&gm.chart.kind==='echo'?api.echoNow():null;
-   updateGhost(now,S.ghostMode==='avec'?!!on&&!S.paused:!!ec2&&ec2.phase==='listen'&&S.ghostMode==='ecoute');}
+   updateGhost(now,gm.watch||S.ghostMode==='avec'?!!on&&!S.paused:!!ec2&&ec2.phase==='listen'&&S.ghostMode==='ecoute');}
   /* éclats : un anneau qui grandit autour du pad touché */
   const bursts=on?gm.bursts.filter(b=>now-b.t>=0&&now-b.t<0.3):[];
   S.rings.forEach((r,i)=>{
@@ -1608,12 +1663,19 @@ function draw(t){
     if(duo)lines.splice(1,0,{t:'Gauche '+duo.l+'  ·  Droite '+duo.r,size:4.4,color:'#7BE3A6',weight:800});
     const say=api.exoNow&&api.exoNow();
     if(say)lines.splice(1,0,{t:say,size:4.4,color:'#F2BB4A',weight:800});
+    const wn=api.watchNow&&api.watchNow();
+    if(wn){lines[0]={t:wn.kind==='regarder'?'L\'Esprit joue':'L\'Esprit explique  ·  '+(wn.i+1)+'/'+wn.n+(wn.pass?'  ·  sa version':'  ·  ton enregistrement'),size:5,weight:800,color:'#7BE3A6'};
+      lines[1]={t:wn.kind==='regarder'?[prog,'regarde ses mains'].filter(Boolean).join('  ·  '):wn.title+'  ·  regarde ses mains',size:3.6,color:'#97A1B2'};lines.length=2;}
     S.hudText=lines.map(l=>l.t).join(' | ');
-    drawPanel(S.hud,lines,{bar:gm.loop||api.noFail()?null:gm.gauge});
+    drawPanel(S.hud,lines,{bar:gm.loop||gm.watch||api.noFail()?null:gm.gauge});
   }
   {const a=(performance.now()-S.bannerT)/900;S.banner.visible=!!on&&a>=0&&a<1;
    if(S.banner.visible){S.banner.position.copy(S.hud.mesh.position);S.banner.position.y+=0.2+0.05*a;S.banner.material.opacity=1-a*a;S.banner.scale.setScalar(1+0.25*Math.min(1,a*4));}}
   if(!on){S.lastMult=null;S.lastStreak=0;}
+  /* l'Esprit explique : ce qu'il fallait jouer, au-dessus du score */
+  {const wn=on&&!S.paused&&api.watchNow&&api.watchNow(),L=wn&&wn.lines?wn.lines:null;S.espP.mesh.visible=!!L;S.espText=L?wn.title+' | '+L.join(' | '):'';
+   if(L){if(wn.cmp)drawCmp(S.espP,wn);else drawPanel(S.espP,[{t:wn.title,size:4.6,weight:800,color:'#F2BB4A'},...L.map(t=>({t,size:3.8}))]);
+     S.espP.mesh.position.copy(S.hud.mesh.position);S.espP.mesh.position.y+=0.6;S.espP.mesh.quaternion.copy(S.hud.mesh.quaternion);}}
   /* menu : hors partie, ou en pause */
   /* playlist : après le délai, le chant suivant démarre seul */
   if(S.autoNext&&!on&&!S.busy&&performance.now()>=S.autoNext){
@@ -1822,9 +1884,17 @@ function menuItems(mode){
   const pn=api.plNow&&api.plNow();
   it.push({id:'rec',x:54,y:76,w:20,h:10,txt:api.rec()?'■ Garder':'● Écrire',on:api.rec()});
   /* playlist : « Précédent » et « Suivant » toujours là, éteints quand il n'y a pas de chant de ce côté */
+  /* chant de mes enregistrements : regarder l'Esprit le jouer, ou qu'il explique la dernière partie */
+  const esp=!!(api.isRec&&api.isRec()),ce=esp&&api.canExplain();
   if(pn){
-    it.push({id:'plprev',x:30,y:88,w:30,h:8,txt:'‹ Chant précédent',dim:!pn.prev});
-    it.push({id:'plnext',x:62,y:88,w:30,h:8,txt:'Chant suivant ›',big:pn.done&&!!pn.next,dim:!pn.next});
+    const w=esp?13:30;
+    it.push({id:'plprev',x:30,y:88,w,h:8,txt:esp?'‹ Précédent':'‹ Chant précédent',dim:!pn.prev});
+    it.push({id:'plnext',x:32+w,y:88,w,h:8,txt:esp?'Suivant ›':'Chant suivant ›',big:pn.done&&!!pn.next,dim:!pn.next});
+  }
+  if(esp){
+    const x0=pn?60:30,w=pn?16:30;
+    it.push({id:'watch',x:x0,y:88,w,h:8,txt:pn?'Regarder':'Regarder l\'Esprit'});
+    it.push({id:'explain',x:x0+w+1.5,y:88,w,h:8,txt:pn?'Explique':'L\'Esprit explique',dim:!ce,big:ce&&!!S.result&&!S.result.quit});
   }
   it.push({id:'mini',x:MW-49,y:76,w:21,h:10,txt:'Masquer'});
   it.push({id:'quit',x:MW-27,y:76,w:21,h:10,txt:'Quitter'});
@@ -1950,6 +2020,8 @@ const HELP={
   echo:['Écoute+rejoue','L\'Esprit joue un passage deux fois, puis c\'est à toi de le rejouer.'],
   myhands:['Mes mains','Montre tes mains qui tiennent les baguettes (enregistre d\'abord Spin › Ma prise).'],
   ghost:['Esprit','Non, écoute (il joue pendant l\'écoute) ou avec moi (il joue avec toi dans toutes les parties).'],
+  watch:['Regarder l\'Esprit','Il joue tout le chant devant toi, rien n\'est noté. Tu peux taper avec lui.'],
+  explain:['L\'Esprit explique','Il repère dans ton enregistrement jusqu\'à 3 passages discutables, joue ce que tu as joué, puis sa version conseillée.'],
   ghostkick:['Pieds','Montre ou cache les pédales de l\'Esprit : grosse caisse et charleston.'],
   words:['Mots','Affiche Parfait, Bien, Raté… au-dessus des pads.'],
   popAt:['Verdicts','Où s\'affichent Parfait, Bien, Raté : sur les pads, en haut, ou cachés.'],
@@ -2010,6 +2082,8 @@ function menuDo0(id){
   if(id==='open'){S.mini=false;return;}
   S.result=null;S.msg='';S.recalAt=0;
   if(id==='play'){start();return;}
+  if(id==='watch'){start('watch');return;}
+  if(id==='explain'){if(!api.canExplain()){S.msg='L\'Esprit explique seulement les chants de tes enregistrements.';return;}start('explain');return;}
   if(id==='recal'){S.recalAt=performance.now()+3000;return;}
   S.result=null;S.msg='';
   if(id==='rec'){const was=api.rec(),r=api.recToggle();S.msg=was?(r?'Gardé dans Mes grooves : « '+r+' ». Choisis-le dans Chant pour le rejouer.':'Rien d\'enregistré.'):'Un clic par temps : compte 4, puis joue. « ■ Garder » pour finir.';return;}
@@ -2193,7 +2267,7 @@ export function debug(){
   return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),headW:w(S.renderer.xr.isPresenting?S.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()):S.camera.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
-    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
+    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',espText:S.espText||'',watch:S.api.gm.watch?S.api.gm.watch.kind:'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
 }
 /* Tests : le nombre d'images dessinées depuis l'entrée en VR. */
 export function frames(){return S?S.frames||0:0;}
@@ -2208,3 +2282,5 @@ export function simLook(i,dx,dy,dz){
   const p=new THREE.Vector3();G.hands[i].g.getWorldPosition(p);
   S.camera.position.set(p.x+(dx||0.2),p.y+(dy||0.15),p.z+(dz||0.35));S.camera.lookAt(p);return true;
 }
+/* Tests : l'image du tableau « L'Esprit explique » (Toi / L'Esprit). */
+export function espImage(){return S&&S.espP&&S.espP.mesh.visible?S.espP.cv.toDataURL('image/png'):null;}
