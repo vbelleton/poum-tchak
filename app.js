@@ -5333,7 +5333,20 @@ function gmExplainList(lp){
   for(const b of bad){const lines=gmExplainLines(b),last=out[out.length-1];
     if(last&&b.i<=last.to+1){last.to=b.i;last.lines=last.lines.concat(lines);}else out.push({from:b.i,to:b.i,lines});}
   return out.map(p=>({ck:Math.max(0,p.from-1),end:B[p.to+1]!=null?B[p.to+1]+0.1:c.dur,
-    title:p.from===p.to?'Mesure '+(p.from+1):'Mesures '+(p.from+1)+' et '+(p.to+1),lines:[...new Set(p.lines)].slice(0,3)}));
+    title:p.from===p.to?'Mesure '+(p.from+1):'Mesures '+(p.from+1)+' et '+(p.to+1),lines:[...new Set(p.lines)].slice(0,3),
+    cmp:gmExplainCmp(c,lp.extras,B[p.from],B[p.to+1]!=null?B[p.to+1]:c.dur)}));
+}
+/* Ce que j'ai joué et ce que l'Esprit joue, sur le même axe de temps, pour le montrer plutôt que le dire.
+   want : les notes du chant (miss = je ne l'ai pas jouée) ; mine : mes coups (ok, off = en avance ou en retard, extra = en trop). */
+function gmExplainCmp(c,extras,t0,t1){
+  const idOf=l=>((GM_LANES.vr[l]||{ids:[]}).ids[0])||'tss',inR=t=>t>=t0-0.06&&t<t1-0.02;
+  const ns=c.notes.filter(n=>!n.auto&&inR(n.t)),want=[],mine=[];
+  for(const n of ns){want.push({t:n.t,lane:n.lane,miss:n.res==='miss'});
+    if(n.at!=null&&n.res&&n.res!=='miss'&&n.res!=='old')mine.push({t:n.at,lane:n.lane,k:n.res==='approx'?'off':'ok'});}
+  for(const x of extras)if(inR(x.t))mine.push({t:x.t,lane:x.lane,k:'extra'});
+  const lanes=[...new Set([...want,...mine].map(x=>x.lane))].sort((a,b)=>a-b);
+  const B=(c.bars||[]).filter(b=>b>t0+0.01&&b<t1-0.01);
+  return {t0,t1,bars:B,rows:lanes.map(l=>({lane:l,id:idOf(l),w:singleWord(dict,idOf(l))})),want,mine};
 }
 function gmWatchPassage(){
   const w=gm.watch,P=w.list[w.i];
@@ -5389,7 +5402,7 @@ const vrApi={
   canExplain(){const s=gmCurSong();return !!(gm.lastPlay&&s&&gm.lastPlay.song.id===s.id);},
   launchWatch:()=>gmWatchGo(),
   launchExplain:()=>gmExplainGo(),
-  watchNow(){const w=gm.watch;if(!w||!gm.on)return null;if(w.kind==='regarder')return {kind:w.kind};const P=w.list[w.i];return {kind:w.kind,i:w.i,n:w.list.length,pass:w.pass,title:P.title,lines:P.lines};},
+  watchNow(){const w=gm.watch;if(!w||!gm.on)return null;if(w.kind==='regarder')return {kind:w.kind};const P=w.list[w.i];return {kind:w.kind,i:w.i,n:w.list.length,pass:w.pass,title:P.title,lines:P.lines,cmp:P.cmp,now:gmNow()};},
   watchEnd(){const w=gm.watchEnd;gm.watchEnd=null;if(!w)return null;
     return w.kind==='regarder'?(w.done?'L\'Esprit a joué tout le chant. À toi, avec « Jouer » !':'L\'Esprit s\'est arrêté.'):(w.done?'L\'Esprit a fini ses explications. Rejoue le chant pour essayer !':'Explications arrêtées.');},
   launchMains:()=>{gm.watch=null;vrExo=null;vrMains={...vrMainsCfg};return vrLaunch();},
