@@ -624,9 +624,10 @@ function panel(w,h,ppm=520){
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);
   return {cv,cx:cv.getContext('2d'),tex,mesh,key:null,ppm};
 }
-/* L'Esprit explique : deux bandes sur le même axe de temps, « Toi » (ce que tu as joué) et « L'Esprit »
-   (ce qu'il fallait jouer), une ligne par pad ; le trait blanc suit ce que l'Esprit joue en ce moment. */
-const CMP_COL={ok:'#7BE3A6',off:'#F2BB4A',extra:'#FF8A70',want:'#E8ECF2',miss:'#FF8A70'};
+/* L'Esprit explique : deux bandes sur le même axe de temps, « Ton enregistrement » (ce que tu as joué au culte)
+   et « L'Esprit conseille » (sa version), une ligne par pad. Orange : coup décalé ; croix rouge : coup en trop ;
+   vert : remis en place ; rond vert : ajouté. La bande qui joue en ce moment est éclairée, le trait blanc suit l'Esprit. */
+const CMP_COL={ok:'#E8ECF2',off:'#F2BB4A',extra:'#FF8A70',moved:'#7BE3A6',add:'#7BE3A6'};
 function drawCmp(p,wn){
   const c=wn.cmp,now=Math.round(wn.now*20)/20;
   const key=JSON.stringify([wn.title,wn.i,wn.pass,now]);if(key===p.key)return;p.key=key;
@@ -635,34 +636,38 @@ function drawCmp(p,wn){
   cx.fillStyle='rgba(11,14,20,0.9)';cx.beginPath();
   if(cx.roundRect)cx.roundRect(2,2,W-4,H-4,Math.min(W,H)*0.08);else cx.rect(2,2,W-4,H-4);
   cx.fill();cx.strokeStyle='#39414F';cx.lineWidth=3;cx.stroke();
-  cx.textBaseline='middle';
-  cx.textAlign='center';cx.font='800 '+4.2*k+'px '+FONT;cx.fillStyle='#F2BB4A';
-  cx.fillText(wn.title+(wn.pass?'  ·  encore une fois':''),W/2,H*0.075,W*0.94);
-  const rows=c.rows.length||1,lx=W*0.22,rx=W*0.96,top=H*0.15,bot=H*0.87,gap=H*0.035,sh=(bot-top-gap)/2,rh=sh/rows;
-  const pad=W*0.03,X=t=>lx+pad+(rx-lx-2*pad)*Math.max(0,Math.min(1,(t-c.t0)/((c.t1-c.t0)||1)));
-  const strip=(y0,label,col,pts,draw)=>{
-    cx.fillStyle='#171C26';cx.fillRect(lx,y0,rx-lx,sh);
+  cx.textBaseline='middle';cx.textAlign='center';
+  cx.font='800 '+4*k+'px '+FONT;cx.fillStyle='#F2BB4A';
+  cx.fillText(wn.title+'  ·  '+(wn.pass?'L\'Esprit conseille':'ton enregistrement'),W/2,H*0.06,W*0.94);
+  const L=(wn.lines||[]).slice(0,2);
+  cx.font='600 '+2.7*k+'px '+FONT;cx.fillStyle='#E8ECF2';
+  L.forEach((t,j)=>cx.fillText(t,W/2,H*(0.125+0.05*j),W*0.94));
+  const rows=c.rows.length||1,lx=W*0.27,rx=W*0.97,top=H*(0.15+0.05*L.length),bot=H*0.88,gap=H*0.03,sh=(bot-top-gap)/2,rh=sh/rows;
+  const pad=W*0.025,X=t=>lx+pad+(rx-lx-2*pad)*Math.max(0,Math.min(1,(t-c.t0)/((c.t1-c.t0)||1)));
+  const slotW=(rx-lx-2*pad)/(16*(c.bars.length+1)); /* une double croche */
+  const strip=(y0,label,col,on,pts,draw)=>{
+    cx.fillStyle=on?'#1E2533':'#141821';cx.fillRect(lx,y0,rx-lx,sh);
+    if(on){cx.strokeStyle=col;cx.lineWidth=3;cx.strokeRect(lx,y0,rx-lx,sh);}
     cx.strokeStyle='#2E3644';cx.lineWidth=2;
     for(const b of c.bars){const x=X(b);cx.beginPath();cx.moveTo(x,y0);cx.lineTo(x,y0+sh);cx.stroke();}
-    cx.textAlign='left';cx.font='800 '+3.4*k+'px '+FONT;cx.fillStyle=col;cx.fillText(label,W*0.025,y0+sh/2,W*0.1);
+    cx.textAlign='left';cx.font='800 '+3*k+'px '+FONT;cx.fillStyle=on?col:'#6B7486';
+    label.forEach((t,j)=>cx.fillText(t,W*0.025,y0+sh/2+(j-(label.length-1)/2)*3.4*k,W*0.16));
     c.rows.forEach((r,j)=>{const y=y0+rh*(j+0.5);
       if(j){cx.fillStyle='#232A36';cx.fillRect(lx,y0+rh*j,rx-lx,1.5);}
-      cx.textAlign='right';cx.font='600 '+Math.min(2.6*k,rh*0.8)+'px '+FONT;cx.fillStyle='#97A1B2';cx.fillText(r.w,lx-W*0.012,y,W*0.075);
-      for(const q of pts)if(q.lane===r.lane)draw(q,X(q.t),y,Math.min(rh*0.32,H*0.035));});
+      cx.textAlign='right';cx.font='600 '+Math.min(2.5*k,rh*0.8)+'px '+FONT;cx.fillStyle='#97A1B2';cx.fillText(r.w,lx-W*0.01,y,W*0.08);
+      for(const q of pts)if(q.lane===r.lane)draw(q,X(q.t),y,Math.min(rh*0.32,H*0.03,slotW*0.42));});
+    if(on&&now>=c.t0-0.05&&now<=c.t1+0.05){const x=X(now);cx.strokeStyle='rgba(255,255,255,0.9)';cx.lineWidth=3;cx.beginPath();cx.moveTo(x,y0-3);cx.lineTo(x,y0+sh+3);cx.stroke();}
   };
-  strip(top,'Toi',CMP_COL.ok,c.mine,(q,x,y,R)=>{cx.fillStyle=CMP_COL[q.k];
+  strip(top,['Ton','enregistrement'],'#F2BB4A',!wn.pass,c.mine,(q,x,y,R)=>{
     if(q.k==='extra'){cx.strokeStyle=CMP_COL.extra;cx.lineWidth=R*0.45;cx.beginPath();cx.moveTo(x-R,y-R);cx.lineTo(x+R,y+R);cx.moveTo(x+R,y-R);cx.lineTo(x-R,y+R);cx.stroke();}
-    else{cx.beginPath();cx.arc(x,y,R,0,Math.PI*2);cx.fill();}});
-  strip(top+sh+gap,'L\'Esprit',CMP_COL.want,c.want,(q,x,y,R)=>{
-    if(q.miss){cx.strokeStyle=CMP_COL.miss;cx.lineWidth=R*0.4;cx.beginPath();cx.arc(x,y,R*1.45,0,Math.PI*2);cx.stroke();}
-    cx.fillStyle=CMP_COL.want;cx.beginPath();cx.arc(x,y,R,0,Math.PI*2);cx.fill();});
-  /* l'Esprit joue en ce moment */
-  if(now>=c.t0-0.05&&now<=c.t1+0.05){const x=X(now);cx.strokeStyle='rgba(255,255,255,0.85)';cx.lineWidth=3;cx.beginPath();cx.moveTo(x,top-H*0.01);cx.lineTo(x,bot+H*0.01);cx.stroke();}
-  /* légende */
-  const items=[['●','juste',CMP_COL.ok],['●','décalé',CMP_COL.off],['✕','en trop',CMP_COL.extra],['○','oublié',CMP_COL.miss]];
-  cx.font='600 '+2.7*k+'px '+FONT;cx.textAlign='left';
-  const ws=items.map(([a,b])=>cx.measureText(a+' '+b).width),sp=W*0.04,tw=ws.reduce((a,b)=>a+b,0)+sp*(items.length-1);
-  let x=(W-tw)/2;const ly=H*0.935;
+    else{cx.fillStyle=CMP_COL[q.k];cx.beginPath();cx.arc(x,y,R,0,Math.PI*2);cx.fill();}});
+  strip(top+sh+gap,['L\'Esprit','conseille'],'#7BE3A6',!!wn.pass,c.want,(q,x,y,R)=>{
+    if(q.k==='add'){cx.strokeStyle=CMP_COL.add;cx.lineWidth=R*0.4;cx.beginPath();cx.arc(x,y,R*1.45,0,Math.PI*2);cx.stroke();}
+    cx.fillStyle=CMP_COL[q.k]||CMP_COL.ok;cx.beginPath();cx.arc(x,y,R,0,Math.PI*2);cx.fill();});
+  const items=[['●','décalé',CMP_COL.off],['✕','en trop',CMP_COL.extra],['●','remis en place',CMP_COL.moved],['○','ajouté',CMP_COL.add]];
+  cx.font='600 '+2.5*k+'px '+FONT;cx.textAlign='left';
+  const ws=items.map(([a,b])=>cx.measureText(a+' '+b).width),sp=W*0.035,tw=ws.reduce((a,b)=>a+b,0)+sp*(items.length-1);
+  let x=(W-tw)/2;const ly=H*0.94;
   items.forEach(([a,b,col],i)=>{cx.fillStyle=col;cx.fillText(a,x,ly);cx.fillStyle='#97A1B2';cx.fillText(' '+b,x+cx.measureText(a).width,ly);x+=ws[i]+sp;});
   p.tex.needsUpdate=true;
 }
@@ -874,7 +879,7 @@ function buildWorld(){
   for(let i=0;i<10;i++){const m=new THREE.Mesh(popGeo,new THREE.MeshBasicMaterial({map:popTexture('Bien','ok'),transparent:true,depthWrite:false}));m.visible=false;m.renderOrder=5;kit.add(m);S.pops.push(m);}
   /* score au-dessus de la batterie, menu devant */
   S.hud=panel(0.9,0.2);kit.add(S.hud.mesh);
-  S.espP=panel(1.4,0.62);S.espP.mesh.visible=false;kit.add(S.espP.mesh);
+  S.espP=panel(1.5,0.8);S.espP.mesh.visible=false;kit.add(S.espP.mesh);
   /* bannière au-dessus du score : multiplicateur gagné, série perdue */
   S.banner=new THREE.Mesh(new THREE.PlaneGeometry(0.64,0.2),new THREE.MeshBasicMaterial({map:popTexture('×2 !','ok'),transparent:true,depthWrite:false}));
   S.banner.visible=false;S.banner.renderOrder=6;kit.add(S.banner);S.bannerT=-1e9;S.banners=[];
@@ -1659,7 +1664,7 @@ function draw(t){
     const say=api.exoNow&&api.exoNow();
     if(say)lines.splice(1,0,{t:say,size:4.4,color:'#F2BB4A',weight:800});
     const wn=api.watchNow&&api.watchNow();
-    if(wn){lines[0]={t:wn.kind==='regarder'?'L\'Esprit joue':'L\'Esprit explique  ·  '+(wn.i+1)+'/'+wn.n+(wn.pass?'  ·  encore une fois':''),size:5,weight:800,color:'#7BE3A6'};
+    if(wn){lines[0]={t:wn.kind==='regarder'?'L\'Esprit joue':'L\'Esprit explique  ·  '+(wn.i+1)+'/'+wn.n+(wn.pass?'  ·  sa version':'  ·  ton enregistrement'),size:5,weight:800,color:'#7BE3A6'};
       lines[1]={t:wn.kind==='regarder'?[prog,'regarde ses mains'].filter(Boolean).join('  ·  '):wn.title+'  ·  regarde ses mains',size:3.6,color:'#97A1B2'};lines.length=2;}
     S.hudText=lines.map(l=>l.t).join(' | ');
     drawPanel(S.hud,lines,{bar:gm.loop||gm.watch||api.noFail()?null:gm.gauge});
@@ -1670,7 +1675,7 @@ function draw(t){
   /* l'Esprit explique : ce qu'il fallait jouer, au-dessus du score */
   {const wn=on&&!S.paused&&api.watchNow&&api.watchNow(),L=wn&&wn.lines?wn.lines:null;S.espP.mesh.visible=!!L;S.espText=L?wn.title+' | '+L.join(' | '):'';
    if(L){if(wn.cmp)drawCmp(S.espP,wn);else drawPanel(S.espP,[{t:wn.title,size:4.6,weight:800,color:'#F2BB4A'},...L.map(t=>({t,size:3.8}))]);
-     S.espP.mesh.position.copy(S.hud.mesh.position);S.espP.mesh.position.y+=0.52;S.espP.mesh.quaternion.copy(S.hud.mesh.quaternion);}}
+     S.espP.mesh.position.copy(S.hud.mesh.position);S.espP.mesh.position.y+=0.6;S.espP.mesh.quaternion.copy(S.hud.mesh.quaternion);}}
   /* menu : hors partie, ou en pause */
   /* playlist : après le délai, le chant suivant démarre seul */
   if(S.autoNext&&!on&&!S.busy&&performance.now()>=S.autoNext){
@@ -2016,7 +2021,7 @@ const HELP={
   myhands:['Mes mains','Montre tes mains qui tiennent les baguettes (enregistre d\'abord Spin › Ma prise).'],
   ghost:['Esprit','Non, écoute (il joue pendant l\'écoute) ou avec moi (il joue avec toi dans toutes les parties).'],
   watch:['Regarder l\'Esprit','Il joue tout le chant devant toi, rien n\'est noté. Tu peux taper avec lui.'],
-  explain:['L\'Esprit explique','Après une partie : il rejoue tes 3 passages les plus ratés et montre ce que tu as joué à côté de ce qu\'il fallait jouer.'],
+  explain:['L\'Esprit explique','Il repère dans ton enregistrement jusqu\'à 3 passages discutables, joue ce que tu as joué, puis sa version conseillée.'],
   ghostkick:['Pieds','Montre ou cache les pédales de l\'Esprit : grosse caisse et charleston.'],
   words:['Mots','Affiche Parfait, Bien, Raté… au-dessus des pads.'],
   popAt:['Verdicts','Où s\'affichent Parfait, Bien, Raté : sur les pads, en haut, ou cachés.'],
@@ -2078,7 +2083,7 @@ function menuDo0(id){
   S.result=null;S.msg='';S.recalAt=0;
   if(id==='play'){start();return;}
   if(id==='watch'){start('watch');return;}
-  if(id==='explain'){if(!api.canExplain()){S.msg='Joue d\'abord ce chant : l\'Esprit t\'expliquera ensuite ce qu\'il fallait jouer.';return;}start('explain');return;}
+  if(id==='explain'){if(!api.canExplain()){S.msg='L\'Esprit explique seulement les chants de tes enregistrements.';return;}start('explain');return;}
   if(id==='recal'){S.recalAt=performance.now()+3000;return;}
   S.result=null;S.msg='';
   if(id==='rec'){const was=api.rec(),r=api.recToggle();S.msg=was?(r?'Gardé dans Mes grooves : « '+r+' ». Choisis-le dans Chant pour le rejouer.':'Rien d\'enregistré.'):'Un clic par temps : compte 4, puis joue. « ■ Garder » pour finir.';return;}

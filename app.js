@@ -4062,6 +4062,8 @@ function gmStart(song,buffer,opt={}){
     if(gmThumbs())gm.chart.notes=gmTwoThumbs(gm.chart.notes,gm.chart.backing,song);
     if(!gm.chart.notes.length){say(gm.game==='ecoute'?'Pas de motif à rejouer à ce niveau : essaie un niveau plus haut ou un autre rythme.':'Rien à jouer à ce niveau dans ce rythme : essaie un niveau plus haut.');return;}
   }
+  /* l'Esprit explique : ce passage-là joué tel que dans l'enregistrement, ou dans sa version conseillée (toutes les notes) */
+  if(opt.fix&&gm.chart.notes){const f=opt.fix;gm.chart.notes=gm.chart.notes.filter(n=>n.t<f.lo||n.t>=f.hi).concat(f.notes.map(n=>({t:n.t,lane:n.lane,id:n.id,vel:2}))).sort((a,b)=>a.t-b.t);}
   const c=gm.chart,ns=c.notes;
   const st=getComputedStyle(document.documentElement),col=n=>st.getPropertyValue('--c-'+n).trim();
   IDS.forEach(id=>{gm.col[id]=col(id);});
@@ -4073,7 +4075,7 @@ function gmStart(song,buffer,opt={}){
   ns.forEach(n=>{n.done=n.t<from-0.03;n.res=n.done?'old':'';n.at=null;n.light=false;n.lp=0;});
   /* l'Esprit joue : toutes les notes sont à lui (rien n'est noté), jusqu'à la fin du passage s'il y en a une */
   if(gm.watch)ns.forEach(n=>{if(!n.done)n.light=true;});
-  gm.until=gm.watch&&opt.until||null;gm.extras=[];
+  gm.until=gm.watch&&opt.until||null;
   gm.thinOn=false;gm.thinR=[];gm.missRun=0;gm.ambiAt=-99;gm.mix=1;gm.mixR=[];gm.cut=0;gm.cutAt=-99;gm.cutR=[];gmPlLiveRender();
   gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};
   if(ck)Object.assign(gm.sc,ck.sc,{streak:0,offs:(ck.sc.offs||[]).slice()});
@@ -4101,7 +4103,7 @@ function gmStart(song,buffer,opt={}){
     while(gm.clipI<c.clips.length&&c.clips[gm.clipI].t<from-0.001)gm.clipI++;
   }else if(song){
     /* le chant part deux mesures avant la première note : pas de longue intro à attendre */
-    const at=ctx.currentTime+0.25,g=ctx.createGain(),start=ck?Math.max(0,from-2*c.barDur):c.start;g.gain.value=0.9;g.connect(master);
+    const at=ctx.currentTime+0.25,g=ctx.createGain(),start=ck?Math.max(0,from-2*c.barDur):c.start;g.gain.value=0.9*(opt.duck||1);g.connect(master);
     gm.srcGain=g;gm.src=ctx.createBufferSource();gm.src.buffer=buffer;gm.src.connect(g);gm.src.start(at,start);
     gm.t0=at-start;gm.startCtx=at;
   }else{
@@ -4218,7 +4220,6 @@ function gmHalt(why){
   if(!gm.on)return;
   if(gm.paused){gm.paused=false;ctx.resume().catch(()=>{});}
   gmWhySet(typeof why==='string'?why:'quitter');
-  if(!gm.watch&&gm.game==='vr'&&gm.song&&!gm.loop&&gm.chart&&gm.chart.kind!=='echo'&&!vrMains&&!vrExo)gm.lastPlay={song:gm.song,chart:gm.chart,extras:(gm.extras||[]).slice(),lvl:gm.lvl};
   gm.on=false;clearInterval(gm.timer);cancelAnimationFrame(gm.raf);
   if(gm.src){try{gm.src.stop();}catch(e){}gm.src=null;}
   gm.clipSrcs.forEach(x=>{try{x.stop();}catch(e){}});gm.clipSrcs=[];gm.buffer=null;
@@ -4447,7 +4448,6 @@ function gmHit(lane,at,withSound){
       gm.taps.push({t:at,lane,r:gm.chart.rounds.indexOf(r)});
     }
     sc.extra++;sc.streak=0;gmMissRun();gmGaugeMove('extra');
-    if(gm.extras)gm.extras.push({t:at,lane});
     gm.pops.push({t:gmNow(),lane,txt:'En trop',kind:'bad'});
   }
   if(gm.pops.length>12)gm.pops.shift();
@@ -5294,63 +5294,84 @@ const vrPreview=/[?&]vr=apercu\b/.test(location.search);
    « Regarder » : il joue tout le chant, on le regarde (rien n'est noté) ;
    « Il explique » : après une partie, il rejoue les 3 passages les plus ratés et dit en mots simples ce qu'il fallait jouer. */
 const gmIsRec=s=>!!(s&&Array.isArray(s.tags)&&s.tags.some(t=>t==='enregistrement-perso'||/^culte/.test(String(t))));
-gm.watch=null;gm.watchEnd=null;gm.lastPlay=null;
-const ESP_NOM={poum:'la grosse caisse',tchak:'la caisse claire',tss:'le charley',tchaa:'le charley ouvert',tim:'le tom aigu',doum:'le tom médium',toum:'le tom basse',psch:'la cymbale',ding:'la ride',pchi:'le splash'};
-const espNom=id=>{const w=singleWord(dict,id);return (ESP_NOM[id]||id)+(w&&w!==id||!ESP_NOM[id]?' (« '+w+' »)':'');};
-const espDe=id=>{const n=espNom(id);return n.startsWith('le ')?'du '+n.slice(3):'de '+n;};
-const espFois=k=>k>1?' ('+k+' fois)':'';
-function gmExplainLines(b){
-  const L=[],idOf=l=>((GM_LANES.vr[l]||{ids:[]}).ids[0])||'tss',used=new Set(),sw=new Map(),swN=new Set();
-  /* un coup en trop tout près d'une note ratée d'un autre pad : c'est le mauvais pad */
-  for(const n of b.miss){const x=b.extra.find(e=>!used.has(e)&&Math.abs(e.t-n.t)<0.15&&e.lane!==n.lane);
-    if(x){used.add(x);swN.add(n);const k=n.id+'>'+idOf(x.lane);sw.set(k,(sw.get(k)||0)+1);}}
-  for(const [k,c] of sw){const [a,z]=k.split('>');L.push('Il fallait '+espNom(a)+', tu as tapé '+espNom(z)+espFois(c)+'.');}
-  /* un coup raté et un coup en trop sur le même pad, dans la même mesure : le bon pad, au mauvais moment */
-  const late=new Set();
-  for(const n of b.miss){if(swN.has(n))continue;const x=b.extra.find(e=>!used.has(e)&&idOf(e.lane)===(n.lane===0?'poum':idOf(n.lane)));if(x){used.add(x);swN.add(n);late.add(n.id);}}
-  for(const id of late)L.push('Sur '+espNom(id)+', le bon pad mais pas au bon moment : regarde quand l\'Esprit le frappe.');
-  const by=a=>{const m=new Map();a.forEach(id=>m.set(id,(m.get(id)||0)+1));return m;};
-  for(const [id,c] of by(b.miss.filter(n=>!swN.has(n)).map(n=>n.id)))L.push('Il manquait '+(c>1?c+' coups ':'un coup ')+espDe(id)+'.');
-  for(const [id,c] of by(b.early.map(n=>n.id)))L.push('Sur '+espNom(id)+', tu étais en avance'+espFois(c)+' : attends le temps.');
-  for(const [id,c] of by(b.late.map(n=>n.id)))L.push('Sur '+espNom(id)+', tu étais en retard'+espFois(c)+' : prépare le coup plus tôt.');
-  for(const [id,c] of by(b.extra.filter(e=>!used.has(e)).map(e=>idOf(e.lane))))L.push((c>1?c+' coups':'Un coup')+' en trop sur '+espNom(id)+' : là, il fallait un silence.');
-  return L;
-}
-function gmExplainList(lp){
-  const c=lp.chart,B=c.bars||[];if(B.length<2)return [];
-  const barOf=t=>{let lo=0,hi=B.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(B[m]<=t+0.02)lo=m;else hi=m-1;}return lo;};
-  const per=new Map(),get=i=>{if(!per.has(i))per.set(i,{i,miss:[],early:[],late:[],extra:[]});return per.get(i);};
-  for(const n of c.notes){
-    if(!n.done||n.auto||n.res==='old'||n.res==='auto')continue;
-    if(n.res==='miss')get(barOf(n.t)).miss.push(n);
-    else if(n.res==='approx'&&n.at!=null)get(barOf(n.t))[n.at<n.t?'early':'late'].push(n);
+gm.watch=null;gm.watchEnd=null;
+/* L'Esprit lit la partition tirée de mon enregistrement (rien à jouer avant) et repère les passages discutables :
+   - des coups décalés par rapport à la pulsation (hors de la grille des doubles croches ou des triolets) ;
+   - une mesure qui s'écarte du groove des mesures voisines sans être un break : charley qui saute,
+     grosse caisse en plus ou en moins, caisse claire qui manque.
+   Pour chacun, sa version conseillée : les coups remis en place, le groove des voisines rétabli. */
+const ESP_NOM={poum:'la grosse caisse',tchak:'la caisse claire',tss:'le charley',tchaa:'le charley',tim:'le tom aigu',doum:'le tom médium',toum:'le tom basse',psch:'la cymbale',ding:'la ride',pchi:'le splash'};
+const espNom=id=>ESP_NOM[id]||id;
+const espDe=id=>'de '+espNom(id).replace(/^(le|la) /,'');
+const ESP_CORE=[0,1,2,7]; /* le groove : grosse caisse, caisse claire, charley, ride */
+const ESP_TOMS=[3,4,6];
+const espLane=id=>GM_LANES.vr.findIndex(L=>L.ids.includes(id));
+const espId=l=>((GM_LANES.vr[l]||{ids:[]}).ids[0])||'tss';
+function gmRecBars(song){
+  const B=gmSongBars(song),all=song.notes.map(([t,,id])=>({t,id,lane:espLane(id)})).filter(n=>n.lane>=0),out=[];
+  for(let i=0;i+1<B.length;i++){
+    const b0=B[i],d=B[i+1]-b0,lo=b0-d/32,hi=B[i+1]-d/32,s16=d/16,s12=d/12;
+    const ns=all.filter(n=>n.t>=lo&&n.t<hi).map(n=>{
+      const q16=Math.round((n.t-b0)/s16),q12=Math.round((n.t-b0)/s12),e16=n.t-(b0+q16*s16),e12=n.t-(b0+q12*s12);
+      const tri=Math.abs(e12)<Math.abs(e16)*0.6,slot=tri?'t'+q12:'s'+q16,tq=tri?b0+q12*s12:b0+q16*s16,dev=tri?e12:e16;
+      return {...n,slot,tq,off:Math.abs(dev)>Math.max(0.035,s16*0.3)};});
+    const core=new Set(ns.filter(n=>ESP_CORE.includes(n.lane)).map(n=>n.slot+':'+n.lane));
+    out.push({i,b0,b1:B[i+1],d,lo,hi,ns,core,sig:[...core].sort().join(' '),toms:ns.filter(n=>ESP_TOMS.includes(n.lane)).length});
   }
-  for(const x of lp.extras)get(barOf(x.t)).extra.push(x);
-  const score=b=>2*b.miss.length+b.early.length+b.late.length+b.extra.length;
-  const bad=[...per.values()].filter(b=>score(b)>=2).sort((a,b)=>score(b)-score(a)||a.i-b.i).slice(0,3).sort((a,b)=>a.i-b.i);
-  /* deux mesures voisines : un seul passage */
-  const out=[];
-  for(const b of bad){const lines=gmExplainLines(b),last=out[out.length-1];
-    if(last&&b.i<=last.to+1){last.to=b.i;last.lines=last.lines.concat(lines);}else out.push({from:b.i,to:b.i,lines});}
-  return out.map(p=>({ck:Math.max(0,p.from-1),end:B[p.to+1]!=null?B[p.to+1]+0.1:c.dur,
-    title:p.from===p.to?'Mesure '+(p.from+1):'Mesures '+(p.from+1)+' et '+(p.to+1),lines:[...new Set(p.lines)].slice(0,3),
-    cmp:gmExplainCmp(c,lp.extras,B[p.from],B[p.to+1]!=null?B[p.to+1]:c.dur)}));
+  return {B,bars:out};
 }
-/* Ce que j'ai joué et ce que l'Esprit joue, sur le même axe de temps, pour le montrer plutôt que le dire.
-   want : les notes du chant (miss = je ne l'ai pas jouée) ; mine : mes coups (ok, off = en avance ou en retard, extra = en trop). */
-function gmExplainCmp(c,extras,t0,t1){
-  const idOf=l=>((GM_LANES.vr[l]||{ids:[]}).ids[0])||'tss',inR=t=>t>=t0-0.06&&t<t1-0.02;
-  const ns=c.notes.filter(n=>!n.auto&&inR(n.t)),want=[],mine=[];
-  for(const n of ns){want.push({t:n.t,lane:n.lane,miss:n.res==='miss'});
-    if(n.at!=null&&n.res&&n.res!=='miss'&&n.res!=='old')mine.push({t:n.at,lane:n.lane,k:n.res==='approx'?'off':'ok'});}
-  for(const x of extras)if(inR(x.t))mine.push({t:x.t,lane:x.lane,k:'extra'});
-  const lanes=[...new Set([...want,...mine].map(x=>x.lane))].sort((a,b)=>a-b);
-  const B=(c.bars||[]).filter(b=>b>t0+0.01&&b<t1-0.01);
-  return {t0,t1,bars:B,rows:lanes.map(l=>({lane:l,id:idOf(l),w:singleWord(dict,idOf(l))})),want,mine};
+function gmRecAnalyse(song){
+  const {B,bars}=gmRecBars(song);if(bars.length<3)return [];
+  const fill=b=>b.toms>=2||!b.ns.length;
+  const res=bars.map(b=>{
+    const r={b,fix:[],moved:[],add:[],rem:[],score:0};
+    /* le groove des voisines : la forme la plus fréquente sur 4 mesures de chaque côté */
+    let dom=null;
+    if(!fill(b)){const cnt=new Map();
+      for(let j=Math.max(0,b.i-4);j<=Math.min(bars.length-1,b.i+4);j++){const x=bars[j];if(j===b.i||fill(x)||!x.core.size)continue;cnt.set(x.sig,(cnt.get(x.sig)||{n:0,x}));cnt.get(x.sig).n++;}
+      /* si les voisines jouent aussi cette mesure-là, c'est une variante voulue ; sinon, la forme répétée la plus proche */
+      let best=null;
+      if(!cnt.has(b.sig))for(const v of cnt.values()){if(v.n<2)continue;const A=v.x.core,add=[...A].filter(k=>!b.core.has(k)),rem=[...b.core].filter(k=>!A.has(k)),d=add.length+rem.length;
+        if(d>=1&&d<=3&&(!best||d<best.d||d===best.d&&v.n>best.n))best={d,n:v.n,add,rem,ref:v.x};}
+      if(best)dom=best;}
+    const remK=new Set(dom?dom.rem:[]);
+    for(const n of b.ns){
+      if(remK.has(n.slot+':'+n.lane)&&ESP_CORE.includes(n.lane)){r.rem.push(n);continue;}
+      if(n.off)r.moved.push(n);
+      r.fix.push({t:n.off?n.tq:n.t,lane:n.lane,id:n.id,k:n.off?'moved':'ok'});
+    }
+    if(dom)for(const k of dom.add){const [slot,l]=k.split(':'),lane=+l,ref=dom.ref.ns.find(n=>n.slot+':'+n.lane===k);
+      const t=b.b0+(ref?ref.tq-dom.ref.b0:0)*(b.d/dom.ref.d);const n={t,lane,id:ref?ref.id:espId(lane),slot,k:'add'};r.add.push(n);r.fix.push(n);}
+    r.fix.sort((a,c)=>a.t-c.t);
+    r.score=r.moved.length+2*(r.add.length+r.rem.length);
+    return r;
+  });
+  const bad=res.filter(r=>r.score>=2).sort((a,c)=>c.score-a.score||a.b.i-c.b.i).slice(0,3).sort((a,c)=>a.b.i-c.b.i);
+  const out=[];
+  for(const r of bad){const last=out[out.length-1];if(last&&r.b.i===last.to+1){last.to=r.b.i;last.rs.push(r);}else out.push({from:r.b.i,to:r.b.i,rs:[r]});}
+  return out.map(p=>{
+    const rs=p.rs,first=rs[0].b,lastB=rs[rs.length-1].b,lo=first.lo,hi=lastB.hi;
+    const recN=rs.flatMap(r=>r.b.ns),fixN=rs.flatMap(r=>r.fix),moved=rs.flatMap(r=>r.moved),add=rs.flatMap(r=>r.add),rem=rs.flatMap(r=>r.rem);
+    const remS=new Set(rem),movS=new Set(moved);
+    const lines=[],by=a=>{const m=new Map();a.forEach(n=>m.set(n.id==='tchaa'?'tss':n.id,(m.get(n.id==='tchaa'?'tss':n.id)||0)+1));return m;};
+    for(const [id,c] of by(add)){
+      if(id==='tss'||id==='ding')lines.push(espNom(id)[0].toUpperCase()+espNom(id).slice(1)+' saute : l\'Esprit le garde régulier, comme aux mesures voisines.');
+      else if(id==='tchak'&&add.some(n=>n.id==='tchak'&&/^s(4|12)$/.test(n.slot)))lines.push('Il manque la caisse claire sur le temps 2 ou 4 : l\'Esprit la remet.');
+      else lines.push('Il manque '+(c>1?c+' coups ':'un coup ')+espDe(id)+' par rapport aux mesures voisines.');}
+    for(const [id,c] of by(rem))lines.push((c>1?c+' coups':'Un coup')+' '+espDe(id)+' en plus : les mesures voisines ne l\'ont pas.');
+    for(const [id,c] of by(moved))lines.push((c>1?c+' coups décalés':'Un coup décalé')+' sur '+espNom(id)+' : l\'Esprit '+(c>1?'les remet':'le remet')+' sur la pulsation.');
+    const rows=[...new Set([...recN,...fixN].map(n=>n.lane))].sort((a,c)=>a-c);
+    return {ck:Math.max(0,p.from-1),end:hi+0.1,
+      title:p.from===p.to?'Mesure '+(p.from+1):'Mesures '+(p.from+1)+' et '+(p.to+1),lines:[...new Set(lines)].slice(0,3),
+      rec:{lo,hi,notes:recN.map(n=>({t:n.t,lane:n.lane,id:n.id}))},fix:{lo,hi,notes:fixN.map(n=>({t:n.t,lane:n.lane,id:n.id}))},
+      cmp:{t0:first.b0,t1:lastB.b1,bars:B.filter(x=>x>first.b0+0.01&&x<lastB.b1-0.01),rows:rows.map(l=>({lane:l,id:espId(l),w:singleWord(dict,espId(l))})),
+        mine:recN.map(n=>({t:n.t,lane:n.lane,k:remS.has(n)?'extra':movS.has(n)?'off':'ok'})),want:fixN.map(n=>({t:n.t,lane:n.lane,k:n.k}))}};
+  });
 }
 function gmWatchPassage(){
   const w=gm.watch,P=w.list[w.i];
-  gmStart(w.song,w.buf,{ck:{at:P.ck,sc:{perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]}},until:P.end});
+  /* 1er passage : ce que j'ai joué ; 2e : la version de l'Esprit, le son d'origine (ma batterie) baissé */
+  gmStart(w.song,w.buf,{ck:{at:P.ck,sc:{perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]}},until:P.end,fix:w.pass?P.fix:P.rec,duck:w.pass?0.25:1});
 }
 /* fin d'un passage (ou du chant) : le passage suivant, ou c'est fini */
 function gmWatchNext(){
@@ -5368,21 +5389,21 @@ async function gmWatchGo(){
 }
 async function gmExplainGo(){
   if(gm.on||gm.busy)return '';
-  const lp=gm.lastPlay,s=gmCurSong();
-  if(!lp||!s||lp.song.id!==s.id)return 'Joue d\'abord ce chant : l\'Esprit t\'expliquera ensuite ce qu\'il fallait jouer.';
-  const list=gmExplainList(lp);
-  if(!list.length)return 'L\'Esprit n\'a rien à redire : tout était juste !';
+  const s=gmCurSong();
+  if(!gmIsRec(s))return 'L\'Esprit explique seulement les chants de tes enregistrements.';
   if(!ensureAudio())return 'Le son n\'est pas disponible.';
   sheetClose();gm.busy=true;let buf;
-  try{buf=await gmDecode(lp.song);}catch(e){return 'Impossible de charger ce chant.';}finally{gm.busy=false;}
+  try{buf=await gmDecode(s);}catch(e){return 'Impossible de charger ce chant.';}finally{gm.busy=false;}
+  const list=gmRecAnalyse(s);
+  if(!list.length)return 'L\'Esprit n\'a rien trouvé à redire dans cet enregistrement : bravo !';
   vrMains=null;vrExo=null;gm.game='vr';
-  gm.watch={kind:'explique',list,i:0,pass:0,song:lp.song,buf};
+  gm.watch={kind:'explique',list,i:0,pass:0,song:s,buf};
   gmWatchPassage();
   if(!gm.on){gm.watch=null;return $('#gmMsg').textContent||'Impossible de rejouer ce passage.';}
   return '';
 }
 /* Tests : marquer un chant comme venant de mes enregistrements, le choisir, lire les explications */
-if(navigator.webdriver)window.__esp={tag(id){const x=gmAllSongs().find(y=>y.id===id);if(x)x.tags=['enregistrement-perso'];return !!x;},pick:id=>gmSetRh('chant:'+id),list:()=>gm.lastPlay?gmExplainList(gm.lastPlay):null,watch:()=>gm.watch&&gm.watch.kind};
+if(navigator.webdriver)window.__esp={tag(id){const x=gmAllSongs().find(y=>y.id===id);if(x)x.tags=['enregistrement-perso'];return !!x;},pick:id=>gmSetRh('chant:'+id),list:()=>{const x=gmCurSong();return x?gmRecAnalyse(x):null;},song:id=>gmAllSongs().find(y=>y.id===id)||null,load:async id=>{const x=gmAllSongs().find(y=>y.id===id);if(x)await gmDecode(x);return !!(x&&x.notes.length);},watch:()=>gm.watch&&gm.watch.kind};
 const vrApi={
   gm,
   word:id=>singleWord(dict,id),
@@ -5399,7 +5420,7 @@ const vrApi={
   launch:()=>{gm.watch=null;vrMains=null;vrExo=null;return vrLaunch();},
   /* l'Esprit : seulement sur les chants de mes enregistrements */
   isRec:()=>gmIsRec(gmCurSong()),
-  canExplain(){const s=gmCurSong();return !!(gm.lastPlay&&s&&gm.lastPlay.song.id===s.id);},
+  canExplain:()=>gmIsRec(gmCurSong()),
   launchWatch:()=>gmWatchGo(),
   launchExplain:()=>gmExplainGo(),
   watchNow(){const w=gm.watch;if(!w||!gm.on)return null;if(w.kind==='regarder')return {kind:w.kind};const P=w.list[w.i];return {kind:w.kind,i:w.i,n:w.list.length,pass:w.pass,title:P.title,lines:P.lines,cmp:P.cmp,now:gmNow()};},
