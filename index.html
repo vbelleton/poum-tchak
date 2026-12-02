@@ -320,7 +320,9 @@
     <div class="cta" data-zone="Jouer : à l'écran ou en défi">
       <button type="button" class="btn xl" id="kitBtn">Jouer sur l'écran</button>
       <button type="button" class="btn xl" id="chalBtn">Défi : écoute, puis joue</button>
+      <button type="button" class="btn xl" id="ecBtn">Jouer ce qui est écrit</button>
       <p class="hint">Le défi : l'appli joue le rythme, compte une mesure, puis c'est à toi de le taper. À 80 % de précision le tempo monte ; sinon il ralentit, autant de fois qu'il faut.</p>
+      <p class="hint">Jouer ce qui est écrit : tu écris ta suite de mots (par exemple « tsoum ts tsah ts »), ou tu la composes en touchant les pads, puis tu la joues en lisant le panneau du haut. Sans tempo, seul l'ordre des coups compte et l'appli mesure ton tempo ; au tempo, chaque mot dure une croche, avec le clic.</p>
       <p class="hint">La batterie en plein écran, à jouer avec les doigts. Les pads à frapper s'entourent au bon moment, et chaque frappe reçoit son verdict : parfait, bien, tôt, tard, raté.</p>
     </div>
 
@@ -655,6 +657,34 @@
       </div>
     </div>
   </div>
+  <div class="kv-ec" id="kvEc" hidden>
+    <div class="ec-line" id="ecLine" aria-label="Ce qui est écrit"></div>
+    <p class="ec-res" id="ecRes" role="status"></p>
+    <div class="ec-tools">
+      <div class="seg small" id="ecRhythm" role="group" aria-label="Rythme">
+        <button type="button" data-v="libre">Sans tempo</button>
+        <button type="button" data-v="tempo">Au tempo</button>
+      </div>
+      <span class="ec-bpm" id="ecBpmBox" hidden><button type="button" class="ib" id="ecSlow" aria-label="Ralentir">−</button><output id="ecBpm">100</output> BPM<button type="button" class="ib" id="ecFast" aria-label="Accélérer">+</button></span>
+      <button type="button" class="btn" id="ecGo">Recommencer</button>
+      <button type="button" class="btn ghost" id="ecKeep" hidden></button>
+      <button type="button" class="btn ghost" id="ecWrite" aria-expanded="false" aria-controls="ecEdit">Écrire</button>
+    </div>
+    <div class="ec-edit" id="ecEdit" hidden>
+      <textarea id="ecText" rows="2" spellcheck="false" autocomplete="off" aria-label="Ce que je veux jouer, mot par mot"></textarea>
+      <div class="ec-tools">
+        <button type="button" class="tog" id="ecCompose" aria-pressed="false">Composer avec les pads</button>
+        <button type="button" class="chip" id="ecRest">Silence</button>
+        <button type="button" class="chip" id="ecBack" aria-label="Effacer le dernier mot">⌫</button>
+        <button type="button" class="chip" id="ecCopy">Copier</button>
+        <button type="button" class="chip" id="ecPaste">Coller</button>
+        <button type="button" class="chip" id="ecClear">Tout effacer</button>
+      </div>
+      <p class="hint ec-help" id="ecHelp"></p>
+      <p class="msg" id="ecMsg" role="status"></p>
+      <div class="ec-prop" id="ecProp"></div>
+    </div>
+  </div>
   <div class="kv-card">
     <div class="kv-head">
       <div class="kv-word" id="kvWord">poum tchak</div>
@@ -679,6 +709,7 @@
       <div class="seg small" id="kvMode" role="group" aria-labelledby="lab-mode">
         <button type="button" data-v="libre">Libre</button>
         <button type="button" data-v="defi">Défi</button>
+        <button type="button" data-v="ecrit">Écrit</button>
       </div>
     </div>
     <div class="kv-row"><span class="lab" id="lab-zones">Zones</span>

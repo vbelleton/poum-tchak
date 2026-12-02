@@ -1671,6 +1671,7 @@ function applyLayout(){
   chalText();
   [...$('#kvLayout').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===lay)));
   renderMine();renderStaff();updateHint();
+  if(kvOpen)ecRender();
 }
 function renderMine(){
   const row=$('#kvMineRow'),host=$('#kvMine');
@@ -1727,6 +1728,7 @@ function updateHint(){
   const h=$('#kvHint');
   if(!kvOpen)return;
   hearRefresh();
+  if(state.kvl.mode==='ecrit'){h.textContent=ec.compose?'Compose : les pads touchés ensemble font un mot':ec.rh==='tempo'?'Joue le mot entre crochets, au clic':'Joue le mot entre crochets, à ton rythme';return;}
   if(chal.on&&state.playing){
     h.textContent=chal.ph==='play'?'À toi : '+list(myDrums()):counting?'Prépare-toi…':'Écoute le rythme…';
     return;
@@ -2199,6 +2201,267 @@ $('#chalBtn').addEventListener('click',()=>{
   play();
 });
 
+/* ---------- Jouer ce qui est écrit : une suite de mots en haut, on la joue en lisant ----------
+   Sans tempo : seul l'ordre des coups compte, et l'appli déduit ton tempo de ce que tu joues.
+   Au tempo : chaque mot dure une croche, avec le clic ; « . » est une croche de silence. */
+const EC_KEY='poumtchak.ecrit';
+/* Les mots du mode, en plus du dictionnaire : « ts » (charley) et « oum » / « ah » se disent ensemble. */
+const EC_WORDS={tsoum:['poum','tss'],tsah:['tchak','tss'],ts:['tss'],pschoum:['psch','poum']};
+const EC_DEFAULT='tsoum ts tsah ts tsoum ts tsah pschoum ts tsoum tsah ts';
+const EC_GROUP=0.12,EC_MAX=256;
+const ec={text:EC_DEFAULT,rh:'libre',toks:[],res:[],i:0,pend:null,pendT:0,times:[],run:null,raf:0,compose:false,cmp:null,cmpT:0,done:false,last:null};
+try{const o=JSON.parse(localStorage.getItem(EC_KEY)||'null');if(o){if(typeof o.text==='string')ec.text=o.text.slice(0,4000);if(o.rh==='tempo')ec.rh='tempo';}}catch(e){}
+const ecSave=()=>{try{localStorage.setItem(EC_KEY,JSON.stringify({text:ec.text,rh:ec.rh}));}catch(e){}};
+function ecParse(text){
+  const idx=wordIndex(dict),toks=[],bad=[];
+  const look=w=>idx.get(w)||EC_WORDS[w]||null;
+  String(text).trim().split(/[\s|,;]+/).filter(Boolean).slice(0,EC_MAX).forEach(tk=>{
+    const low=tk.toLowerCase().replace(/^\(|\)$/g,'');
+    if(REST.has(low)){toks.push({w:'.',ids:[]});return;}
+    let ids=look(low);
+    if(!ids&&low.includes('+')){const parts=low.split('+').map(look);if(parts.every(Boolean))ids=[...new Set(parts.flat())];}
+    if(ids)toks.push({w:low,ids:IDS.filter(id=>ids.includes(id))});else bad.push(tk);
+  });
+  return {toks,bad};
+}
+/* Un mot inconnu : l'appli propose des fûts, d'abord en le découpant en mots connus (« tsoumah » = tsoum + ah…),
+   sinon d'après ses sons. Ce n'est qu'une proposition : le mot n'est gardé que si tu le valides. */
+const EC_SOUNDS=[[/ps?ch|psh|crash/,'psch'],[/ding|ring|ride|ting/,'ding'],[/pchi|splash/,'pchi'],[/tim/,'tim'],[/doum|dum/,'doum'],[/toum|tom/,'toum'],
+  [/tchaa|tsss|ouvert/,'tchaa'],[/ts|tss|tch(?!a)/,'tss'],[/ah|ak|ac|tak|tek|pa|ka|clap/,'tchak'],[/oum|oom|boum|bou|pou|^b|^p(?!s)|um$/,'poum']];
+function ecGuess(w){
+  const idx=wordIndex(dict),look=x=>idx.get(x)||EC_WORDS[x]||null;
+  /* découpage en mots connus, les plus longs d'abord */
+  const memo=new Map();
+  const cut=i=>{if(i===w.length)return [];if(memo.has(i))return memo.get(i);let r=null;
+    for(let j=w.length;j>i+1&&!r;j--){const ids=look(w.slice(i,j));if(ids){const rest=cut(j);if(rest)r=[ids,...rest];}}
+    memo.set(i,r);return r;};
+  const parts=w.length<=24?cut(0):null;
+  let ids=parts?[...new Set(parts.flat())]:[];
+  if(!ids.length)EC_SOUNDS.forEach(([re,id])=>{if(re.test(w)&&!ids.includes(id))ids.push(id);});
+  if(ids.includes('tchaa'))ids=ids.filter(x=>x!=='tss');
+  return IDS.filter(id=>ids.includes(id));
+}
+/* le mot d'un groupe de fûts : les mots du mode d'abord, sinon celui du dictionnaire */
+function ecWordFor(ids){
+  const k=keyOf(ids);
+  const own=Object.keys(EC_WORDS).find(w=>keyOf(EC_WORDS[w])===k);
+  return own||comboWord(dict,ids);
+}
+/* Le tempo d'après les débuts de mots : un mot = une croche. Rend {bpm, reg} ou null. */
+function ecTempo(times){
+  const d=[];let prev=-1;
+  times.forEach((t,i)=>{if(t==null)return;if(prev>=0)d.push((t-times[prev])/(i-prev));prev=i;});
+  if(d.length<3)return null;
+  const s=d.slice().sort((a,b)=>a-b),med=s[s.length>>1];
+  if(!(med>0.05))return null;
+  const dev=d.map(x=>Math.abs(x-med)).sort((a,b)=>a-b);
+  return {bpm:Math.round(30/med),reg:Math.round(dev[dev.length>>1]*1000)};
+}
+const ecNow=()=>ctx?ctx.currentTime-latency():performance.now()/1000;
+function ecLoad(){
+  const p=ecParse(ec.text);ec.toks=p.toks;
+  ecPropose(p.bad);
+  ecReset();
+}
+const EC_PICK=['poum','tchak','tss','tchaa','psch','ding','pchi','tim','doum','toum'];
+function ecPropose(bad){
+  const host=$('#ecProp'),m=$('#ecMsg');host.textContent='';
+  const words=[...new Set(bad.map(b=>b.toLowerCase()))];
+  m.textContent=words.length?'Mot'+(words.length>1?'s':'')+' inconnu'+(words.length>1?'s':'')+' : il'+(words.length>1?'s':'')+' ne compte'+(words.length>1?'nt':'')+' pas tant que tu ne '+(words.length>1?'les':'le')+' valides pas.':'';
+  words.slice(0,3).forEach(w=>{
+    const row=el('div','ec-p'),sel=new Set(ecGuess(w));
+    const ok=WORD_RE.test(w)&&w.length<=12&&!REST.has(w);
+    row.appendChild(el('span','ec-pw','« '+w+' »'+(ok?(sel.size?' : je propose':' : choisis ses fûts'):' : lettres seulement, douze au plus')));
+    if(!ok){host.appendChild(row);return;}
+    const chips=el('span','ec-pc');chips.setAttribute('role','group');chips.setAttribute('aria-label','Fûts pour « '+w+' »');
+    EC_PICK.forEach(id=>{const b=el('button','chip',DRUMS.find(d=>d.id===id).short);b.type='button';b.dataset.id=id;b.setAttribute('aria-pressed',String(sel.has(id)));
+      b.addEventListener('click',()=>{if(sel.has(id))sel.delete(id);else sel.add(id);b.setAttribute('aria-pressed',String(sel.has(id)));});chips.appendChild(b);});
+    const keep=el('button','chip ec-keep','Garder « '+w+' »');keep.type='button';
+    keep.addEventListener('click',()=>{
+      const ids=IDS.filter(id=>sel.has(id));
+      if(!ids.length){m.textContent='Choisis au moins un fût pour « '+w+' ».';return;}
+      const err=checkWord(dict,w,ids,-1);if(err){m.textContent=err;return;}
+      dict.push({w,ids,src:'Mode « Écrit »'});commit();
+      ecLoad();$('#ecMsg').textContent='« '+w+' » gardé : '+ecNames(ids)+'. Tu le retrouves dans « Les mots du rythme ».';
+    });
+    row.appendChild(chips);row.appendChild(keep);host.appendChild(row);
+  });
+}
+function ecReset(){
+  ecHalt();
+  ec.res=ec.toks.map(()=>'');ec.times=ec.toks.map(()=>null);ec.i=0;ec.pend=null;ec.done=false;ec.last=null;
+  ecSkipRests();ecShow();
+  $('#ecKeep').hidden=true;
+  $('#ecRes').textContent=!ec.toks.some(t=>t.ids.length)?'Écris ce que tu veux jouer : touche « Écrire ».':ec.rh==='tempo'?'Touche « Commencer » : une mesure de clic, puis chaque mot dure une croche.':'Joue les mots dans l\'ordre, à ton rythme : l\'appli mesure ton tempo.';
+}
+function ecSkipRests(){while(ec.i<ec.toks.length&&!ec.toks[ec.i].ids.length){ec.res[ec.i]='rest';ec.i++;}}
+function ecShow(){
+  const line=$('#ecLine');if(!line)return;
+  const cur=ec.run?ec.run.cur:ec.i;
+  line.textContent='';
+  ec.toks.forEach((t,i)=>{
+    const isCur=i===cur&&!ec.done;
+    const s=el('span','ec-w'+(ec.res[i]&&ec.res[i]!=='rest'?' '+ec.res[i]:'')+(isCur?' cur':''),isCur?'['+t.w+']':t.w);
+    line.appendChild(s);line.appendChild(document.createTextNode(' '));
+  });
+  const c=line.querySelector('.cur');if(c&&c.scrollIntoView)c.scrollIntoView({block:'nearest',inline:'nearest'});
+  const t=ec.toks[cur];
+  line.setAttribute('aria-label','Ce qui est écrit : '+ec.toks.map(x=>x.w).join(' ')+(t&&!ec.done?'. À jouer : '+t.w:''));
+}
+function ecHalt(){
+  if(ec.run){cancelAnimationFrame(ec.raf);ec.run.clicks.forEach(o=>{try{o.stop();}catch(e){}});ec.run=null;}
+  clearTimeout(ec.pendT);ec.pend=null;
+  const g=$('#ecGo');if(g)g.textContent=ec.rh==='tempo'?'Commencer':'Recommencer';
+}
+function ecVerdict(txt,kind){const v=$('#kvVerdict');v.textContent=txt;v.className='kv-verdict'+(kind?' '+kind:'');clearTimeout(ec.vT);ec.vT=setTimeout(()=>{v.textContent='';v.className='kv-verdict';},700);}
+const ecNames=ids=>ids.length?ids.map(id=>DRUMS.find(d=>d.id===id).short.toLowerCase()).join(' + '):'rien';
+/* ----- sans tempo ----- */
+function ecFreeHit(id,at){
+  if(ec.done)ecReset();
+  if(ec.i>=ec.toks.length)return;
+  if(!ec.pend)ec.pend={ids:new Set(),t:at,i:ec.i};
+  ec.pend.ids.add(id);
+  const want=ec.toks[ec.i].ids;
+  if(!want.includes(id))ec.pend.bad=true;
+  if(!ec.pend.bad&&want.every(x=>ec.pend.ids.has(x))){ecFreeClose();return;}
+  clearTimeout(ec.pendT);ec.pendT=setTimeout(ecFreeClose,EC_GROUP*1000);
+}
+function ecFreeClose(){
+  clearTimeout(ec.pendT);const p=ec.pend;if(!p)return;ec.pend=null;
+  const t=ec.toks[p.i],ok=!p.bad&&t.ids.every(x=>p.ids.has(x));
+  ec.res[p.i]=ok?'ok':'bad';ec.times[p.i]=p.t;
+  if(ok){ecVerdict('Juste','ok');t.ids.forEach(x=>padFeedback(x,'ok',''));}
+  else{const got=IDS.filter(x=>p.ids.has(x));ecVerdict('Raté','bad');got.forEach(x=>padFeedback(x,'bad',''));
+    ec.last='Tu as joué '+ecNames(got)+' ; il fallait « '+t.w+' » : '+ecNames(t.ids)+'.';}
+  ec.i++;ecSkipRests();
+  if(ec.i>=ec.toks.length)ecFreeEnd();
+  else $('#ecRes').textContent=ec.last||'';
+  ecShow();
+}
+function ecFreeEnd(){
+  ec.done=true;
+  const n=ec.toks.filter(t=>t.ids.length).length,ok=ec.res.filter(r=>r==='ok').length,tp=ecTempo(ec.times);
+  let txt=ok+' mot'+(ok>1?'s':'')+' juste'+(ok>1?'s':'')+' sur '+n+'.';
+  const k=$('#ecKeep');k.hidden=true;
+  if(tp){txt+=' Ton tempo : '+tp.bpm+' BPM (un mot = une croche), '+(tp.reg<=25?'très régulier':tp.reg<=50?'assez régulier':'irrégulier')+' (±'+tp.reg+' ms).';
+    if(tp.bpm>=40&&tp.bpm<=220){k.hidden=false;k.dataset.bpm=tp.bpm;k.textContent='Jouer au tempo à '+tp.bpm;}}
+  $('#ecRes').textContent=txt+' Rejoue pour recommencer.';
+  if(n&&ok===n)ssDone('pratique');
+}
+/* ----- au tempo ----- */
+function ecStart(){
+  if(!ensureAudio()){$('#ecRes').textContent='Le son n\'est pas disponible sur cet appareil.';return;}
+  ecReset();
+  if(!ec.toks.some(t=>t.ids.length))return;
+  const beat=60/state.bpm,step=beat/2,t0=ctx.currentTime+0.15+4*beat,clicks=[];
+  const nb=Math.ceil(ec.toks.length/2);
+  for(let b=-4;b<nb;b++)clicks.push(ecClick(t0+b*beat,b===-4||(b>=0&&b%4===0)));
+  ec.run={t0,step,win:Math.min(0.15,step*0.5),cur:-1,clicks,hits:ec.toks.map(()=>({})),offs:[],extra:0};
+  ec.i=0;$('#ecGo').textContent='Arrêter';$('#ecRes').textContent='Écoute la mesure de clic…';
+  ec.raf=requestAnimationFrame(ecFrame);
+}
+/* le clic, avec son oscillateur gardé pour pouvoir l'arrêter */
+function ecClick(t,accent){
+  const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=accent?1900:1300;
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.4,t+0.003);g.gain.exponentialRampToValueAtTime(0.0001,t+0.05);
+  o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+0.06);return o;
+}
+function ecFrame(){
+  const r=ec.run;if(!r)return;
+  const now=ecNow();let changed=false;
+  ec.toks.forEach((t,i)=>{
+    if(ec.res[i]||!t.ids.length)return;
+    const at=r.t0+i*r.step;
+    if(now>at+r.win){ec.res[i]=t.ids.every(x=>r.hits[i][x])?'ok':'bad';changed=true;
+      if(ec.res[i]==='bad'){const miss=t.ids.filter(x=>!r.hits[i][x]);ec.last='Il manquait '+ecNames(miss)+' sur « '+t.w+' ».';}}
+  });
+  let cur=-1;
+  for(let i=0;i<ec.toks.length;i++){if(ec.toks[i].ids.length&&r.t0+i*r.step+r.win>=now){cur=i;break;}}
+  if(cur!==r.cur){r.cur=cur;changed=true;}
+  if(now<r.t0-0.05)$('#ecRes').textContent='Prépare-toi… '+Math.ceil((r.t0-now)/(60/state.bpm));
+  else if(changed)$('#ecRes').textContent=ec.last||'À toi !';
+  if(changed)ecShow();
+  if(cur<0&&now>r.t0+ec.toks.length*r.step){ecTempoEnd();return;}
+  ec.raf=requestAnimationFrame(ecFrame);
+}
+function ecTempoHit(id,at){
+  const r=ec.run;if(!r)return;
+  let best=-1,bd=1e9;
+  ec.toks.forEach((t,i)=>{if(ec.res[i]||!t.ids.includes(id)||r.hits[i][id])return;const d=at-(r.t0+i*r.step);if(Math.abs(d)<Math.abs(bd)){bd=d;best=i;}});
+  if(best<0||Math.abs(bd)>r.win){if(at>r.t0-r.win){r.extra++;ecVerdict('En trop','bad');padFeedback(id,'bad','');}return;}
+  r.hits[best][id]=true;const ms=Math.round(bd*1000),a=Math.abs(ms);r.offs.push(ms);
+  const w=a<=40?'Parfait':a<=85?'Bien':ms<0?'Tôt':'Tard';
+  ecVerdict(w,a<=85?'ok':'warn');padFeedback(id,a<=85?'ok':'warn',w);
+  const t=ec.toks[best];if(t.ids.every(x=>r.hits[best][x])){ec.res[best]='ok';ecShow();}
+}
+function ecTempoEnd(){
+  const r=ec.run;ecHalt();ec.done=true;
+  const n=ec.toks.filter(t=>t.ids.length).length,ok=ec.res.filter(x=>x==='ok').length;
+  const o=r.offs.slice().sort((a,b)=>a-b),med=o.length?o[o.length>>1]:0;
+  $('#ecRes').textContent=ok+' mot'+(ok>1?'s':'')+' juste'+(ok>1?'s':'')+' sur '+n+' à '+state.bpm+' BPM'+(r.extra?', '+r.extra+' coup'+(r.extra>1?'s':'')+' en trop':'')+
+    (o.length>=4&&Math.abs(med)>=20?' ; tu joues plutôt '+(med<0?'en avance':'en retard')+' ('+Math.abs(med)+' ms)':'')+'.';
+  if(n&&ok===n)ssDone('pratique');
+  ecShow();
+}
+/* ----- composer avec les pads : des pads touchés ensemble font un seul mot ----- */
+function ecComposeHit(id){
+  if(!ec.cmp)ec.cmp=new Set();
+  ec.cmp.add(id);clearTimeout(ec.cmpT);
+  ec.cmpT=setTimeout(()=>{const ids=IDS.filter(x=>ec.cmp.has(x));ec.cmp=null;ecAppend(ecWordFor(ids));},250);
+}
+function ecAppend(w){const ta=$('#ecText');ta.value=(ta.value.trim()?ta.value.trim()+' ':'')+w;ecEdited();}
+function ecEdited(){ec.text=$('#ecText').value;ecSave();ecLoad();}
+/* appelé par judge() : toute frappe (écran, micro, MIDI) arrive ici en mode Écrit */
+function ecHit(id,at){
+  if(ec.compose){ecComposeHit(id);return;}
+  const t=at!=null?at:ecNow();
+  if(ec.rh==='tempo'){if(ec.run)ecTempoHit(id,t);return;}
+  ecFreeHit(id,t);
+}
+function ecRender(){
+  const on=state.kvl.mode==='ecrit';
+  $('#kvEc').hidden=!on;$('#kitView .kv-card').hidden=on;
+  if(!on){ecHalt();ecSetCompose(false);return;}
+  [...$('#ecRhythm').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===ec.rh)));
+  $('#ecBpmBox').hidden=ec.rh!=='tempo';$('#ecBpm').textContent=state.bpm;
+  $('#ecText').value=ec.text;
+  $('#ecHelp').textContent=Object.keys(EC_WORDS).map(w=>w+' = '+ecNames(EC_WORDS[w])).join(' · ')+' · . = silence. Les mots de « Les mots du rythme » marchent aussi (poum, tchak…).';
+  ecLoad();
+}
+function ecSetCompose(v){
+  ec.compose=!!v;const b=$('#ecCompose');if(b)b.setAttribute('aria-pressed',String(ec.compose));
+  if(v){ecHalt();$('#ecRes').textContent='Touche les pads : ceux touchés ensemble font un seul mot.';}
+}
+$('#ecRhythm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ec.rh=b.dataset.v==='tempo'?'tempo':'libre';ecSave();ecRender();});
+$('#ecGo').addEventListener('click',()=>{ecSetCompose(false);if(ec.rh==='tempo'){if(ec.run){ecHalt();$('#ecRes').textContent='Arrêté.';ecShow();}else ecStart();}else ecReset();});
+$('#ecKeep').addEventListener('click',e=>{const v=+e.currentTarget.dataset.bpm;if(v)setBpm(v);ec.rh='tempo';ecSave();ecRender();});
+const ecBpmStep=d=>{if(ec.run)return;setBpm(state.bpm+d);$('#ecBpm').textContent=state.bpm;};
+$('#ecSlow').addEventListener('click',()=>ecBpmStep(-4));
+$('#ecFast').addEventListener('click',()=>ecBpmStep(4));
+$('#ecWrite').addEventListener('click',e=>{const box=$('#ecEdit'),open=box.hidden;box.hidden=!open;e.currentTarget.setAttribute('aria-expanded',String(open));if(!open)ecSetCompose(false);});
+$('#ecText').addEventListener('input',()=>{ec.text=$('#ecText').value;ecSave();clearTimeout(ec.edT);ec.edT=setTimeout(ecLoad,300);});
+$('#ecText').addEventListener('keydown',e=>e.stopPropagation());
+$('#ecCompose').addEventListener('click',()=>ecSetCompose(!ec.compose));
+$('#ecRest').addEventListener('click',()=>ecAppend('.'));
+$('#ecBack').addEventListener('click',()=>{const ta=$('#ecText');ta.value=ta.value.trim().split(/\s+/).slice(0,-1).join(' ');ecEdited();});
+$('#ecClear').addEventListener('click',()=>{$('#ecText').value='';ecEdited();});
+$('#ecCopy').addEventListener('click',async()=>{
+  const m=$('#ecMsg');
+  try{await navigator.clipboard.writeText(ec.text.trim());m.textContent='Copié : tu peux le coller dans un message ou une note.';}
+  catch(e){const ta=$('#ecText');ta.focus();ta.select();m.textContent='Sélectionné : copie-le avec le menu de ton téléphone.';}
+});
+$('#ecPaste').addEventListener('click',async()=>{
+  const m=$('#ecMsg');
+  try{const t=await navigator.clipboard.readText();if(!t||!t.trim()){m.textContent='Le presse-papiers est vide.';return;}$('#ecText').value=t.trim().slice(0,4000);ecEdited();}
+  catch(e){$('#ecText').focus();m.textContent='Colle ta suite dans la case avec le menu de ton téléphone.';}
+});
+$('#ecBtn').addEventListener('click',()=>{
+  if(state.playing)stop();
+  state.kvl.mode='ecrit';chal.last='';leaveChal();
+  if(kvOpen){applyLayout();resetScore();}else openKit();
+});
+if(navigator.webdriver)window.__ec={guess:w=>ecGuess(w),parse:t=>ecParse(t).toks.map(x=>x.w+':'+x.ids.join('+')),tempo:ecTempo,word:ids=>ecWordFor(ids),state:()=>({i:ec.i,res:ec.res.slice(),done:ec.done,run:!!ec.run})};
+
 /* Le guide : la zone qui doit sonner maintenant s'allume, celle qui vient s'annonce. */
 function guide(e){
   if(!kvOpen)return;
@@ -2260,6 +2523,7 @@ function padFeedback(id,kind,txt){
   clearTimeout(p._f);p._f=setTimeout(()=>p.classList.remove('fb-'+kind),260);
 }
 function judge(id,at){
+  if(kvOpen&&state.kvl.mode==='ecrit'){ecHit(id,at);return;}
   if(!kvOpen||!state.playing||!ctx||(chal.on&&chal.ph==='listen'))return;
   if(chal.on&&!chalMine().includes(id))return;
   sc.mine.add(id);
@@ -2396,6 +2660,7 @@ function closeKit(silent){
   if(chal.on&&state.playing)stop();
   chal.last='';
   if(state.kvl.mode==='defi'){state.kvl.mode='libre';leaveChal();}
+  if(state.kvl.mode==='ecrit'){ecHalt();ecSetCompose(false);state.kvl.mode='libre';$('#kvEc').hidden=true;$('#kitView .kv-card').hidden=false;}
   PAD_ORDER.forEach(id=>padEls[id].classList.remove('cible','proche'));
   if(drill==='screen'&&!silent){
     stop();
@@ -5890,6 +6155,7 @@ window.__cb=()=>({on:cb.on,clicks:cb.clicks.slice(),now:ctx?ctx.currentTime-outL
 $('#offCal').addEventListener('click',()=>cbOpen(kvSrc(),null));
 $('#mnCal').addEventListener('click',()=>{if(mn.on)mnStop();cbOpen(mnSrc(),null);});
 $('#play').addEventListener('click',()=>{
+  if(kvOpen&&state.kvl.mode==='ecrit'){$('#ecGo').click();return;}
   if(state.tab==='mains'){if(mn.on)mnStop();else withCalib(mnSrc(),mnPlay);return;}
   if(state.tab==='rythme'&&!state.playing&&state.bars.some(b=>Object.values(b).some(a=>a.some(Boolean))))ssDone('rythme');
   const wasDrill=drill;
