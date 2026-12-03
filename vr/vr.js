@@ -1982,8 +1982,10 @@ function drawMenu(mode){
   p.tex.needsUpdate=true;
 }
 /* Le stick (ou les flèches) déplace le bouton choisi : haut/bas d'une ligne, gauche/droite dans la ligne. */
+/* les boutons du menu tel qu'il est maintenant : un choix fait depuis la dernière image peut l'avoir changé */
+function menuNow(){const m=!S.spin&&menuMode();if(m)S.items=menuItems(m);return S.items;}
 function menuMove(dx,dy){
-  const L=S.items.filter(b=>b.id);if(!L.length)return;
+  const L=menuNow().filter(b=>b.id);if(!L.length)return;
   let cur=L.find(b=>b.id===S.focus)||L[0];
   const cxOf=b=>b.x+b.w/2;
   if(dx){
@@ -2223,9 +2225,10 @@ export function simTurn(dir){if(S)turnBy(dir>0?-TURN:TURN);}
 export function menuHold(id){if(S&&S.menu.mesh.visible){S.hover.set('souris',id);menuDo(id);S.hold={st:'ptr',btn:0,id,last:performance.now(),n:0};S.ptrHeld=true;}}
 export function menuRelease(){if(S){S.ptrHeld=false;}}
 export function simDecor(o){if(S)S.decorForce=o||null;}
-export function menuPress(id){if(S&&S.menu.mesh.visible)menuDo(id);}
+/* même règle que l'affichage : le menu est là dès qu'il y a un menu (pas besoin d'attendre l'image suivante) */
+export function menuPress(id){if(S&&!S.spin&&menuMode())menuDo(id);}
 export function simHover(id){if(S)S.hover.set('souris',id||null);}
-export function menuIds(){return S?S.items.filter(b=>b.id).map(b=>b.id):[];}
+export function menuIds(){return S?menuNow().filter(b=>b.id).map(b=>b.id):[];}
 
 /* Tests automatiques et aperçu : un coup de baguette simulé sur le pad d'un couloir,
    au-dessus puis en dessous de sa surface, deux images de suite. */

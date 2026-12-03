@@ -6192,6 +6192,8 @@ function updateControls(){
   [...$('#solfSeg').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===state.solf)));
   [...$('#brushSeg').children].forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.v===state.brush)));
   $('#sndBtnT').textContent=SOUNDS[state.sound]||'Son';
+  /* sur un petit écran, le texte se cache à côté du bouton Retour : le nom du bouton reste */
+  $('#sndBtn').setAttribute('aria-label','Son : '+(SOUNDS[state.sound]||'Son'));
   [...$('#soundSeg').children,...$('#rgSound').children,...$('#sndPop').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===state.sound)));
   [...$('#kvSound').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===state.sound)));
   if(kvOpen&&$('#kvPat').value!==(state.pattern||''))fillKitPat();
