@@ -568,6 +568,11 @@
       <button type="button" class="btn ghost" id="dictImport">Charger ce texte</button>
       <button type="button" class="btn ghost" id="dictReset">Remettre l'original</button>
     </div>
+    <div class="row" style="margin-top:8px">
+      <button type="button" class="btn ghost" id="dictFileSave">Enregistrer dans un fichier</button>
+      <button type="button" class="btn ghost" id="dictFileLoad">Ajouter depuis un fichier</button>
+      <input type="file" id="dictFile" accept=".json,application/json" hidden>
+    </div>
     <p class="msg dm" data-k="tools"></p>
 
     <h3 id="h-solf">Solfège rythmique</h3>
@@ -666,6 +671,7 @@
         <button type="button" data-v="tempo">Au tempo</button>
       </div>
       <span class="ec-bpm" id="ecBpmBox" hidden><button type="button" class="ib" id="ecSlow" aria-label="Ralentir">−</button><output id="ecBpm">100</output> BPM<button type="button" class="ib" id="ecFast" aria-label="Accélérer">+</button></span>
+      <button type="button" class="tog" id="ecBass" aria-pressed="true" hidden>Basse</button>
       <button type="button" class="btn" id="ecGo">Recommencer</button>
       <button type="button" class="btn ghost" id="ecKeep" hidden></button>
       <button type="button" class="btn ghost" id="ecWrite" aria-expanded="false" aria-controls="ecEdit">Écrire</button>
@@ -679,10 +685,13 @@
         <button type="button" class="chip" id="ecCopy">Copier</button>
         <button type="button" class="chip" id="ecPaste">Coller</button>
         <button type="button" class="chip" id="ecClear">Tout effacer</button>
+        <button type="button" class="chip" id="ecSave">Garder cette suite</button>
       </div>
       <p class="hint ec-help" id="ecHelp"></p>
       <p class="msg" id="ecMsg" role="status"></p>
       <div class="ec-prop" id="ecProp"></div>
+      <p class="hint">Mes suites gardées (aussi dans le menu du casque VR) :</p>
+      <div class="ec-suites" id="ecSuites"></div>
     </div>
   </div>
   <div class="kv-card">

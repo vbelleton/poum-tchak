@@ -2209,20 +2209,50 @@ const EC_KEY='poumtchak.ecrit';
 const EC_WORDS={tsoum:['poum','tss'],tsah:['tchak','tss'],ts:['tss'],pschoum:['psch','poum']};
 const EC_DEFAULT='tsoum ts tsah ts tsoum ts tsah pschoum ts tsoum tsah ts';
 const EC_GROUP=0.12,EC_MAX=256;
-const ec={text:EC_DEFAULT,rh:'libre',toks:[],res:[],i:0,pend:null,pendT:0,times:[],run:null,raf:0,compose:false,cmp:null,cmpT:0,done:false,last:null};
-try{const o=JSON.parse(localStorage.getItem(EC_KEY)||'null');if(o){if(typeof o.text==='string')ec.text=o.text.slice(0,4000);if(o.rh==='tempo')ec.rh='tempo';}}catch(e){}
-const ecSave=()=>{try{localStorage.setItem(EC_KEY,JSON.stringify({text:ec.text,rh:ec.rh}));}catch(e){}};
+const ec={text:EC_DEFAULT,rh:'libre',bass:true,toks:[],len:0,res:[],i:0,pend:null,pendT:0,times:[],run:null,raf:0,compose:false,cmp:null,cmpT:0,done:false,last:null,vr:false,vrRep:2};
+try{const o=JSON.parse(localStorage.getItem(EC_KEY)||'null');if(o){if(typeof o.text==='string')ec.text=o.text.slice(0,4000);if(o.rh==='tempo')ec.rh='tempo';if(o.bass===false)ec.bass=false;if([1,2,4].includes(o.vrRep))ec.vrRep=o.vrRep;}}catch(e){}
+const ecSave=()=>{try{localStorage.setItem(EC_KEY,JSON.stringify({text:ec.text,rh:ec.rh,bass:ec.bass,vrRep:ec.vrRep}));}catch(e){}};
+/* Les suites gardées : on les retrouve dans la liste, et dans le menu du casque (sans clavier). */
+const EC_SUITES_KEY='poumtchak.ecrit.suites',EC_SUITES_MAX=30;
+function ecSuites(){try{const L=JSON.parse(localStorage.getItem(EC_SUITES_KEY)||'[]');return Array.isArray(L)?L.filter(x=>x&&typeof x.text==='string'&&x.text.trim()).map(x=>({name:String(x.name||x.text).slice(0,40),text:x.text.slice(0,4000)})).slice(0,EC_SUITES_MAX):[];}catch(e){return [];}}
+function ecSuitesSet(L){try{localStorage.setItem(EC_SUITES_KEY,JSON.stringify(L.slice(0,EC_SUITES_MAX)));}catch(e){}}
+const ecName=t=>{const x=t.trim().replace(/\s+/g,' ');return x.length>28?x.slice(0,27).trim()+'…':x;};
+/* Le solfège précise les durées : une syllabe par mot qui suit. Sans syllabe, un mot dure une croche.
+   ta = noire, ti = croche, ti-ri = deux doubles croches, tim-ri / ti-rim = croche pointée et double,
+   tri-o-let = triolet de croches, ta-a = blanche, ta-a-a-a = ronde. Durées comptées en croches. */
+const EC_RESTS={soupir:2,'demi-soupir':1,'quart-de-soupir':0.5,'demi-pause':4,pause:8};
+function ecSolf(low){
+  const s=low.replace(/-/g,'');
+  if(!s||!/^(tri|tim|rim|let|ti|ri|ta|o|a)+$/.test(s))return null;
+  const sy=s.match(/tri|tim|rim|let|ti|ri|ta|o|a/g),out=[];
+  for(let k=0;k<sy.length;k++){
+    const x=sy[k],p=out[out.length-1];
+    if(x==='tri'){if(sy[k+1]!=='o'||sy[k+2]!=='let')return null;out.push([2/3,'tri'],[2/3,'o'],[2/3,'let']);k+=2;continue;}
+    if(x==='o'||x==='let')return null;
+    if(x==='a'){if(!p||!/^ta/.test(p[1]))return null;p[0]+=2;p[1]+='-a';continue;}
+    if(x==='ri'||x==='rim'){if(!p||(p[1]!=='ti'&&p[1]!=='tim')||(x==='rim'&&p[1]!=='ti'))return null;if(p[1]==='ti')p[0]=0.5;out.push([x==='ri'?0.5:1.5,x]);continue;}
+    out.push([x==='ta'?2:x==='tim'?1.5:1,x]);
+  }
+  return out;
+}
 function ecParse(text){
   const idx=wordIndex(dict),toks=[],bad=[];
   const look=w=>idx.get(w)||EC_WORDS[w]||null;
+  let q=[];
+  const dur=()=>{const x=q.shift();return x?{d:x[0],s:x[1]}:{d:1};};
   String(text).trim().split(/[\s|,;]+/).filter(Boolean).slice(0,EC_MAX).forEach(tk=>{
     const low=tk.toLowerCase().replace(/^\(|\)$/g,'');
-    if(REST.has(low)){toks.push({w:'.',ids:[]});return;}
+    if(EC_RESTS[low]){toks.push({w:low,ids:[],d:EC_RESTS[low]});return;}
+    if(REST.has(low)){toks.push({w:'.',ids:[],...dur()});return;}
     let ids=look(low);
     if(!ids&&low.includes('+')){const parts=low.split('+').map(look);if(parts.every(Boolean))ids=[...new Set(parts.flat())];}
-    if(ids)toks.push({w:low,ids:IDS.filter(id=>ids.includes(id))});else bad.push(tk);
+    if(ids){toks.push({w:low,ids:IDS.filter(id=>ids.includes(id)),...dur()});return;}
+    const so=ecSolf(low);
+    if(so){q=so;return;}
+    bad.push(tk);
   });
-  return {toks,bad};
+  let at=0;toks.forEach(t=>{t.at=at;at+=t.d;});
+  return {toks,bad,len:at};
 }
 /* Un mot inconnu : l'appli propose des fûts, d'abord en le découpant en mots connus (« tsoumah » = tsoum + ah…),
    sinon d'après ses sons. Ce n'est qu'une proposition : le mot n'est gardé que si tu le valides. */
@@ -2248,9 +2278,9 @@ function ecWordFor(ids){
   return own||comboWord(dict,ids);
 }
 /* Le tempo d'après les débuts de mots : un mot = une croche. Rend {bpm, reg} ou null. */
-function ecTempo(times){
-  const d=[];let prev=-1;
-  times.forEach((t,i)=>{if(t==null)return;if(prev>=0)d.push((t-times[prev])/(i-prev));prev=i;});
+function ecTempo(times,pos){
+  const P=pos||times.map((_,i)=>i),d=[];let prev=-1;
+  times.forEach((t,i)=>{if(t==null)return;if(prev>=0&&P[i]>P[prev])d.push((t-times[prev])/(P[i]-P[prev]));prev=i;});
   if(d.length<3)return null;
   const s=d.slice().sort((a,b)=>a-b),med=s[s.length>>1];
   if(!(med>0.05))return null;
@@ -2259,7 +2289,7 @@ function ecTempo(times){
 }
 const ecNow=()=>ctx?ctx.currentTime-latency():performance.now()/1000;
 function ecLoad(){
-  const p=ecParse(ec.text);ec.toks=p.toks;
+  const p=ecParse(ec.text);ec.toks=p.toks;ec.len=p.len;
   ecPropose(p.bad);
   ecReset();
 }
@@ -2302,6 +2332,7 @@ function ecShow(){
   ec.toks.forEach((t,i)=>{
     const isCur=i===cur&&!ec.done;
     const s=el('span','ec-w'+(ec.res[i]&&ec.res[i]!=='rest'?' '+ec.res[i]:'')+(isCur?' cur':''),isCur?'['+t.w+']':t.w);
+    if(t.s)s.dataset.s=t.s;
     line.appendChild(s);line.appendChild(document.createTextNode(' '));
   });
   const c=line.querySelector('.cur');if(c&&c.scrollIntoView)c.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -2340,7 +2371,7 @@ function ecFreeClose(){
 }
 function ecFreeEnd(){
   ec.done=true;
-  const n=ec.toks.filter(t=>t.ids.length).length,ok=ec.res.filter(r=>r==='ok').length,tp=ecTempo(ec.times);
+  const n=ec.toks.filter(t=>t.ids.length).length,ok=ec.res.filter(r=>r==='ok').length,tp=ecTempo(ec.times,ec.toks.map(t=>t.at));
   let txt=ok+' mot'+(ok>1?'s':'')+' juste'+(ok>1?'s':'')+' sur '+n+'.';
   const k=$('#ecKeep');k.hidden=true;
   if(tp){txt+=' Ton tempo : '+tp.bpm+' BPM (un mot = une croche), '+(tp.reg<=25?'très régulier':tp.reg<=50?'assez régulier':'irrégulier')+' (±'+tp.reg+' ms).';
@@ -2354,11 +2385,27 @@ function ecStart(){
   ecReset();
   if(!ec.toks.some(t=>t.ids.length))return;
   const beat=60/state.bpm,step=beat/2,t0=ctx.currentTime+0.15+4*beat,clicks=[];
-  const nb=Math.ceil(ec.toks.length/2);
+  const nb=Math.ceil(ec.len/2),dmin=Math.min(1,...ec.toks.filter(t=>t.ids.length).map(t=>t.d));
   for(let b=-4;b<nb;b++)clicks.push(ecClick(t0+b*beat,b===-4||(b>=0&&b%4===0)));
-  ec.run={t0,step,win:Math.min(0.15,step*0.5),cur:-1,clicks,hits:ec.toks.map(()=>({})),offs:[],extra:0};
+  /* la basse : une note sur chaque grosse caisse, qui tient jusqu'au mot suivant ; une harmonie par mesure */
+  const bass=[];
+  if(ec.bass)ec.toks.forEach(t=>{if(!t.ids.includes('poum'))return;const f=EC_BASS[Math.floor(t.at/8)%EC_BASS.length],at=t0+t.at*step;
+    bass.push({t:at,f});clicks.push(...ecBassNote(at,Math.min(1.4,Math.max(0.12,t.d*step*0.92)),f));});
+  ec.run={t0,step,win:Math.min(0.15,step*0.5*dmin),cur:-1,clicks,bass,hits:ec.toks.map(()=>({})),offs:[],extra:0};
   ec.i=0;$('#ecGo').textContent='Arrêter';$('#ecRes').textContent='Écoute la mesure de clic…';
   ec.raf=requestAnimationFrame(ecFrame);
+}
+/* sol, ré, mi, do : la grille la plus courante des chants de louange (I V vi IV), en basse */
+const EC_BASS=[98,73.42,82.41,65.41];
+function ecBassNote(t,dur,f){
+  const o=ctx.createOscillator(),o2=ctx.createOscillator(),g=ctx.createGain(),lp=ctx.createBiquadFilter();
+  o.type='triangle';o.frequency.value=f;o2.type='sine';o2.frequency.value=f*2;
+  lp.type='lowpass';lp.frequency.value=700;
+  const g2=ctx.createGain();g2.gain.value=0.25;
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.55,t+0.012);g.gain.exponentialRampToValueAtTime(0.32,t+0.15);
+  g.gain.setValueAtTime(0.32,t+Math.max(0.16,dur-0.06));g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(lp);o2.connect(g2);g2.connect(lp);lp.connect(g);g.connect(ctx.destination);
+  o.start(t);o2.start(t);o.stop(t+dur+0.02);o2.stop(t+dur+0.02);return [o,o2];
 }
 /* le clic, avec son oscillateur gardé pour pouvoir l'arrêter */
 function ecClick(t,accent){
@@ -2371,23 +2418,23 @@ function ecFrame(){
   const now=ecNow();let changed=false;
   ec.toks.forEach((t,i)=>{
     if(ec.res[i]||!t.ids.length)return;
-    const at=r.t0+i*r.step;
+    const at=r.t0+t.at*r.step;
     if(now>at+r.win){ec.res[i]=t.ids.every(x=>r.hits[i][x])?'ok':'bad';changed=true;
       if(ec.res[i]==='bad'){const miss=t.ids.filter(x=>!r.hits[i][x]);ec.last='Il manquait '+ecNames(miss)+' sur « '+t.w+' ».';}}
   });
   let cur=-1;
-  for(let i=0;i<ec.toks.length;i++){if(ec.toks[i].ids.length&&r.t0+i*r.step+r.win>=now){cur=i;break;}}
+  for(let i=0;i<ec.toks.length;i++){if(ec.toks[i].ids.length&&r.t0+ec.toks[i].at*r.step+r.win>=now){cur=i;break;}}
   if(cur!==r.cur){r.cur=cur;changed=true;}
   if(now<r.t0-0.05)$('#ecRes').textContent='Prépare-toi… '+Math.ceil((r.t0-now)/(60/state.bpm));
   else if(changed)$('#ecRes').textContent=ec.last||'À toi !';
   if(changed)ecShow();
-  if(cur<0&&now>r.t0+ec.toks.length*r.step){ecTempoEnd();return;}
+  if(cur<0&&now>r.t0+ec.len*r.step){ecTempoEnd();return;}
   ec.raf=requestAnimationFrame(ecFrame);
 }
 function ecTempoHit(id,at){
   const r=ec.run;if(!r)return;
   let best=-1,bd=1e9;
-  ec.toks.forEach((t,i)=>{if(ec.res[i]||!t.ids.includes(id)||r.hits[i][id])return;const d=at-(r.t0+i*r.step);if(Math.abs(d)<Math.abs(bd)){bd=d;best=i;}});
+  ec.toks.forEach((t,i)=>{if(ec.res[i]||!t.ids.includes(id)||r.hits[i][id])return;const d=at-(r.t0+t.at*r.step);if(Math.abs(d)<Math.abs(bd)){bd=d;best=i;}});
   if(best<0||Math.abs(bd)>r.win){if(at>r.t0-r.win){r.extra++;ecVerdict('En trop','bad');padFeedback(id,'bad','');}return;}
   r.hits[best][id]=true;const ms=Math.round(bd*1000),a=Math.abs(ms);r.offs.push(ms);
   const w=a<=40?'Parfait':a<=85?'Bien':ms<0?'Tôt':'Tard';
@@ -2424,9 +2471,33 @@ function ecRender(){
   if(!on){ecHalt();ecSetCompose(false);return;}
   [...$('#ecRhythm').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===ec.rh)));
   $('#ecBpmBox').hidden=ec.rh!=='tempo';$('#ecBpm').textContent=state.bpm;
+  $('#ecBass').hidden=ec.rh!=='tempo';$('#ecBass').setAttribute('aria-pressed',String(ec.bass));
   $('#ecText').value=ec.text;
   $('#ecHelp').textContent=Object.keys(EC_WORDS).map(w=>w+' = '+ecNames(EC_WORDS[w])).join(' · ')+' · . = silence. Les mots de « Les mots du rythme » marchent aussi (poum, tchak…).';
+  ecSuitesRender();
   ecLoad();
+}
+function ecSuitesRender(){
+  const host=$('#ecSuites');if(!host)return;host.textContent='';
+  const L=ecSuites();
+  if(!L.length){host.appendChild(el('p','hint','Aucune suite gardée : « Garder cette suite » la met ici, et dans le menu du casque VR.'));return;}
+  L.forEach((x,i)=>{
+    const row=el('span','ec-suite');
+    const b=el('button','chip',x.name);b.type='button';b.setAttribute('aria-pressed',String(x.text.trim()===ec.text.trim()));
+    b.addEventListener('click',()=>{ecSetCompose(false);ec.text=x.text;$('#ecText').value=x.text;ecSave();ecLoad();ecSuitesRender();$('#ecMsg').textContent='Suite « '+x.name+' » chargée.';});
+    const d=el('button','chip ec-del','✕');d.type='button';d.setAttribute('aria-label','Effacer la suite « '+x.name+' »');
+    d.addEventListener('click',()=>{const M=ecSuites();M.splice(i,1);ecSuitesSet(M);ecSuitesRender();$('#ecMsg').textContent='Suite « '+x.name+' » effacée.';});
+    row.appendChild(b);row.appendChild(d);host.appendChild(row);
+  });
+}
+function ecSuiteKeep(){
+  const t=ec.text.trim(),m=$('#ecMsg');
+  if(!ecParse(t).toks.some(x=>x.ids.length)){m.textContent='Écris d\'abord une suite à jouer.';return;}
+  const L=ecSuites();
+  if(L.some(x=>x.text.trim()===t)){m.textContent='Cette suite est déjà gardée.';return;}
+  if(L.length>=EC_SUITES_MAX){m.textContent='Trente suites au plus : efface-en une avant.';return;}
+  L.push({name:ecName(t),text:t});ecSuitesSet(L);ecSuitesRender();
+  m.textContent='Suite gardée : tu la retrouves ici et dans le menu du casque VR (Écrit ›).';
 }
 function ecSetCompose(v){
   ec.compose=!!v;const b=$('#ecCompose');if(b)b.setAttribute('aria-pressed',String(ec.compose));
@@ -2442,6 +2513,8 @@ $('#ecWrite').addEventListener('click',e=>{const box=$('#ecEdit'),open=box.hidde
 $('#ecText').addEventListener('input',()=>{ec.text=$('#ecText').value;ecSave();clearTimeout(ec.edT);ec.edT=setTimeout(ecLoad,300);});
 $('#ecText').addEventListener('keydown',e=>e.stopPropagation());
 $('#ecCompose').addEventListener('click',()=>ecSetCompose(!ec.compose));
+$('#ecBass').addEventListener('click',()=>{ec.bass=!ec.bass;ecSave();$('#ecBass').setAttribute('aria-pressed',String(ec.bass));});
+$('#ecSave').addEventListener('click',ecSuiteKeep);
 $('#ecRest').addEventListener('click',()=>ecAppend('.'));
 $('#ecBack').addEventListener('click',()=>{const ta=$('#ecText');ta.value=ta.value.trim().split(/\s+/).slice(0,-1).join(' ');ecEdited();});
 $('#ecClear').addEventListener('click',()=>{$('#ecText').value='';ecEdited();});
@@ -2460,7 +2533,36 @@ $('#ecBtn').addEventListener('click',()=>{
   state.kvl.mode='ecrit';chal.last='';leaveChal();
   if(kvOpen){applyLayout();resetScore();}else openKit();
 });
-if(navigator.webdriver)window.__ec={guess:w=>ecGuess(w),parse:t=>ecParse(t).toks.map(x=>x.w+':'+x.ids.join('+')),tempo:ecTempo,word:ids=>ecWordFor(ids),state:()=>({i:ec.i,res:ec.res.slice(),done:ec.done,run:!!ec.run})};
+if(navigator.webdriver)window.__ec={guess:w=>ecGuess(w),parse:t=>ecParse(t).toks.map(x=>x.w+':'+x.ids.join('+')),durs:t=>ecParse(t).toks.map(x=>Math.round(x.d*1000)/1000),
+  solf:w=>ecSolf(w),tempo:ecTempo,word:ids=>ecWordFor(ids),state:()=>({i:ec.i,res:ec.res.slice(),done:ec.done,run:!!ec.run,len:ec.len,vr:ec.vr}),
+  bass:()=>ec.run?ec.run.bass.map(b=>({t:+(b.t-ec.run.t0).toFixed(3),f:b.f})):null,run:()=>ec.run?{t0:ec.run.t0,step:ec.run.step,now:ctx.currentTime}:null};
+/* Le mode Écrit dans le casque : la suite choisie (gardée, ou celle en cours), au tempo ou sans tempo */
+function ecVrList(){
+  const L=ecSuites(),t=ec.text.trim();
+  if(t&&!L.some(x=>x.text.trim()===t))L.unshift({name:'En cours : '+ecName(t),text:t});
+  if(!L.length)L.push({name:'Exemple : '+ecName(EC_DEFAULT),text:EC_DEFAULT});
+  return L;
+}
+/* la ligne à lire : les mots de la mesure en cours (huit croches), le mot à jouer entre crochets */
+function ecBarLine(cur,mark){
+  if(!ec.toks.length)return '';
+  const k=Math.max(0,Math.min(cur<0?ec.toks.length-1:cur,ec.toks.length-1)),bar=Math.floor(ec.toks[k].at/8+1e-6);
+  return ec.toks.map((x,i)=>({x,i})).filter(o=>Math.floor(o.x.at/8+1e-6)===bar)
+    .map(o=>o.i===cur?'['+o.x.w+']':o.x.w+(mark&&ec.res[o.i]==='ok'?'✓':mark&&ec.res[o.i]==='bad'?'✗':'')).join(' ');
+}
+function ecVrChart(e){
+  const bpm=gm.bpm,step=30/bpm,barDur=4*60/bpm,lanes=GM_LANES.vr,L=Math.max(8,Math.ceil(e.len/8-1e-6)*8),nb=e.rep*L/8;
+  const notes=[],backing=[],beats=[],exo=[];
+  for(let r=0;r<e.rep;r++)e.toks.forEach(t=>{
+    const at=r*L+t.at,tt=at*step;
+    t.ids.forEach(id=>{const lane=lanes.findIndex(l=>l.ids.includes(id));if(lane>=0)notes.push({t:tt,lane,id,vel:2});else backing.push({t:tt,id,vel:2});});
+    exo.push({t:tt,w:t.w,bar:Math.floor(at/8+1e-6)});
+  });
+  for(let b=0;b<nb*4;b++)beats.push({t:b*60/bpm,accent:b%4===0});
+  const bars=[];for(let b=0;b<=nb;b++)bars.push(b*barDur);
+  notes.sort((a,b)=>a.t-b.t);
+  return {notes,backing,beats,barDur,dur:nb*barDur,nLanes:lanes.length,bars,exo};
+}
 
 /* Le guide : la zone qui doit sonner maintenant s'allume, celle qui vient s'annonce. */
 function guide(e){
@@ -4193,7 +4295,7 @@ $('#gmResume').addEventListener('click',()=>gmLaunch(gmCkGet(gmCkKey())));
 /* La partition du jeu choisi, sur le chant ou le rythme en cours. */
 function gmBuild(song){
   if(gm.game==='vr'&&vrMains)return vrMainsChart(vrMains);
-  if(gm.game==='vr'&&vrExo)return vrExoChart(vrExo);
+  if(gm.game==='vr'&&vrExo)return vrExo.ec?ecVrChart(vrExo):vrExoChart(vrExo);
   if(gm.game==='orbite'){
     if(song){
       const bars=gmSongBars(song),first=song.notes[0][0],last=song.notes[song.notes.length-1][0];
@@ -5683,7 +5785,31 @@ const vrApi={
   /* même règle qu'une frappe sur l'écran (gmEventAt) : l'horloge du son moins le temps écoulé depuis le geste */
   atPerf(ms){return gmToGame(ctx.currentTime-Math.max(-0.05,Math.min(0.15,(performance.now()-ms)/1000))-latency());},
   hit:(lane,at)=>gmHit(lane,at,true),
-  play:(id,v)=>{if(ensureAudio())voice(id,ctx.currentTime,v||1);recHit(id,v);},
+  play:(id,v)=>{if(ensureAudio())voice(id,ctx.currentTime,v||1);recHit(id,v);if(ec.vr&&!gm.on)ecHit(id);},
+  /* le mode Écrit : choisir une suite gardée, au tempo (les notes tombent) ou sans tempo (seul l'ordre compte) */
+  ecOpts(){const L=ecVrList(),t=ec.text.trim(),i=Math.max(0,L.findIndex(x=>x.text.trim()===t)),x=L[i];
+    const p=ecParse(x.text),lines=[];
+    p.toks.forEach(k=>{const b=Math.floor(k.at/8+1e-6);(lines[b]=lines[b]||[]).push(k.w);});
+    return {label:x.name,i,n:L.length,rh:ec.rh,rep:ec.vrRep,bass:ec.bass,lines:lines.filter(Boolean).map(l=>l.join(' ')),bad:p.bad.length};},
+  setEc(k,v){
+    if(gm.on)return;
+    if(k==='step'){const L=ecVrList(),t=ec.text.trim();let i=L.findIndex(x=>x.text.trim()===t);i=((i<0?0:i)+v+L.length)%L.length;ec.text=L[i].text;}
+    else if(k==='rh')ec.rh=v==='tempo'?'tempo':'libre';
+    else if(k==='rep'&&[1,2,4].includes(+v))ec.vrRep=+v;
+    ecSave();ecHalt();ec.vr=false;
+    if($('#ecText'))$('#ecText').value=ec.text;
+  },
+  launchEc(){
+    gm.watch=null;vrMains=null;ec.vr=false;
+    const p=ecParse(ec.text);
+    if(!p.toks.some(t=>t.ids.length))return Promise.resolve('Cette suite n\'a aucun mot à jouer.');
+    const nm=(ecVrList().find(x=>x.text.trim()===ec.text.trim())||{name:ecName(ec.text)}).name.replace(/^En cours : /,'');
+    vrExo={ec:true,label:'Écrit : '+nm,toks:p.toks,len:p.len,rep:ec.vrRep};
+    return vrLaunch();
+  },
+  ecFree(on){ecHalt();ecSetCompose(false);ec.vr=!!on;if(on){ec.rh='libre';ecSave();ecLoad();}},
+  ecNow(){if(!ec.vr)return null;const cur=ec.done?-1:ec.i;return {line:ecBarLine(cur,true),msg:$('#ecRes').textContent,done:ec.done,
+    n:ec.toks.filter(t=>t.ids.length).length,ok:ec.res.filter(r=>r==='ok').length};},
   rec:()=>!!vrRec,
   recToggle:()=>vrRec?recStop():recStart(),
   step:()=>gmVrStep(),
@@ -5736,7 +5862,7 @@ const vrApi={
   pct:()=>gmPct(gm.sc),
   stars:p=>pcVrSave?pcStars(p):gmStars(p),
   noFail:()=>gmNoFail(),
-  title(){if(vrExo)return 'Exercice : '+vrExo.label;if(pcVrSave&&pc.active)return 'Parcours · '+pcTitle(pcStep(pc.active));if(vrMains)return vrMains.chain?'Mains : les 16 duos':'Mains : gauche '+vrMains.l+', droite '+vrMains.r;const s=gmCurSong(),p=PATTERNS.find(x=>x.id===gm.rh);return [s?s.title:gmRhLabel(gm.rh),GM_LV_TXT[gm.lvl]].filter(Boolean).join(' · ');},
+  title(){if(vrExo)return vrExo.ec?vrExo.label:'Exercice : '+vrExo.label;if(pcVrSave&&pc.active)return 'Parcours · '+pcTitle(pcStep(pc.active));if(vrMains)return vrMains.chain?'Mains : les 16 duos':'Mains : gauche '+vrMains.l+', droite '+vrMains.r;const s=gmCurSong(),p=PATTERNS.find(x=>x.id===gm.rh);return [s?s.title:gmRhLabel(gm.rh),GM_LV_TXT[gm.lvl]].filter(Boolean).join(' · ');},
   midiText(){
     if(!gm.midi)return 'Batterie MIDI : coupée (à allumer dans Jeux, avant d\'entrer)';
     const ins=midiInputs();return ins.length?'Batterie MIDI : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓':'Batterie MIDI : allumée, aucune batterie branchée';
@@ -7387,6 +7513,37 @@ $('#dictImport').addEventListener('click',()=>{
   if(!d){dmsg('Aucun mot lisible dans ce texte.',true,'tools');return;}
   dict=d;dmsg('Dictionnaire chargé : '+d.length+' mots.',false,'tools');commit();
 });
+/* Le dictionnaire dans un fichier, comme la sauvegarde de progression. À l'ouverture, les mots du fichier
+   s'ajoutent aux miens (rien n'est effacé) ; un mot déjà pris pour d'autres fûts est laissé de côté. */
+$('#dictFileSave').addEventListener('click',()=>{
+  const blob=new Blob([JSON.stringify({app:'poum-tchak',kind:'mots',v:1,date:new Date().toISOString(),entries:dict},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='poumtchak-mots-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  dmsg('Fichier prêt : '+dict.length+' mots. Envoie-le ou garde-le, puis « Ajouter depuis un fichier » sur l\'autre appareil.',false,'tools');
+});
+function dictMerge(d){
+  let add=0;const skip=[];
+  d.forEach(e=>{
+    const i=dict.findIndex(x=>x.w===e.w);
+    if(i<0){dict.push(e);add++;}
+    else if(keyOf(dict[i].ids)!==keyOf(e.ids))skip.push(e.w);
+  });
+  return {add,skip};
+}
+async function dictFileRead(file){
+  let o=null;
+  try{o=JSON.parse(await file.text());}catch(e){}
+  /* une sauvegarde complète de l'appli marche aussi : on y prend le dictionnaire */
+  if(o&&o.data&&typeof o.data['poumtchak.v2']==='string'){try{o=JSON.parse(o.data['poumtchak.v2']);}catch(e){o=null;}}
+  const d=o&&sanitizeDict(o);
+  if(!d){dmsg('Ce fichier n\'est pas un dictionnaire de Poum Tchak.',true,'tools');return;}
+  const r=dictMerge(d);
+  dmsg((r.add?r.add+' mot'+(r.add>1?'s':'')+' ajouté'+(r.add>1?'s':''):'Aucun mot nouveau : tu les as déjà tous')+'.'+
+    (r.skip.length?' Laissé'+(r.skip.length>1?'s':'')+' de côté (déjà pris pour d\'autres fûts) : '+r.skip.slice(0,6).join(', ')+(r.skip.length>6?'…':'')+'.':''),false,'tools');
+  if(r.add)commit();
+}
+$('#dictFileLoad').addEventListener('click',()=>$('#dictFile').click());
+$('#dictFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)dictFileRead(f);e.target.value='';});
 let resetArmed=false;
 $('#dictReset').addEventListener('click',()=>{
   const b=$('#dictReset');
