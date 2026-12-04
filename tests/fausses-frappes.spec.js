@@ -56,16 +56,21 @@ test('VR : un coup entre deux pads va à celui que le chant attend', async ({ pa
   const coup = () => chemin(page, 1, [[dx, 0.2, dz, 0], [dx, -0.03, dz, 30], [dx, 0.3, dz, 120]]);
   // hors partie, rien n'est attendu : le plus proche, le charleston
   expect(await coup()).toEqual(['tss']);
-  // en partie, au moment d'une note de caisse claire (couloir 1) : la caisse claire
-  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('lvl:facile'); v.menuPress('tol:sansechec'); v.menuPress('play'); });
+  // en partie, au moment d'une note de caisse claire (couloir 1) : la caisse claire.
+  // L'exercice « Poum et tchak » n'a pas de charleston : dans le rythme rock, même en « Peu de notes »,
+  // le charleston tombe avec chaque caisse claire et les deux pads seraient attendus.
+  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('tol:sansechec'); v.menuPress('exomenu'); });
+  expect((await page.evaluate(() => window.__gm.vrApi.exoOpts())).label).toBe('Poum et tchak');
+  await page.evaluate(() => window.__gm.vr().menuPress('explay'));
   await expect.poll(() => page.evaluate(() => window.__gm.on())).toBe(true);
-  // le coup doit tomber dans les 0,18 s autour d'une note de caisse claire : sur une machine chargée,
+  // le coup doit tomber dans les 0,18 s autour d'une note de caisse claire (l'instant du coup est pris
+  // au début du geste : on part 0,12 s avant la note, pas 0,22 s, sinon le coup est hors fenêtre) ; sur une machine chargée,
   // on réessaie avec la note suivante (au plus 4 fois)
   let rep = [];
   for (let k = 0; k < 4 && rep[0] !== 'tchak'; k++) {
     await page.evaluate(async () => {
       const g = window.__gm, n = g.notes().find((x) => x.lane === 1 && x.t > g.now() + 0.8);
-      while (g.on() && g.now() < n.t - 0.22) await new Promise((f) => setTimeout(f, 2));
+      while (g.on() && g.now() < n.t - 0.12) await new Promise((f) => setTimeout(f, 2));
     });
     rep = await coup();
   }

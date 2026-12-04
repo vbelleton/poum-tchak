@@ -9,7 +9,23 @@ async function ouvrir(page, { defi = false, rythme } = {}) {
   if (rythme) await page.locator('#kvPat').selectOption(rythme);
   await page.locator('#kvLayout').getByRole('button', { name: 'Cascade' }).click();
   await expect(page.locator('#kvFall')).toBeVisible();
+  await posee(page);
 }
+
+/** Les pads glissent à leur place (transition de 60 ms) et le canvas prend sa taille en quelques images : on attend que rien ne bouge plus. */
+const posee = (page) => page.evaluate(async () => {
+  const g = () => JSON.stringify([...document.querySelectorAll('#kvFall, .pad:not([hidden])')].map((e) => {
+    const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height, e.width, e.height];
+  }));
+  const calme = () => [...document.querySelectorAll('.pad')].every((p) => !p.getAnimations().length);
+  const image = () => new Promise((f) => requestAnimationFrame(f));
+  for (let n = 0; n < 300; n++) {
+    const a = g();
+    await image(); await image(); await image();
+    if (calme() && g() === a) return;
+  }
+  throw new Error('la mise en page ne se pose pas');
+});
 
 
 /** Les fûts visibles, de gauche à droite (l'ordre du DOM n'est pas l'ordre à l'écran). */
