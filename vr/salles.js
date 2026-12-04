@@ -113,10 +113,10 @@ function buildLouange(g){
   const ppl=[];for(const s of seats)if(R()<0.82)ppl.push({x:s.x+(R()-0.5)*0.1,z:s.z,h:0.86+R()*0.26,ph:R()*6.28,sp:0.85+R()*0.3,raise:R(),clap:R(),lag:R()*0.12,kid:R()<0.08});
   const N=ppl.length;D.ppl=ppl;
   const mk=(geo,n)=>{const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff}),n);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;g.add(m);return m;};
-  /* des silhouettes simples, façon pion : un corps arrondi d'une seule couleur, une tête ronde un peu détachée, deux bras */
-  const legsG=new THREE.LatheGeometry([[0,0],[0.17,0],[0.2,0.3],[0.22,0.72],[0.2,0.98],[0.13,1.16],[0,1.2]].map(([x,y])=>new THREE.Vector2(x,y)),16);
-  const headG=new THREE.SphereGeometry(0.14,14,10);
-  const armG=new THREE.CapsuleGeometry(0.055,0.46,3,8);armG.translate(0,0.26,0);
+  /* des silhouettes simples, façon pion (peu de facettes : vues de loin, 80 personnes en tout) : un corps arrondi d'une seule couleur, une tête ronde un peu détachée, deux bras */
+  const legsG=new THREE.LatheGeometry([[0,0],[0.17,0],[0.2,0.3],[0.22,0.72],[0.2,0.98],[0.13,1.16],[0,1.2]].map(([x,y])=>new THREE.Vector2(x,y)),10);
+  const headG=new THREE.SphereGeometry(0.14,10,7);
+  const armG=new THREE.CapsuleGeometry(0.055,0.46,2,6);armG.translate(0,0.26,0);
   D.legs=mk(legsG,N);D.head=mk(headG,N);D.arm=mk(armG,N*2);
   /* une couleur douce par personne ; la tête, de la même couleur en plus clair */
   const tones=[0xE07A5F,0x3D85C6,0x81B29A,0xF2CC8F,0x9C89B8,0xF0A6CA,0x5FB3B3,0xE9C46A,0xF4A261,0x6D9DC5,0xB5838D,0x90BE6D];
@@ -201,7 +201,7 @@ function buildPlage(g){
 }
 function updatePlage(D,K,t,scene){
   const s=t/1000,a=K.prog;
-  const c=D.day.clone().lerp(D.dusk,Math.max(0,(a-0.45)/0.55)).lerp(D.grey,(1-K.gauge)*0.4);scene.background.copy(c);scene.fog.color.copy(c);
+  const c=scene.background.copy(D.day).lerp(D.dusk,Math.max(0,(a-0.45)/0.55)).lerp(D.grey,(1-K.gauge)*0.4);scene.fog.color.copy(c);
   D.sea.material.color.copy(D.seaDay).lerp(D.seaDusk,a*0.7);
   D.sun.position.y=8-a*7.6;D.sun.material.color.setHSL(0.12-a*0.07,1,0.75-a*0.1);
   D.glintM.opacity=0.1+0.35*a*K.gauge;
@@ -317,7 +317,7 @@ function buildForet(g){
 function updateForet(D,K,t,scene){
   const s=t/1000;
   updateAnimaux(D.animaux,K,t);
-  const c=D.bg.clone().lerp(D.bgHi,K.prog*K.gauge);scene.background.copy(c);scene.fog.color.copy(c);
+  const c=scene.background.copy(D.bg).lerp(D.bgHi,K.prog*K.gauge);scene.fog.color.copy(c);
   D.moon.position.y=4+K.prog*8;
   D.flame.scale.set(1,0.6+0.8*K.gauge+0.25*Math.sin(s*9)+0.3*K.pulse,1);
   D.fireLight.intensity=1.5+3*K.gauge+Math.sin(s*11)*0.5;
@@ -366,7 +366,7 @@ function buildEspace(g){
 }
 function updateEspace(D,K,t,scene){
   const s=t/1000;
-  const c=D.bg.clone().lerp(D.bgHi,K.prog*K.gauge);scene.background.copy(c);scene.fog.color.copy(c);
+  const c=scene.background.copy(D.bg).lerp(D.bgHi,K.prog*K.gauge);scene.fog.color.copy(c);
   D.moon.position.y=-6+K.prog*16;D.moon.rotation.y=s*0.05;
   D.neb.forEach((m,i)=>{m.material.opacity=0.08+0.32*K.gauge*(0.3+0.7*K.prog)+0.04*Math.sin(s*0.5+i);});
   D.ringM.color.setHSL(0.55-0.4*Math.min(1,K.streak/32),0.8,0.45+0.25*K.pulse);
