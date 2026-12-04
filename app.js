@@ -2095,7 +2095,7 @@ function midiMsg(e){
   if(!state.playing)midiTempo(t);
   judge(id,t-midiLatency());
 }
-function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(cb.on){cbMidi(e);return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);}
+function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);}
 function midiInputs(){return midiAcc?[...midiAcc.inputs.values()]:[];}
 function midiBind(){
   const ins=midiInputs();
@@ -6450,6 +6450,14 @@ function trGrid(){
       host.appendChild(c);
     }
   });
+}
+/* Batterie branchée dans Mots : chaque coup remplit la case du coup en cours, comme un clic. */
+function trMidi(e){
+  const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
+  const id=GM_DRUM[nt];if(!id||!tr.me||!tr.me[id])return;
+  tr.me[id][tr.step]=1;tr.res=null;
+  if(ensureAudio())voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
+  trDraw();
 }
 function trToggle(id,i){
   tr.me[id][i]=tr.me[id][i]?0:1;tr.res=null;
