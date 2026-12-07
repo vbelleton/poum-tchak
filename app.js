@@ -722,11 +722,11 @@ const FREE_SONGS=FREE_META.map(m=>({id:m.id,title:m.title+' · '+m.artist,bpm:m.
 const gmStars=p=>p>=95?3:p>=80?2:p>=60?1:0;
 //#pure-end
 
-const TAB_NAMES=['accueil','jeux','parcours','mains','pratique','mots','rythme','ecoute','reglages'];
+const TAB_NAMES=['accueil','jeux','parcours','mains','indep','pratique','mots','rythme','ecoute','reglages'];
 /* Un seul niveau : cinq pages dans la barre du bas, les autres exercices s'ouvrent depuis l'Accueil avec « Retour ». */
 const TAB_MAIN=['accueil','parcours','jeux','rythme','reglages'];
 let tabFrom='accueil';
-const TAB_TITLE={accueil:'Accueil',jeux:'Jeux',parcours:'Parcours',mains:'Mes deux mains',pratique:"M'entraîner",mots:'Les mots du rythme',rythme:'Rythme',ecoute:'Écouter',reglages:'Réglages'};
+const TAB_TITLE={accueil:'Accueil',jeux:'Jeux',parcours:'Parcours',mains:'Mes deux mains',indep:'Indépendance',pratique:"M'entraîner",mots:'Les mots du rythme',rythme:'Rythme',ecoute:'Écouter',reglages:'Réglages'};
 const $=(s,r=document)=>r.querySelector(s);
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;};
 const M=()=>METERS[state.meter];
@@ -1143,7 +1143,7 @@ DRUMS.forEach(d=>{
   const b=el('button','ic');b.type='button';
   b.style.setProperty('--c','var(--c-'+d.id+')');
   b.innerHTML='<svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-'+d.id+'"/></svg><span class="w"></span> <span class="n">'+d.short+'</span>';
-  b.addEventListener('pointerdown',e=>{e.preventDefault();b._pd=performance.now();hit(d.id);});
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b._pd=performance.now();hit(d.id);indTap(d.id);});
   b.addEventListener('click',e=>{if(e.detail===0&&performance.now()-(b._pd||0)>700)hit(d.id);});
   kitEl.appendChild(b);icEls[d.id]=b;
 });
@@ -3326,6 +3326,153 @@ mnLoad();mnBuildCols();mnRender();
 requestAnimationFrame(()=>mnLanes());
 
 
+/* ---------- Indépendance : une boucle de pads par pouce ---------- */
+var IND_KEY='poumtchak.indep';
+var ind={a:{g:['tchak','tim','doum'],d:['poum','tss','toum','psch']},on:false,arm:null,model:false,exp:[],t0:0,timer:0,raf:0,st:null,beat:-1};
+(function(){
+  try{
+    const o=JSON.parse(localStorage.getItem(IND_KEY)||'null');
+    if(o&&o.a){
+      const okL=l=>Array.isArray(l)&&l.length>=2&&l.length<=6&&l.every(x=>IDS.includes(x));
+      if(okL(o.a.g)&&okL(o.a.d)&&!o.a.g.some(x=>o.a.d.includes(x))&&new Set(o.a.g).size===o.a.g.length&&new Set(o.a.d).size===o.a.d.length)ind.a={g:o.a.g.slice(),d:o.a.d.slice()};
+    }
+    ind.model=!!(o&&o.model);
+  }catch(e){}
+})();
+function indSave(){try{localStorage.setItem(IND_KEY,JSON.stringify({a:ind.a,model:ind.model}));}catch(e){}}
+const IND_N={g:'Pouce gauche',d:'Pouce droit'};
+function indOwner(id){return ind.a.g.includes(id)?'g':ind.a.d.includes(id)?'d':'';}
+function indRender(){
+  const rows=$('#inRows');if(!rows)return;
+  rows.innerHTML='';
+  ['g','d'].forEach(t=>{
+    const r=el('div','in-row');r.dataset.th=t;
+    const hd=el('div','in-hd');
+    hd.innerHTML='<span class="mn-hand mn-'+(t==='g'?'l':'r')+'" aria-hidden="true">'+(t==='g'?'G':'D')+'</span><span>'+IND_N[t]+'</span><span class="in-n"><button type="button" data-dn="'+t+'" aria-label="Un pad de moins, '+IND_N[t]+'">−</button><b>'+ind.a[t].length+' pads</b><button type="button" data-up="'+t+'" aria-label="Un pad de plus, '+IND_N[t]+'">+</button></span>';
+    r.appendChild(hd);
+    const sl=el('div','in-slots');
+    ind.a[t].forEach((id,i)=>{
+      const d=DRUMS.find(x=>x.id===id);
+      const b=el('button','in-slot');b.type='button';b.dataset.th=t;b.dataset.i=i;b.dataset.id=id;
+      b.style.setProperty('--c','var(--c-'+id+')');
+      if(ind.arm&&ind.arm.t===t&&ind.arm.i===i)b.classList.add('armed');
+      b.innerHTML=(i+1)+'. '+d.short;
+      b.setAttribute('aria-label',IND_N[t]+', pad '+(i+1)+' : '+d.name+'. Touche pour le changer.');
+      sl.appendChild(b);
+    });
+    r.appendChild(sl);rows.appendChild(r);
+  });
+  const pal=$('#inPal');pal.innerHTML='';
+  DRUMS.forEach(d=>{
+    const b=el('button','in-pad');b.type='button';b.dataset.id=d.id;
+    b.style.setProperty('--c','var(--c-'+d.id+')');
+    const by=indOwner(d.id);if(by)b.dataset.by=by;
+    b.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><use href="#i-'+d.id+'"/></svg><span>'+d.short+'</span>';
+    pal.appendChild(b);
+  });
+  Object.keys(icEls).forEach(id=>{const o=indOwner(id);if(o)icEls[id].dataset.th=o;else delete icEls[id].dataset.th;});
+  $('#inHint').textContent=ind.arm?'Touche un pad ci-dessous pour le mettre à la place '+(ind.arm.i+1)+' du '+IND_N[ind.arm.t].toLowerCase()+'.':'Touche une place pour changer son pad. Un pad ne sert qu\'à un seul pouce.';
+  $('#inBpm').textContent=state.bpm;$('#inModel').checked=ind.model;
+}
+$('#inRows').addEventListener('click',e=>{
+  if(ind.on)return;
+  const dn=e.target.closest('[data-dn]'),up=e.target.closest('[data-up]'),sl=e.target.closest('.in-slot');
+  if(dn||up){
+    const t=(dn||up).dataset.dn||(dn||up).dataset.up,L=ind.a[t];
+    if(dn&&L.length>2){L.pop();}
+    if(up&&L.length<6){const o=ind.a[t==='g'?'d':'g'];const free=DRUMS.map(d=>d.id).find(id=>!L.includes(id)&&!o.includes(id));if(free)L.push(free);}
+    ind.arm=null;indSave();indRender();return;
+  }
+  if(sl){const t=sl.dataset.th,i=+sl.dataset.i;ind.arm=(ind.arm&&ind.arm.t===t&&ind.arm.i===i)?null:{t,i};indRender();}
+});
+$('#inPal').addEventListener('pointerdown',e=>{
+  const b=e.target.closest('.in-pad');if(!b||!ind.on)return;
+  e.preventDefault();hit(b.dataset.id);indTap(b.dataset.id);b.classList.add('on');setTimeout(()=>b.classList.remove('on'),110);
+});
+$('#inPal').addEventListener('click',e=>{
+  const b=e.target.closest('.in-pad');if(!b||ind.on)return;
+  const id=b.dataset.id;hit(id);
+  if(!ind.arm)return;
+  const {t,i}=ind.arm,L=ind.a[t];
+  const by=indOwner(id);
+  if(by&&by!==t){$('#inMsg').textContent='Ce pad sert déjà à l\'autre pouce : change-le là-bas d\'abord.';return;}
+  if(by===t){const j=L.indexOf(id);if(j!==i){L[j]=L[i];}}  /* même pouce : on échange les deux places */
+  L[i]=id;ind.arm=null;$('#inMsg').textContent='';indSave();indRender();
+});
+$('#inDown').addEventListener('click',()=>{setBpm(state.bpm-5);indRender();});
+$('#inUp').addEventListener('click',()=>{setBpm(state.bpm+5);indRender();});
+$('#inModel').addEventListener('change',e=>{ind.model=e.target.checked;indSave();});
+$('#inPlay').addEventListener('click',()=>{if(ind.on)indStop(true);else indPlay();});
+function indPlay(){
+  if(!ensureAudio())return;
+  ind.on=true;ind.arm=null;ind.exp=[];ind.beat=-1;ind.st={g:{n:0,ok:0,extra:0},d:{n:0,ok:0,extra:0}};
+  const p=60/state.bpm;ind.t0=ctx.currentTime+0.25;ind.next=0;
+  $('#inPlay').textContent='■ Arrêter';$('#inMsg').textContent='';
+  document.body.classList.add('in-live');
+  indRender();indPump();ind.timer=setInterval(indPump,50);
+  ind.raf=requestAnimationFrame(indFrame);
+  window.__ind={on:()=>ind.on,expIn:id=>{if(!ind.on||!ctx)return null;const now=ctx.currentTime-latency();const e=ind.exp.find(x=>x.id===id&&!x.done&&x.t>now+0.01);return e?e.t-now:null;},stats:()=>JSON.parse(JSON.stringify(ind.st))};
+}
+/* programme les 4 temps de décompte puis les notes, une seconde d'avance */
+function indPump(){
+  if(!ind.on||!ctx)return;
+  const p=60/state.bpm;
+  while(ind.t0+ind.next*p<ctx.currentTime+1.0){
+    const k=ind.next,t=ind.t0+k*p;
+    if(k<4)clickSound(t,k===0);
+    else{
+      clickSound(t,false);
+      const j=k-4;
+      ['g','d'].forEach(th=>{
+        const L=ind.a[th],id=L[j%L.length];
+        ind.exp.push({t,id,th,i:j%L.length,j,done:false});
+        if(ind.model&&ctx)voice(id,t,0.7);
+      });
+    }
+    ind.next++;
+  }
+}
+function indTap(id){
+  if(!ind.on||!ctx)return;
+  const at=ctx.currentTime-latency(),th=indOwner(id);
+  if(!th)return;
+  let best=null,bd=1e9;
+  ind.exp.forEach(e=>{if(e.done||e.id!==id)return;const d=at-e.t;if(Math.abs(d)<Math.abs(bd)){bd=d;best=e;}});
+  if(!best||Math.abs(bd)>Math.min(0.11,60/state.bpm*0.45)){if(at>ind.t0+4*60/state.bpm-0.15){ind.st[th].extra++;indSay(th,'En trop');}return;}
+  best.done=true;best.hit=true;best.ok=Math.abs(bd)<=0.085;
+  ind.st[th].n++;if(best.ok)ind.st[th].ok++;
+  indSay(th,Math.abs(bd)<=0.04?'Parfait':best.ok?'Bien':bd<0?'Tôt':'Tard');
+  const s=document.querySelector('.in-slot[data-th="'+th+'"][data-i="'+best.i+'"]');
+  if(s){s.classList.add('ok');setTimeout(()=>s.classList.remove('ok'),260);}
+}
+function indSay(th,txt){$('#inMsg').textContent=IND_N[th]+' : '+txt;}
+function indFrame(){
+  ind.raf=0;if(!ind.on||!ctx)return;
+  const now=ctx.currentTime-latency(),p=60/state.bpm;
+  /* notes ratées */
+  ind.exp.forEach(e=>{if(!e.done&&now>e.t+0.12){e.done=true;ind.st[e.th].n++;}});
+  ind.exp=ind.exp.filter(e=>e.t>now-1);
+  const k=Math.floor((now-ind.t0)/p+0.5);
+  if(k<4){const left=4-Math.max(0,k);$('#inCount').textContent=now<ind.t0-0.3?'':String(left);}
+  else $('#inCount').textContent='';
+  const j=k-4;
+  document.querySelectorAll('.in-slot').forEach(s=>{
+    const L=ind.a[s.dataset.th],i=+s.dataset.i;
+    s.classList.toggle('cur',j>=0&&j%L.length===i);
+    s.classList.toggle('nxt',j+1>=0&&(j+1)%L.length===i&&!(j>=0&&j%L.length===i));
+  });
+  ind.raf=requestAnimationFrame(indFrame);
+}
+function indStop(show){
+  if(!ind.on)return;
+  ind.on=false;clearInterval(ind.timer);cancelAnimationFrame(ind.raf);ind.raf=0;
+  document.body.classList.remove('in-live');
+  const f=th=>{const s=ind.st[th];return IND_N[th]+' : '+s.ok+' bien sur '+s.n+(s.extra?', '+s.extra+' en trop':'');};
+  if(show)$('#inMsg').textContent=f('g')+'. '+f('d')+'.';
+  $('#inPlay').textContent='▶ Jouer';$('#inCount').textContent='';
+  document.querySelectorAll('.in-slot').forEach(s=>s.classList.remove('cur','nxt'));
+}
+
 /* ---------- Rubriques ---------- */
 const TABS=TAB_NAMES;
 function showTab(name,focus){
@@ -3339,6 +3486,7 @@ function showTab(name,focus){
   if(name!=='pratique'&&kvOpen)closeKit(true); /* la batterie plein écran ne reste pas par-dessus une autre page */
   if(name!=='mains')mnStop();
   else requestAnimationFrame(()=>{mnCol=null;mnLanes();});
+  if(name!=='indep'){if(ind&&ind.on)indStop();}else indRender();
   TABS.forEach(t=>{
     $('#p-'+t).hidden=t!==name;
   });
