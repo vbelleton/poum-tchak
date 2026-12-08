@@ -1760,6 +1760,13 @@ function menuItems(mode){
     it.push({id:'ex+',x:MW-14,y:20,w:8,h:H,txt:'▶'});
     /* la consigne, en mots : une ligne par mesure (trois au plus) */
     e.lines.slice(0,3).forEach((l,j)=>it.push({t:'say',x:5,y:28+j*6,w:MW-10,h:5.5,txt:(e.lines.length>1?(j+1)+'.  ':'')+l}));
+    if(e.ind){
+      const hw=(MW-14)/2;
+      [['g','Gauche',5],['d','Droite',9+hw]].forEach(([t,lab,x])=>{
+        it.push({id:'i'+t+'-',x,y:40,w:9,h:H,txt:'−'});
+        it.push({t:'val',x:x+9.5,y:40,w:hw-19,h:H,txt:lab+' : '+e.ind[t]+' pads'});
+        it.push({id:'i'+t+'+',x:x+hw-9,y:40,w:9,h:H,txt:'+'});});
+    }
     if(e.lines.length>3)it.push({t:'val',x:5,y:46,w:MW-10,h:4,txt:'… et '+(e.lines.length-3)+' mesure(s) de plus'});
     row(51,'Tempo');pm(51,30,(MW-37)/2,'bpm',o.bpm+' BPM');
     {const R={2:'2 fois',4:'4 fois',8:'8 fois'},x0=32+(MW-37)/2,w=((MW-37)/2)/3;Object.keys(R).forEach((k,j)=>it.push({id:'rep:'+k,x:x0+j*w,y:51,w:w-1,h:H,txt:R[k],on:k===String(e.rep)}));}
@@ -2100,6 +2107,7 @@ function menuDo0(id){
   if(id==='explay'){start('exo');return;}
   if(id==='ex-'||id==='ex+'){api.setExo('step',id==='ex+'?1:-1);return;}
   if(id==='exnew'){api.setExo('new');return;}
+  if(/^i[gd][-+]$/.test(id)){api.setExo('ind',id.slice(1));return;}
   if(/^rep:/.test(id)){api.setExo('rep',+id.slice(4));return;}
   if(id==='spinmenu'){S.sub='spin';S.focus='spinstart';return;}
   if(id==='affmenu'){S.sub='aff';S.focus='back';return;}
