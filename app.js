@@ -5668,6 +5668,28 @@ let vrExoCfg={id:'b1',rep:4};
 try{const v=JSON.parse(localStorage.getItem(VR_EXO_KEY)||'null');if(v&&typeof v.id==='string')vrExoCfg={id:v.id,rep:[2,4,8].includes(v.rep)?v.rep:4};}catch(e){}
 const X44=spec=>mk(METERS['44'],spec);
 const ROCK={poum:[0,8],tchak:[4,12],tss:EVEN16};
+/* Les exercices de Victor, écrits en mots : chaque mot est une croche, et la boucle recommence au premier mot.
+   Les mots sont ceux de l'appli (tsoum = grosse caisse + charley, tsah = caisse claire + charley, pschoum = crash + grosse caisse,
+   toum = grosse caisse, tah = caisse claire, dim / dam / doum = tom aigu / médium / basse). Deux lignes = deux mains en parallèle. */
+const BOUCLE_MOTS={tsoum:['poum','tss'],ts:['tss'],tsah:['tchak','tss'],pschoum:['psch','poum'],toum:['poum'],tah:['tchak'],poum:['poum'],tchak:['tchak'],dim:['tim'],dam:['doum'],doum:['toum']};
+const VR_BOUCLES=[
+  ['c1','Tsoum ts tsah (boucle)',['tsoum ts tsah ts tsoum ts tsah pschoum ts tsoum tsah ts']],
+  ['c2','Deux mains : poum tchak et les toms',['poum tchak poum tchak','dim dim dim dam dam dam doum doum doum']],
+  ['c3','Contretemps : tsoum tsah ts toum',['tsoum tsah ts toum tsah tsoum tsah toum ts toum tsah']],
+  ['c4','Tsoum tsoum tsah (boucle)',['tsoum tsoum tsah tsoum tah tsoum tah tsoum tsah ts']]
+];
+/* chaque ligne se répète en boucle ; la mesure revient au départ quand toutes les lignes retombent ensemble */
+function boucleBars(voix){
+  const L=voix.map(s=>s.split(/\s+/).filter(Boolean));
+  const g=(x,y)=>y?g(y,x%y):x,lcm=(x,y)=>x*y/g(x,y);
+  const n=L.reduce((t,l)=>lcm(t,l.length),8),bars=[];
+  for(let b=0;b<n/8;b++){
+    const spec={};
+    for(let i=0;i<8;i++)L.forEach(l=>(BOUCLE_MOTS[l[(b*8+i)%l.length]]||[]).forEach(id=>{(spec[id]=spec[id]||[]);if(!spec[id].includes(i*2))spec[id].push(i*2);}));
+    bars.push(X44(spec));
+  }
+  return bars;
+}
 const VR_EXOS=[
   {id:'b1',label:'Poum et tchak',bars:[X44({poum:[0,8],tchak:[4,12]})]},
   {id:'b2',label:'Croches au charley',bars:[X44({tss:EVEN16})]},
@@ -5677,6 +5699,7 @@ const VR_EXOS=[
   {id:'b6',label:'Les toms descendent',bars:[X44({tchak:[0,2],tim:[4,6],doum:[8,10],toum:[12],poum:[12]})]},
   {id:'b7',label:'Rythme puis roulement',bars:[X44(ROCK),X44({poum:[0],tss:[0,2],tim:[4,6],doum:[8,10],toum:[12,14]})]},
   {id:'b8',label:'Crash, puis le rythme',bars:[X44({psch:[0],poum:[0,8],tchak:[4,12],tss:[2,4,6,8,10,12,14]}),X44(ROCK)]},
+  ...VR_BOUCLES.map(([id,label,voix])=>({id,label,bars:boucleBars(voix)})),
   {id:'r1',label:'Au hasard · facile',rand:1},
   {id:'r2',label:'Au hasard · moyen',rand:2},
   {id:'r3',label:'Au hasard · difficile',rand:3}
