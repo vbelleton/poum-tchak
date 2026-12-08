@@ -121,13 +121,14 @@ function migrateWords(d){
   const out=d.map(e=>WORDS_RENAME[e.w]?{...e,w:WORDS_RENAME[e.w]}:e);
   const has=w=>out.some(e=>e.w===w);
   /* un nouveau mot de départ : devant le mot principal de son groupe de fûts, ou à la fin */
-  const add=(w,ids,src)=>{
+  /* front : le nouveau mot passe devant le mot principal de son fût (comme « dim » devant « tim » dans l'original) */
+  const add=(w,ids,src,front)=>{
     if(has(w))return;
     const k=keyOf(ids),i=out.findIndex(e=>keyOf(e.ids)===k&&!e.plus);
     const e={w,ids,src};
-    if(i>=0&&ids.length>1)out.splice(i,0,e);else out.push(e);
+    if(i>=0&&(ids.length>1||front))out.splice(i,0,e);else out.push(e);
   };
-  add('toum',['poum'],'Grosse caisse');add('dim',['tim'],'Tom aigu');add('tah',['tchak'],'Caisse claire');
+  add('toum',['poum'],'Grosse caisse');add('dim',['tim'],'Tom aigu',true);add('tah',['tchak'],'Caisse claire');
   Object.entries(COMBOS_DEFAULT).forEach(([k,w])=>{if(k==='poum+tss'||k==='tchak+tss'||k==='poum+psch')add(w,k.split('+'),"Mot de départ de l'appli");});
   return out;
 }

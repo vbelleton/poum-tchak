@@ -26,6 +26,8 @@ test('un dictionnaire et un texte écrits avant sont convertis : doum devient da
   await page.locator('#ecBtn').click();
   await page.locator('#ecWrite').click();
   await expect(page.locator('#ecText')).toHaveValue('poum dam DOUM dam+doum');
-  const mem = await page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.v2')));
-  expect(mem.wv).toBe(2);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.v2')).wv)).toBe(2);
+  // « dim » est le nom principal du tom aigu, « tim » reste lisible
+  expect(await page.evaluate(() => window.__ec.word(['tim']))).toBe('dim');
+  expect(await page.evaluate(() => window.__ec.parse('tim dim'))).toEqual(['tim:tim', 'dim:tim']);
 });
