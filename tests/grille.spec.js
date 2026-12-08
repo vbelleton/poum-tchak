@@ -7,7 +7,7 @@ test.describe('Grille', () => {
     await c.click();
     await expect(c).toHaveAttribute('aria-pressed', 'true');
     await expect(c).toHaveAttribute('aria-label', /tchak, temps 1 &, normal/);
-    await expect(page.locator('#txtPhrase')).toHaveValue(/^pouts \. tchats/);
+    await expect(page.locator('#txtPhrase')).toHaveValue(/^tsoum \. tsah/);
     await c.click();
     await expect(c).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('#patterns [aria-pressed="true"]')).toHaveCount(0);
@@ -134,7 +134,7 @@ test.describe('Traduire', () => {
     await page.locator('#txtPhrase').blur();
     await rubrique(page, 'Rythme');
     await expect(page.locator('#grid .cell.on')).toHaveCount(12);
-    expect(avant).toMatch(/^pouts/);
+    expect(avant).toMatch(/^tsoum/);
   });
 
   test('du solfège vers un fût', async ({ page }) => {
@@ -142,7 +142,7 @@ test.describe('Traduire', () => {
     await page.getByLabel('Solfège rythmique, un mot par temps').fill('ta ti-ti tiri-tiri ·');
     await page.getByLabel('Fût qui joue ce rythme').selectOption('toum');
     await page.locator('#applySolf').click();
-    await expect(page.locator('#msg')).toContainText('toum joue maintenant ce rythme sur 4 temps');
+    await expect(page.locator('#msg')).toContainText('doum joue maintenant ce rythme sur 4 temps');
     await rubrique(page, 'Rythme');
     const pas = await page.locator('#grid .cell.on[data-id="toum"]').evaluateAll((els) => els.map((e) => +e.dataset.s).sort((a, b) => a - b));
     expect(pas).toEqual([0, 4, 6, 8, 9, 10, 11]);

@@ -57,21 +57,21 @@ test.describe("Jouer sur l'écran", () => {
     expect(kick.y).toBeGreaterThan(crash.y);
     await expect(page.locator('.dock')).toBeVisible();
     await expect(page.locator('#play')).toBeInViewport();
-    await expect(page.locator('#kvRead')).toContainText('pouts');
+    await expect(page.locator('#kvRead')).toContainText('tsoum');
     await expect(page.locator('#kvStaff .ks-b')).toHaveCount(4);
   });
 
   test('une frappe allume le pad et affiche le mot', async ({ page }) => {
     await ouvrirBatterie(page);
     await frapperPad(page, 'toum');
-    await expect(page.locator('#kvWord')).toHaveText('toum');
+    await expect(page.locator('#kvWord')).toHaveText('doum');
   });
 
   test('deux doigts en même temps donnent le mot fondu', async ({ page }) => {
     await ouvrirBatterie(page);
     await page.evaluate(() => ['poum', 'tss'].forEach((id, i) => document.querySelector(`.pad[data-id="${id}"]`)
       .dispatchEvent(new PointerEvent('pointerdown', { pointerId: i + 1, bubbles: true, cancelable: true, pressure: 1 }))));
-    await expect(page.locator('#kvWord')).toHaveText('pouts');
+    await expect(page.locator('#kvWord')).toHaveText('tsoum');
   });
 
   test('avant de jouer, la vue invite à lancer la lecture', async ({ page }) => {
@@ -127,7 +127,7 @@ test.describe("Jouer sur l'écran", () => {
     await ouvrirBatterie(page);
     await page.getByLabel('Rythme à jouer').selectOption('valse');
     await expect(page.locator('#kvStaff .ks-b')).toHaveCount(3);
-    await expect(page.locator('#kvRead')).toContainText('pouts');
+    await expect(page.locator('#kvRead')).toContainText('tsoum');
     await page.getByRole('button', { name: 'Réglages de la vue' }).click();
     await page.locator('#kvSound').getByRole('button', { name: 'Batterie' }).click();
     await expect(page.locator('#kvSound [data-v="kit"]')).toHaveAttribute('aria-pressed', 'true');

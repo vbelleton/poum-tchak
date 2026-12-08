@@ -46,7 +46,7 @@ test.describe('Démarrage et rubriques', () => {
     await expect(page.locator('#pgT')).toHaveText('Rythme');
     await expect(page.locator('#patterns [data-v="rock"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#grid .cell')).toHaveCount(10 * 16);
-    await expect(page.locator('#txtPhrase')).toHaveValue(/^pouts \. tss \. tchats/);
+    await expect(page.locator('#txtPhrase')).toHaveValue(/^tsoum \. tss \. tsah/);
     await expect(page.locator('#bpmIn')).toHaveValue('100');
     await expect(page.locator('#tempoRead')).toHaveText('100 BPM · 4/4');
   });
