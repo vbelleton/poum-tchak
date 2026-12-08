@@ -10,9 +10,10 @@ test.describe('Rythme simple et ludique', () => {
     await page.locator('#barBar').getByRole('button', { name: 'Vider cette mesure' }).click();
     await expect(lignes(page)).toHaveCount(3);
     const plus = page.locator('#rhAllBtn');
-    await expect(plus).toHaveText('+ Plus de sons (6)');
+    // dix sons en tout depuis la ride et la splash : trois montrés, sept de plus
+    await expect(plus).toHaveText('+ Plus de sons (7)');
     await plus.click();
-    await expect(lignes(page)).toHaveCount(9);
+    await expect(lignes(page)).toHaveCount(10);
     await cellule(page, 'tim', 0).click();
     await plus.click();
     // un son écrit reste visible

@@ -16,10 +16,12 @@ test('aperçu VR : écoute (pads allumés), puis à toi, et le rejouer compte', 
   await expect.poll(async () => (await page.evaluate(() => window.__gm.vrApi.echoNow()))?.phase, { timeout: 15_000 }).toBe('listen');
   await expect.poll(async () => (await vr()).echoFlashes, { timeout: 15_000 }).toBeGreaterThan(0);
   // le robot ne joue que pendant « À toi »
+  // (on attend « À toi » : les premières notes du chant sont celles que l'Esprit joue pendant l'écoute)
+  await expect.poll(async () => (await page.evaluate(() => window.__gm.vrApi.echoNow()))?.phase, { timeout: 20_000 }).toBe('play');
   const joue = await page.evaluate(async () => {
     const g = window.__gm, v = g.vr();
     let n = 0;
-    for (const note of g.notes()) {
+    for (const note of g.notes().filter((x) => x.t > g.now() + 0.05)) {
       while (g.on() && g.now() < note.t - 0.008) await new Promise((f) => setTimeout(f, 2));
       if (!g.on()) break;
       if (g.vrApi.echoNow().phase !== 'play') return -1;
