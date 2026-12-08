@@ -804,6 +804,7 @@ function cleanup(){
   s.renderer.setAnimationLoop(null);
   if(s.api.gm.on)s.api.stop();
   s.api.setVR(false);
+  if(s.api.ecFree)s.api.ecFree(false);
   if(s.afterExit)setTimeout(s.afterExit,0);
   if(s.spin)s.spin.dispose();
   if(s.keyH)document.removeEventListener('keydown',s.keyH);
@@ -1463,7 +1464,9 @@ function headKick(t,frame){
 async function start(mains){
   if(S.busy||S.api.gm.on)return;
   S.busy=true;S.msg='Chargement…';S.result=null;S.kind=mains||false;
-  try{S.msg=await (mains==='watch'?S.api.launchWatch():mains==='explain'?S.api.launchExplain():mains==='exo'?S.api.launchExo():mains?S.api.launchMains():S.api.launch())||'';}catch(e){S.msg='Impossible de lancer la partie.';}
+  if(S.ecFree){S.ecFree=false;S.mini=false;}
+  if(S.api.ecFree)S.api.ecFree(false);
+  try{S.msg=await (mains==='ecrit'?S.api.launchEc():mains==='watch'?S.api.launchWatch():mains==='explain'?S.api.launchExplain():mains==='exo'?S.api.launchExo():mains?S.api.launchMains():S.api.launch())||'';}catch(e){S.msg='Impossible de lancer la partie.';}
   if(!S)return;
   S.busy=false;
   if(S.api.gm.on){
@@ -1632,6 +1635,13 @@ function draw(t){
   });
   /* score et jauge */
   S.hud.mesh.visible=!!on&&!S.paused;
+  /* Écrit sans tempo : la suite au-dessus de la batterie, le mot à jouer entre crochets */
+  if(!on&&S.ecFree){
+    const e=api.ecNow&&api.ecNow();
+    if(e){S.hud.mesh.visible=true;
+      const L=[{t:e.line||'—',size:5,weight:800,color:'#F2BB4A'},{t:e.msg||'Joue le mot entre crochets, à ton rythme',size:3.2,color:e.done?'#7BE3A6':'#97A1B2'},{t:(S.preview?'Clic sur ☰ Menu':'☰ Menu (gâchette)')+' : changer de suite ou de rythme',size:2.8,color:'#5A6372'}];
+      S.hudText=L.map(l=>l.t).join(' | ');drawPanel(S.hud,L);}
+  }
   /* après une partie : le panneau des progrès, à droite du menu, tourné comme lui */
   const hist=!on&&S.result&&S.hist&&S.hist.length&&S.menu.mesh.visible?S.hist:null;
   S.histP.mesh.visible=!!hist;
@@ -1705,13 +1715,13 @@ function draw(t){
    en aperçu, souris ou clavier. Tout est dessiné sur un canvas : chaque bouton garde son rectangle (en cm). */
 const MW=124,MH=120;
 /* boutons qui défilent tout seuls quand on reste appuyé dessus */
-const REPEAT=/^(src[-+]|plprev|plnext|qup|qdn|bpm[-+]|ex[-+])$/;
+const REPEAT=/^(src[-+]|plprev|plnext|qup|qdn|bpm[-+]|ex[-+]|ec[-+])$/;
 const KEYROWS=['1234567890','AZERTYUIOP','QSDFGHJKLM'];
 const qFold=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const KICKS={gachette:'Gâchette',auto:'Automatique',tete:'Hoche la tête'};
 const KICK_HINT={gachette:'Gâchette d\'une main (ou la pédale MIDI)',auto:'La grosse caisse joue toute seule : tu la vois arriver, sans pénalité si tu ne la joues pas',tete:'Un petit coup de tête vers le bas = grosse caisse'};
 function menuMode(){const gm=S.api.gm;return gm.on?(S.paused?'pause':null):S.mini?'mini':S.sub||'main';}
-function subBack(){if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
+function subBack(){if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='ecrit'?'ecritmenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
 function menuItems(mode){
   const {api}=S,it=[];
   if(mode==='mini'){it.push({id:'open',x:MW/2-16,y:MH-14,w:32,h:10,txt:'☰ Menu',big:true});return it;}
@@ -1766,6 +1776,24 @@ function menuItems(mode){
     if(e.rand)it.push({id:'exnew',x:5,y:63,w:23,h:10,txt:'Autre'});
     it.push({id:'explay',x:30,y:63,w:MW-60,h:10,txt:S.busy?'Chargement…':'Jouer l\'exercice',big:true});
     it.push({id:'back',x:MW-28,y:63,w:23,h:10,txt:'‹ Retour'});
+    return it;
+  }
+  if(mode==='ecrit'){
+    const e=api.ecOpts();
+    row(20,'Suite');
+    it.push({id:'ec-',x:30,y:20,w:8,h:H,txt:'◀'});
+    it.push({t:'val',x:39.5,y:20,w:MW-56,h:H,txt:e.label+'  ('+(e.i+1)+'/'+e.n+')'});
+    it.push({id:'ec+',x:MW-14,y:20,w:8,h:H,txt:'▶'});
+    /* la suite, une ligne par mesure (trois au plus) */
+    e.lines.slice(0,3).forEach((l,j)=>it.push({t:'say',x:5,y:28+j*6,w:MW-10,h:5.5,txt:(e.lines.length>1?(j+1)+'.  ':'')+l}));
+    if(e.lines.length>3)it.push({t:'val',x:5,y:46,w:MW-10,h:4,txt:'… et '+(e.lines.length-3)+' mesure(s) de plus'});
+    row(51,'Rythme');seg(51,'ecrh',{libre:'Sans tempo : à mon rythme',tempo:'Au tempo : les notes tombent'},e.rh);
+    if(e.rh==='tempo'){
+      row(59,'Tempo');pm(59,30,(MW-37)/2,'bpm',o.bpm+' BPM');
+      const R={1:'1 fois',2:'2 fois',4:'4 fois'},x0=32+(MW-37)/2,w=((MW-37)/2)/3;Object.keys(R).forEach((k,j)=>it.push({id:'ecrep:'+k,x:x0+j*w,y:59,w:w-1,h:H,txt:R[k],on:k===String(e.rep)}));
+    }else it.push({t:'val',x:30,y:59,w:MW-35,h:H,txt:'Seul l\'ordre compte · l\'appli mesure ton tempo'});
+    it.push({id:'ecplay',x:30,y:68,w:MW-60,h:10,txt:S.busy?'Chargement…':'Jouer la suite',big:true});
+    it.push({id:'back',x:MW-28,y:68,w:23,h:10,txt:'‹ Retour'});
     return it;
   }
   if(mode==='chants'){
@@ -1874,11 +1902,8 @@ function menuItems(mode){
    if(gm2!=='non')B.push(['ghostkick',(S.ghostKick?'✓ ':'')+'Pieds',S.ghostKick,13]);
    let x=30;B.forEach(([id,txt,on,w])=>{it.push({id,x,y:59,w:w-1.5,h:H,txt,on:!!on});x+=w;});}
   row(67,'Aller à');
-  it.push({id:'kitmenu',x:30,y:67,w:17,h:H,txt:'Batterie ›'});
-  it.push({id:'exomenu',x:48.5,y:67,w:19,h:H,txt:'Exercices ›'});
-  it.push({id:'mainsmenu',x:68.5,y:67,w:14,h:H,txt:'Mains ›'});
-  it.push({id:'spinmenu',x:83.5,y:67,w:14,h:H,txt:'Spin ›'});
-  it.push({id:'affmenu',x:98.5,y:67,w:14,h:H,txt:'Effets ›'});
+  {let x=30;[['kitmenu','Batterie ›',15],['exomenu','Exercices ›',16],['ecritmenu','Écrit ›',12],['mainsmenu','Mains ›',12],['spinmenu','Spin ›',10],['affmenu','Effets ›',12]]
+    .forEach(([id,txt,w])=>{it.push({id,x,y:67,w,h:H,txt});x+=w+1.5;});}
   it.push({id:'import',x:94,y:88,w:MW-100,h:8,txt:'+ Chants'});
   it.push({id:'play',x:30,y:76,w:22,h:10,txt:S.busy?'Chargement…':'Jouer',big:true});
   const pn=api.plNow&&api.plNow();
@@ -1900,7 +1925,7 @@ function menuItems(mode){
   it.push({id:'quit',x:MW-27,y:76,w:21,h:10,txt:'Quitter'});
   return it;
 }
-const FOCUS0={chants:'k:E',place:'back',main:'play',pause:'resume',mini:'open',kit:'back',mains:'mplay',exo:'explay',spin:'spinthumb'};
+const FOCUS0={ecrit:'ecplay',chants:'k:E',place:'back',main:'play',pause:'resume',mini:'open',kit:'back',mains:'mplay',exo:'explay',spin:'spinthumb'};
 function drawMenu(mode){
   const {api}=S,p=S.menu;
   S.items=menuItems(mode);
@@ -1930,12 +1955,14 @@ function drawMenu(mode){
     status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:'Disposition : '+LAYOUTS[S.layout],c:'#97A1B2'};
     foot=[S.preview?{t:'Aperçu : pas de manettes, essaie dans le casque',c:'#C9D1DC'}:{t:'Poignée : prendre · stick gauche : se déplacer · B/Y : terminé',c:'#C9D1DC'}];
   }
-  else if(mode==='main'||mode==='kit'||mode==='mains'||mode==='exo'){
+  else if(mode==='main'||mode==='kit'||mode==='mains'||mode==='exo'||mode==='ecrit'){
     if(mode==='kit')title='Ma batterie';
     if(mode==='mains')title='Mains : une main contre l\'autre';
     if(mode==='exo')title='Exercices : suis les mots';
+    if(mode==='ecrit')title='Écrit : joue ta suite de mots';
     const H2=R&&R.hands?'  ·  Gauche '+R.hands.l+' %, droite '+R.hands.r+' %':'';
     if(mode==='mains')status=R&&!R.quit?{t:(R.fell?'Boum ! ':'★'.repeat(R.stars)+'☆'.repeat(3-R.stars)+'  ')+R.p+' %'+H2,c:'#F2BB4A'}:{t:'Pad de gauche : main gauche · pad de droite : main droite',c:'#97A1B2'};
+    else if(mode==='ecrit')status=S.msg?{t:S.msg,c:'#F2BB4A'}:R&&!R.quit?{t:(R.fell?'Boum ! ':'★'.repeat(R.stars)+'☆'.repeat(3-R.stars)+'  ')+R.p+' % · '+R.pts+' points',c:'#F2BB4A'}:{t:'Tes suites : « Garder cette suite » dans Pratique › Écrit, sur la page',c:'#97A1B2'};
     else if(mode==='exo')status=R&&!R.quit?{t:(R.fell?'Boum ! ':'★'.repeat(R.stars)+'☆'.repeat(3-R.stars)+'  ')+R.p+' % · '+R.pts+' points',c:'#F2BB4A'}:S.msg?{t:S.msg,c:'#F2BB4A'}:{t:'Un mot par coup, « . » = silence · tes exercices : rubrique Mots, sur la page',c:'#97A1B2'};
     else if(mode==='kit')status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:S.cal==='mains'?'Stick enfoncé : la batterie se cale sous tes baguettes':'Frappe un pad pour entendre le son choisi',c:'#97A1B2'};
     else if(R&&!R.quit){const pn=api.plNow&&api.plNow();status={t:(R.fell?'Boum ! La jauge est vide · ':'★'.repeat(R.stars)+'☆'.repeat(3-R.stars)+'  ')+R.p+' % · '+R.pts+' points · série '+R.best+H2+(pn?pn.next?'  ·  Suivant › '+pn.next+(S.autoNext?' dans '+Math.max(0,Math.ceil((S.autoNext-performance.now())/1000))+' s (touche un bouton pour annuler)':''):'  ·  fin de la playlist':''),c:'#F2BB4A'};}
@@ -2079,7 +2106,7 @@ function menuDo0(id){
   if(id==='menu'){pause(false);api.stop();return;}
   if(id==='bar-'||id==='bar+'){api.seekBars(id==='bar+'?4:-4);return;}
   if(id==='loop4'){const was=api.bars().ab;api.loopHere(4);if(!was)pause(false);return;}
-  if(id==='open'){S.mini=false;return;}
+  if(id==='open'){S.mini=false;if(S.ecFree){S.ecFree=false;api.ecFree(false);S.sub='ecrit';S.focus='ecplay';}return;}
   S.result=null;S.msg='';S.recalAt=0;
   if(id==='play'){start();return;}
   if(id==='watch'){start('watch');return;}
@@ -2098,6 +2125,15 @@ function menuDo0(id){
   if(id==='mainsmenu'){S.sub='mains';S.focus='mplay';return;}
   if(id==='exomenu'){S.sub='exo';S.focus='explay';return;}
   if(id==='explay'){start('exo');return;}
+  if(id==='ecritmenu'){S.sub='ecrit';S.focus='ecplay';return;}
+  if(id==='ec-'||id==='ec+'){api.setEc('step',id==='ec+'?1:-1);return;}
+  if(/^ecrh:/.test(id)){api.setEc('rh',id.slice(5));return;}
+  if(/^ecrep:/.test(id)){api.setEc('rep',+id.slice(6));return;}
+  if(id==='ecplay'){
+    if(api.ecOpts().rh==='tempo'){start('ecrit');return;}
+    /* sans tempo : le menu se range, la suite s'affiche au-dessus de la batterie, on joue à son rythme */
+    api.ecFree(true);S.ecFree=true;S.mini=true;S.sub='ecrit';return;
+  }
   if(id==='ex-'||id==='ex+'){api.setExo('step',id==='ex+'?1:-1);return;}
   if(id==='exnew'){api.setExo('new');return;}
   if(/^rep:/.test(id)){api.setExo('rep',+id.slice(4));return;}
@@ -2267,7 +2303,7 @@ export function debug(){
   return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),headW:w(S.renderer.xr.isPresenting?S.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()):S.camera.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
-    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',espText:S.espText||'',watch:S.api.gm.watch?S.api.gm.watch.kind:'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
+    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',ecFree:!!S.ecFree,espText:S.espText||'',watch:S.api.gm.watch?S.api.gm.watch.kind:'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
 }
 /* Tests : le nombre d'images dessinées depuis l'entrée en VR. */
 export function frames(){return S?S.frames||0:0;}
