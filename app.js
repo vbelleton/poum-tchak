@@ -5647,7 +5647,7 @@ const ROCK={poum:[0,8],tchak:[4,12],tss:EVEN16};
 const BOUCLE_MOTS={tsoum:['poum','tss'],ts:['tss'],tsah:['tchak','tss'],pschoum:['psch','poum'],toum:['poum'],tah:['tchak'],poum:['poum'],tchak:['tchak'],dim:['tim'],dam:['doum'],doum:['toum']};
 const VR_BOUCLES=[
   ['c1','Tsoum ts tsah (boucle)',['tsoum ts tsah ts tsoum ts tsah pschoum ts tsoum tsah ts']],
-  ['c2','Deux mains : poum tchak et les toms',['poum tchak poum tchak','dim dim dam dam dam dam doum doum doum']],
+  ['c2','Deux mains : poum tchak et les toms',['poum tchak poum tchak','dim dim dim dam dam dam doum doum doum']],
   ['c3','Contretemps : tsoum tsah ts toum',['tsoum tsah ts toum tsah tsoum tsah toum ts toum tsah']],
   ['c4','Tsoum tsoum tsah (boucle)',['tsoum tsoum tsah tsoum tah tsoum tah tsoum tsah ts']]
 ];
