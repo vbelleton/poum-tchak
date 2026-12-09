@@ -854,6 +854,8 @@ function buildWorld(){
       g.add(stand);P.stand=stand;
     }
     g.add(mesh);
+    /* la cloche de la ride, au centre : frappée, elle sonne à part */
+    if(P.id==='ding'){const bell=new THREE.Mesh(new THREE.SphereGeometry(P.r*0.3,24,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0xC9A23A,metalness:0.8,roughness:0.3}));bell.scale.y=0.35;bell.position.y=0.018;g.add(bell);P._bell=bell;}
     /* le mot du pad (poum, tchak…), posé derrière lui, tourné vers le joueur */
     const lab=panel(0.26,0.08,600);
     drawPanel(lab,[{t:S.api.word(P.id),size:4.6,color:COL[P.id],weight:800}],{bg:false});
@@ -1228,6 +1230,9 @@ function strike(p,at,force){
   p.hitT=performance.now();
   const {api}=S;
   if(!api.gm.on)check(p);
+  /* la ride : cloche au centre, bord sur le pourtour, corps entre les deux */
+  if(p.P.id==='ding'&&api.zone&&p._d!=null)api.zone('ding',p._d<0.3?'cloche':p._d>0.8?'bord':'corps');
+  p._d=null;
   if(api.gm.on&&S.active.has(p.P.lane))api.hit(p.P.lane,at);
   else api.play(p.P.id,Math.max(0.3,Math.min(1.2,force)));
 }
@@ -1289,6 +1294,8 @@ function owner(x,z,at,y){
     else if(d<sd){sd=d;sec=p;}
   }
   if(bd>HIT_R)return null;
+  /* la distance au centre, en rayons : elle dit la zone touchée (voir strike) */
+  best._d=bd;if(sec)sec._d=sd;
   if(sec&&sd<=HIT_R&&sd<=bd*AMBIG&&at!=null&&S.api.gm.on&&S.api.expects){
     const a=S.active.has(best.P.lane)&&S.api.expects(best.P.lane,at),b=S.active.has(sec.P.lane)&&S.api.expects(sec.P.lane,at);
     if(b&&!a){S.swapped=(S.swapped||0)+1;return sec;}
