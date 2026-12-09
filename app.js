@@ -33,8 +33,8 @@ const WORD_RE=/^[a-zà-ÿœ'’]+$/i;
 /* Dictionnaire : une liste d'entrées {w, ids, src}. Pour un même groupe de fûts,
    la première entrée est le mot principal, les suivantes sont des synonymes. */
 const COMBOS_DEFAULT={
-  'poum+tchak':'pak','poum+doum':'vroum','poum+toum':'groum','poum+tss':'pouts','poum+tchaa':'pchaa','poum+psch':'pouch',
-  'tchak+doum':'tchoum','tchak+toum':'tchroum','tchak+tss':'tchats','tchak+tchaa':'tchaak','tchak+psch':'pschak',
+  'poum+tchak':'pak','poum+doum':'vroum','poum+toum':'groum','poum+tss':'tsoum','poum+tchaa':'pchaa','poum+psch':'pschoum',
+  'tchak+doum':'tchoum','tchak+toum':'tchroum','tchak+tss':'tsah','tchak+tchaa':'tchaak','tchak+psch':'pschak',
   'doum+toum':'droum','doum+tss':'douts','doum+tchaa':'dchaa','doum+psch':'douch',
   'toum+tss':'touts','toum+tchaa':'tchaou','toum+psch':'touch',
   'tss+tchaa':'tsch','tss+psch':'psts','tchaa+psch':'pschaa',
@@ -43,20 +43,25 @@ const COMBOS_DEFAULT={
   'poum+pchi':'boutchi','tchak+pchi':'tchapchi',
   'poum+tchak+tss':'patch','poum+tchak+tchaa':'patchaa','poum+tchak+psch':'pouf','tchak+tss+psch':'pschats'
 };
+/* Les anciens mots des combinaisons qui ont changé de nom : ils se lisent toujours. */
+const COMBOS_OLD={pouts:'poum+tss',tchats:'tchak+tss',pouch:'poum+psch'};
+/* Version des mots : 2 = « toum » est la grosse caisse, « doum » le tom basse, « dam » le tom médium, « dim » le tom aigu. */
+const WORDS_V=2;
 function defaultEntries(){
   const s=(w,id,src)=>({w,ids:[id],src});
   return [
-    s('poum','poum','Usage français'),s('boum','poum','Beatbox (B)'),s('pum','poum',''),
-    s('tchak','tchak','Usage français'),s('tchac','tchak','Autre graphie'),s('tak','tchak','Darbouka'),s('tek','tchak','Darbouka'),
-    s('tim','tim','Plus aigu que doum'),
-    s('doum','doum','Darbouka (dum)'),s('dum','doum','Darbouka'),
-    s('toum','toum','Cours de batterie'),s('tom','toum','Tombak'),
+    s('poum','poum','Usage français'),s('boum','poum','Beatbox (B)'),s('pum','poum',''),s('toum','poum','Grosse caisse'),
+    s('tchak','tchak','Usage français'),s('tchac','tchak','Autre graphie'),s('tak','tchak','Darbouka'),s('tek','tchak','Darbouka'),s('tah','tchak','Caisse claire'),
+    s('dim','tim','Tom aigu'),s('tim','tim','Tom aigu (ancien mot)'),
+    s('dam','doum','Tom médium'),
+    s('doum','toum','Tom basse'),s('dum','toum','Darbouka'),s('tom','toum','Tombak'),
     s('tss','tss','Beatbox'),s('ts','tss','Beatbox'),
     s('tchaa','tchaa','Dérivé de tchak'),s('tcha','tchaa','Autre graphie'),s('tsss','tchaa','Beatbox'),
     s('psch','psch','Beatbox (psh)'),s('psh','psch','Beatbox'),s('crash','psch','Nom de la cymbale'),
     s('ding','ding','Le son de la ride'),s('ride','ding','Nom de la cymbale'),s('ting','ding','Cloche de la ride'),
     s('pchi','pchi','La splash : une crash courte'),s('splash','pchi','Nom de la cymbale'),s('tchi','pchi','Autre graphie'),
-    ...Object.entries(COMBOS_DEFAULT).map(([k,v])=>({w:v,ids:k.split('+'),src:"Mot de départ de l'appli"}))
+    ...Object.entries(COMBOS_DEFAULT).map(([k,v])=>({w:v,ids:k.split('+'),src:"Mot de départ de l'appli"})),
+    ...Object.entries(COMBOS_OLD).map(([w,k])=>({w,ids:k.split('+'),src:"Ancien mot de l'appli"}))
   ];
 }
 const keyOf=ids=>IDS.filter(id=>ids.includes(id)).join('+');
@@ -103,6 +108,28 @@ function sanitizeDict(raw){
     out.push(o);
   });
   return out.length?out:null;
+}
+
+/* Un dictionnaire gardé avant la version 2 des mots : « doum » (tom médium) devient « dam », « toum » (tom basse) devient « doum »,
+   puis arrivent « toum » (grosse caisse), « dim », « tah » et les mots des combinaisons. Ce qui était écrit garde son sens. */
+const WORDS_RENAME={doum:'dam',toum:'doum'};
+function renameWords(text){
+  return String(text).replace(/[A-Za-zÀ-ÿ]+/g,tk=>{const n=WORDS_RENAME[tk.toLowerCase()];if(!n)return tk;
+    return tk===tk.toUpperCase()&&tk!==tk.toLowerCase()?n.toUpperCase():n;});
+}
+function migrateWords(d){
+  const out=d.map(e=>WORDS_RENAME[e.w]?{...e,w:WORDS_RENAME[e.w]}:e);
+  const has=w=>out.some(e=>e.w===w);
+  /* un nouveau mot de départ : devant le mot principal de son groupe de fûts, ou à la fin */
+  const add=(w,ids,src)=>{
+    if(has(w))return;
+    const k=keyOf(ids),i=out.findIndex(e=>keyOf(e.ids)===k&&!e.plus);
+    const e={w,ids,src};
+    if(i>=0&&ids.length>1)out.splice(i,0,e);else out.push(e);
+  };
+  add('toum',['poum'],'Grosse caisse');add('dim',['tim'],'Tom aigu');add('tah',['tchak'],'Caisse claire');
+  Object.entries(COMBOS_DEFAULT).forEach(([k,w])=>{if(k==='poum+tss'||k==='tchak+tss'||k==='poum+psch')add(w,k.split('+'),"Mot de départ de l'appli");});
+  return out;
 }
 
 const LV={1:'faible',2:'normal',3:'fort'};
@@ -746,7 +773,7 @@ function saveStore(){
   if(window.__bkDone)return; // une sauvegarde vient d'être restaurée : ne pas l'écraser avant le redémarrage
   try{
     const m=M();
-    localStorage.setItem(STORE_KEY,JSON.stringify({v:3,entries:dict,bpm:state.bpm,meter:state.meter,swing:state.swing,
+    localStorage.setItem(STORE_KEY,JSON.stringify({v:3,wv:WORDS_V,entries:dict,bpm:state.bpm,meter:state.meter,swing:state.swing,
       click:state.click,solf:state.solf,pattern:state.pattern,brush:state.brush,ramp:state.ramp,sil:state.sil,sound:state.sound,tab:state.tab,kvl:state.kvl,
       grooves,cal,bars:state.bars.map(g=>packGrid(g,m))}));
   }catch(e){}
@@ -762,9 +789,9 @@ function loadStore(){
   if(!s||typeof s!=='object')return false;
   const d=sanitizeDict(s);
   if(d){
-    dict=d;
+    if(s.wv===WORDS_V)dict=d;else{dict=migrateWords(d);save();}
     /* un dictionnaire gardé avant l'arrivée du tom aigu : on lui donne son mot */
-    if(!dict.some(e=>keyOf(e.ids)==='tim')&&!dict.some(e=>e.w==='tim'))dict.push({w:'tim',ids:['tim'],src:'Plus aigu que doum'});
+    if(!dict.some(e=>keyOf(e.ids)==='tim')&&!dict.some(e=>e.w==='tim'))dict.push({w:'tim',ids:['tim'],src:'Tom aigu'});
     if(!dict.some(e=>keyOf(e.ids)==='ding')&&!dict.some(e=>e.w==='ding'))dict.push({w:'ding',ids:['ding'],src:'Le son de la ride'});
     if(!dict.some(e=>keyOf(e.ids)==='pchi')&&!dict.some(e=>e.w==='pchi'))dict.push({w:'pchi',ids:['pchi'],src:'La splash : une crash courte'});
   }
@@ -902,7 +929,7 @@ function loadKit(done){
   const fin=()=>{
     if(--left)return;
     if(bad&&!Object.keys(out).length){kitState='fail';if(done)done(false);return;}
-    kitBufs=out;kitState='ok';if(done)done(true);
+    kitBufs=out;kitState='ok';loadZones();if(done)done(true);
   };
   list.forEach(id=>{
     const b64=data[id];
@@ -953,25 +980,70 @@ function softVoice(id,t,k){
     case 'souffle':N(0.22,0.14,{bp:2200,q:0.4});return;
   }
 }
+/* ---------- Zones de frappe ----------
+   Un pad sonne autrement selon l'endroit où tombe la baguette. Prototype : la ride (corps, cloche au centre, bord).
+   Seul le son change : le coup compte toujours pour le pad. La zone est donnée juste avant le son (setZone),
+   par la batterie électronique (une note par zone), l'écran (où le doigt touche) ou le casque (où la baguette tombe).
+   Sons : Unruly Drums (CC0), 3 forces × 2 prises par zone, chargés à la demande depuis sons/zones/. */
+const ZONES={ding:['corps','cloche','bord']};
+const ZONE_DIR={ding:'ride'};
+const ZGAIN={ding:0.45};
+let zoneNext=null,zoneBufs=null,zoneState='';
+const zoneTurn={};
+function setZone(id,zone){zoneNext=ZONES[id]&&ZONES[id].includes(zone)?{id,zone,t:performance.now()}:null;}
+function takeZone(id){
+  const z=zoneNext;
+  if(!z||z.id!==id||performance.now()-z.t>150)return null;
+  zoneNext=null;return z.zone;
+}
+function loadZones(){
+  if(zoneState||!ctx||typeof fetch!=='function')return;
+  zoneState='load';
+  const out={},jobs=[];
+  for(const id in ZONES)for(const z of ZONES[id])for(const v of [1,2,3])for(const pr of ['a','b']){
+    const f='sons/zones/'+ZONE_DIR[id]+'/'+ZONE_DIR[id]+'-'+z+'-v'+v+'-'+pr+'.mp3';
+    jobs.push(fetch(f).then(r=>r.ok?r.arrayBuffer():Promise.reject())
+      .then(a=>new Promise((ok,ko)=>ctx.decodeAudioData(a,ok,ko)))
+      .then(b=>{out[id+'.'+z+'.'+v+pr]=b;}).catch(()=>{}));
+  }
+  Promise.all(jobs).then(()=>{zoneBufs=out;zoneState=Object.keys(out).length?'ok':'fail';});
+}
+/* la force choisit la couche (doux, moyen, fort) ; les deux prises alternent, pour éviter l'effet mitraillette */
+function zoneVoice(id,zone,t,k){
+  if(!zoneBufs){loadZones();return false;}
+  const v=k<0.55?1:k<0.95?2:3,n=zoneTurn[id]=(zoneTurn[id]||0)+1;
+  const b=zoneBufs[id+'.'+zone+'.'+v+(n%2?'a':'b')]||zoneBufs[id+'.'+zone+'.'+v+'a'];
+  if(!b)return false;
+  const o=(STYLE[state.sound]||{})[id]||{};
+  const s=ctx.createBufferSource();s.buffer=b;
+  const g=ctx.createGain();g.gain.value=ZGAIN[id]*(o.g||1)*(0.8+0.2*Math.min(1.3,k));
+  s.connect(g);g.connect(master);s.start(t);
+  return true;
+}
+window.__zones={get state(){return zoneState;},get count(){return zoneBufs?Object.keys(zoneBufs).length:0;},last:null};
 function voice(id,t,vel){
   if(!ctx)return;
   const k=vel==null?1:vel;
   if(SOFT[id]){softVoice(id,t,k);return;}
+  const zone=takeZone(id);
+  if(zone)window.__zones.last={id,zone,k};
   if(SAMPLED[state.sound]&&kitBufs&&(kitBufs[id]||id==='tim'&&kitBufs.doum)){
+    /* les balais du jazz gardent leur son ; la cloche et le bord n'existent qu'en baguette */
+    if(zone&&state.sound!=='jazz'&&zoneVoice(id,zone,t,k))return;
     sampleVoice(id,t,k);
     return;
   }
   synthVoice(id,t,k);
 }
 /* pour les tests : rend un son hors ligne (3 s) et donne sa crête et sa force par tranche de 0,25 s */
-window.__voiceRender=async(id,sound)=>{
+window.__voiceRender=async(id,sound,zone)=>{
   if(!ensureAudio())return null;
   const keep=[ctx,master,noiseBuf,state.sound];
   const sr=44100,oc=new OfflineAudioContext(1,sr*3,sr);
   ctx=oc;master=oc.createGain();master.gain.value=0.7;master.connect(oc.destination);
   noiseBuf=oc.createBuffer(1,sr,sr);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   if(sound)state.sound=sound;
-  try{voice(id,0,1);}finally{}
+  try{if(zone)setZone(id,zone);voice(id,0,1);}finally{}
   const buf=await oc.startRendering();
   [ctx,master,noiseBuf,state.sound]=keep;
   const x=buf.getChannelData(0);let peak=0;const env=[];
@@ -1604,6 +1676,7 @@ PAD_ORDER.forEach(id=>{
     e.preventDefault();
     if(b.releasePointerCapture&&b.hasPointerCapture&&b.hasPointerCapture(e.pointerId))b.releasePointerCapture(e.pointerId);
     downPtr.add(e.pointerId);
+    if(ZONES[id]&&kvPads.classList.contains('l-kit'))setZone(id,padZone(b,e));
     padHit(id);
   });
   /* Un doigt qui glisse d'un pad à l'autre frappe le nouveau pad. Sur un écran tactile,
@@ -1614,6 +1687,13 @@ PAD_ORDER.forEach(id=>{
   b.addEventListener('contextmenu',e=>e.preventDefault());
   kvPads.appendChild(b);padEls[id]=b;
 });
+/* Où le doigt touche la cymbale dessinée : au centre la cloche, sur le pourtour le bord, ailleurs le corps. */
+function padZone(b,e){
+  const r=b.getBoundingClientRect(),R=Math.min(r.width,r.height)/2;
+  if(!R)return 'corps';
+  const d=Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2))/R;
+  return d<0.3?'cloche':d>0.8?'bord':'corps';
+}
 function refreshPads(){
   PAD_ORDER.forEach(id=>{
     const d=DRUMS.find(x=>x.id===id);
@@ -2069,6 +2149,9 @@ const GM_DRUM={35:'poum',36:'poum',37:'tchak',38:'tchak',39:'tchak',40:'tchak',
   42:'tss',44:'tss',22:'tss',51:'ding',59:'ding',53:'ding',46:'tchaa',26:'tchaa',
   48:'tim',50:'tim',47:'doum',45:'doum',43:'toum',41:'toum',58:'toum',
   49:'psch',57:'psch',55:'pchi',52:'psch',27:'psch'};
+/* les zones que la batterie électronique distingue : ride 51 = corps, 53 = cloche, 59 = bord */
+const GM_ZONE={51:'corps',53:'cloche',59:'bord'};
+function midiZone(note){const id=GM_DRUM[note];if(id&&GM_ZONE[note])setZone(id,GM_ZONE[note]);}
 const midiHitsT=[];
 function midiTempo(t){
   midiHitsT.push(t);while(midiHitsT.length>16)midiHitsT.shift();
@@ -2206,12 +2289,12 @@ $('#chalBtn').addEventListener('click',()=>{
    Au tempo : chaque mot dure une croche, avec le clic ; « . » est une croche de silence. */
 const EC_KEY='poumtchak.ecrit';
 /* Les mots du mode, en plus du dictionnaire : « ts » (charley) et « oum » / « ah » se disent ensemble. */
-const EC_WORDS={tsoum:['poum','tss'],tsah:['tchak','tss'],ts:['tss'],pschoum:['psch','poum']};
+const EC_WORDS={ts:['tss']};
 const EC_DEFAULT='tsoum ts tsah ts tsoum ts tsah pschoum ts tsoum tsah ts';
 const EC_GROUP=0.12,EC_MAX=256;
 const ec={text:EC_DEFAULT,rh:'libre',toks:[],res:[],i:0,pend:null,pendT:0,times:[],run:null,raf:0,compose:false,cmp:null,cmpT:0,done:false,last:null};
-try{const o=JSON.parse(localStorage.getItem(EC_KEY)||'null');if(o){if(typeof o.text==='string')ec.text=o.text.slice(0,4000);if(o.rh==='tempo')ec.rh='tempo';}}catch(e){}
-const ecSave=()=>{try{localStorage.setItem(EC_KEY,JSON.stringify({text:ec.text,rh:ec.rh}));}catch(e){}};
+try{const o=JSON.parse(localStorage.getItem(EC_KEY)||'null');if(o){if(typeof o.text==='string')ec.text=(o.wv===WORDS_V?o.text:renameWords(o.text)).slice(0,4000);if(o.rh==='tempo')ec.rh='tempo';}}catch(e){}
+const ecSave=()=>{try{localStorage.setItem(EC_KEY,JSON.stringify({text:ec.text,rh:ec.rh,wv:WORDS_V}));}catch(e){}};
 function ecParse(text){
   const idx=wordIndex(dict),toks=[],bad=[];
   const look=w=>idx.get(w)||EC_WORDS[w]||null;
@@ -2226,7 +2309,7 @@ function ecParse(text){
 }
 /* Un mot inconnu : l'appli propose des fûts, d'abord en le découpant en mots connus (« tsoumah » = tsoum + ah…),
    sinon d'après ses sons. Ce n'est qu'une proposition : le mot n'est gardé que si tu le valides. */
-const EC_SOUNDS=[[/ps?ch|psh|crash/,'psch'],[/ding|ring|ride|ting/,'ding'],[/pchi|splash/,'pchi'],[/tim/,'tim'],[/doum|dum/,'doum'],[/toum|tom/,'toum'],
+const EC_SOUNDS=[[/ps?ch|psh|crash/,'psch'],[/ding|ring|ride|ting/,'ding'],[/pchi|splash/,'pchi'],[/tim|dim/,'tim'],[/dam/,'doum'],[/doum|dum|tom/,'toum'],
   [/tchaa|tsss|ouvert/,'tchaa'],[/ts|tss|tch(?!a)/,'tss'],[/ah|ak|ac|tak|tek|pa|ka|clap/,'tchak'],[/oum|oom|boum|bou|pou|^b|^p(?!s)|um$/,'poum']];
 function ecGuess(w){
   const idx=wordIndex(dict),look=x=>idx.get(x)||EC_WORDS[x]||null;
@@ -3841,7 +3924,7 @@ const GM_ECHO_SONG={toujours:'Toujours',premier:'1er passage',jamais:'Jamais'};
 const GM_ECHO_SONG_HINT={toujours:'Le chant continue de jouer pendant que tu rejoues : tu le suis, batterie d\'origine comprise.',premier:'Le chant joue sur ton premier passage, puis se tait : le second se fait de mémoire.',jamais:'Seul le clic t\'accompagne : tout est de mémoire.'};
 const GM_CK_STEP=4,GM_RATE_MIN=0.7,GM_RATE_FF=2;
 const GM_HOW={
-  couloirs:['Des notes descendent dans quatre colonnes : poum, tchak, tss, doum.','Tape la bonne colonne à l\'instant où la note touche la ligne blanche. Au clavier : D, F, J, K.','Taper trop ou rater vide la jauge du haut. Quand elle est vide, la partie s\'arrête, et tu peux la reprendre au dernier point de contrôle.'],
+  couloirs:['Des notes descendent dans quatre colonnes : poum, tchak, tss et les toms.','Tape la bonne colonne à l\'instant où la note touche la ligne blanche. Au clavier : D, F, J, K.','Taper trop ou rater vide la jauge du haut. Quand elle est vide, la partie s\'arrête, et tu peux la reprendre au dernier point de contrôle.'],
   rebonds:['Une balle saute de tuile en tuile : poum à gauche, tchak à droite.','Glisser : touche la prochaine tuile (ou glisse le doigt de son côté), la balle y va tout de suite et le coup sonne tout seul. Incliner : pareil en penchant le téléphone. Frapper : tape à gauche ou à droite au bon moment.','Chaque tuile ratée vide la jauge. Quand elle est vide, la balle tombe, et tu peux reprendre au dernier point de contrôle.'],
   orbite:['Le point blanc tourne autour du soleil : un tour complet dure une mesure.','Les ronds posés sur le cercle sont des lunes. La prochaine à toucher est entourée de blanc.','Tape n\'importe où sur l\'écran à l\'instant où le point arrive dessus. Pas besoin de viser : un seul bouton, c\'est l\'écran entier.','Peu : 4 lunes par tour, une par temps. Moyen : 8. Beaucoup : 16. Commence par Peu, en écoutant le chant : les lunes tombent sur ses temps.'],
   ecoute:['Écoute : un petit motif du chant passe deux fois, avec le clic. Sur Peu et Moyen, il est aussi dessiné.','À toi : après quatre clics, rejoue-le deux fois de suite, de mémoire. Sur Peu, tape n\'importe où : seul le rythme compte. Sur Moyen et Beaucoup, poum à gauche, tchak à droite.','Rien n\'est dessiné pendant que tu joues, et c\'est voulu. Sur un chant, il continue de jouer pour t\'aider (réglable : seulement au 1er passage, ou jamais). À la fin de la manche, le bilan compare : rond creux, ce qu\'il fallait jouer ; rond plein, ce que tu as joué.','À partir de la 4e manche, le clic se coupe sur certaines mesures : garde le tempo dans ta tête. Tu peux le laisser avec « Toujours là ».']
@@ -4233,7 +4316,7 @@ const acHitT={};
 function acMidiHit(e){
   const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
   const id=GM_DRUM[nt];if(!id)return;
-  ensureAudio();voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
+  ensureAudio();midiZone(nt);voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
   const c=acPadsEl.querySelector('[data-id="'+id+'"]');
   if(c){c.classList.add('hit');clearTimeout(acHitT[id]);acHitT[id]=setTimeout(()=>c.classList.remove('hit'),180);}
   $('#acMidiVel').style.width=Math.round(100*v/127)+'%';
@@ -5641,6 +5724,28 @@ let vrExoCfg={id:'b1',rep:4};
 try{const v=JSON.parse(localStorage.getItem(VR_EXO_KEY)||'null');if(v&&typeof v.id==='string')vrExoCfg={id:v.id,rep:[2,4,8].includes(v.rep)?v.rep:4};}catch(e){}
 const X44=spec=>mk(METERS['44'],spec);
 const ROCK={poum:[0,8],tchak:[4,12],tss:EVEN16};
+/* Les exercices de Victor, écrits en mots : chaque mot est une croche, et la boucle recommence au premier mot.
+   Les mots sont ceux de l'appli (tsoum = grosse caisse + charley, tsah = caisse claire + charley, pschoum = crash + grosse caisse,
+   toum = grosse caisse, tah = caisse claire, dim / dam / doum = tom aigu / médium / basse). Deux lignes = deux mains en parallèle. */
+const BOUCLE_MOTS={tsoum:['poum','tss'],ts:['tss'],tsah:['tchak','tss'],pschoum:['psch','poum'],toum:['poum'],tah:['tchak'],poum:['poum'],tchak:['tchak'],dim:['tim'],dam:['doum'],doum:['toum']};
+const VR_BOUCLES=[
+  ['c1','Tsoum ts tsah (boucle)',['tsoum ts tsah ts tsoum ts tsah pschoum ts tsoum tsah ts']],
+  ['c2','Deux mains : poum tchak et les toms',['poum tchak poum tchak','dim dim dim dam dam dam doum doum doum']],
+  ['c3','Contretemps : tsoum tsah ts toum',['tsoum tsah ts toum tsah tsoum tsah toum ts toum tsah']],
+  ['c4','Tsoum tsoum tsah (boucle)',['tsoum tsoum tsah tsoum tah tsoum tah tsoum tsah ts']]
+];
+/* chaque ligne se répète en boucle ; la mesure revient au départ quand toutes les lignes retombent ensemble */
+function boucleBars(voix){
+  const L=voix.map(s=>s.split(/\s+/).filter(Boolean));
+  const g=(x,y)=>y?g(y,x%y):x,lcm=(x,y)=>x*y/g(x,y);
+  const n=L.reduce((t,l)=>lcm(t,l.length),8),bars=[];
+  for(let b=0;b<n/8;b++){
+    const spec={};
+    for(let i=0;i<8;i++)L.forEach(l=>(BOUCLE_MOTS[l[(b*8+i)%l.length]]||[]).forEach(id=>{(spec[id]=spec[id]||[]);if(!spec[id].includes(i*2))spec[id].push(i*2);}));
+    bars.push(X44(spec));
+  }
+  return bars;
+}
 const VR_EXOS=[
   {id:'b1',label:'Poum et tchak',bars:[X44({poum:[0,8],tchak:[4,12]})]},
   {id:'b2',label:'Croches au charley',bars:[X44({tss:EVEN16})]},
@@ -5650,6 +5755,7 @@ const VR_EXOS=[
   {id:'b6',label:'Les toms descendent',bars:[X44({tchak:[0,2],tim:[4,6],doum:[8,10],toum:[12],poum:[12]})]},
   {id:'b7',label:'Rythme puis roulement',bars:[X44(ROCK),X44({poum:[0],tss:[0,2],tim:[4,6],doum:[8,10],toum:[12,14]})]},
   {id:'b8',label:'Crash, puis le rythme',bars:[X44({psch:[0],poum:[0,8],tchak:[4,12],tss:[2,4,6,8,10,12,14]}),X44(ROCK)]},
+  ...VR_BOUCLES.map(([id,label,voix])=>({id,label,bars:boucleBars(voix)})),
   {id:'r1',label:'Au hasard · facile',rand:1},
   {id:'r2',label:'Au hasard · moyen',rand:2},
   {id:'r3',label:'Au hasard · difficile',rand:3}
@@ -5841,6 +5947,8 @@ const vrApi={
   /* même règle qu'une frappe sur l'écran (gmEventAt) : l'horloge du son moins le temps écoulé depuis le geste */
   atPerf(ms){return gmToGame(ctx.currentTime-Math.max(-0.05,Math.min(0.15,(performance.now()-ms)/1000))-latency());},
   hit:(lane,at)=>gmHit(lane,at,true),
+  /* où la baguette est tombée sur le pad (la ride : corps, cloche, bord), juste avant le coup */
+  zone:(id,z)=>setZone(id,z),
   play:(id,v)=>{if(ensureAudio())voice(id,ctx.currentTime,v||1);recHit(id,v);},
   rec:()=>!!vrRec,
   recToggle:()=>vrRec?recStop():recStart(),
@@ -6618,7 +6726,7 @@ function trGrid(){
 function trMidi(e){
   const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
   const id=GM_DRUM[nt];if(!id||!tr.me||!tr.me[id])return;
-  tr.me[id][tr.step]=1;tr.res=null;
+  tr.me[id][tr.step]=1;tr.res=null;midiZone(nt);
   if(ensureAudio())voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
   trDraw();
 }
@@ -6867,7 +6975,7 @@ const PC_CH=[
   {t:'Poum-tchak',d:'Grosse caisse et caisse claire : le cœur de tous les rythmes.',sk:['Poum sur 1 et 3, tchak sur 2 et 4','Rejouer un motif entendu','Lire une consigne simple']},
   {t:'Les croches',d:'Deux coups par temps : « ti-ti », « 1 et ».',sk:['Deux coups par temps','Une main garde le temps, l\'autre double','Le charley en croches']},
   {t:'Premier vrai rythme',d:'Charley, grosse caisse et caisse claire ensemble.',sk:['Le rythme rock complet','Le garder longtemps','Le rejouer d\'oreille']},
-  {t:'Lire',d:'Comprendre la consigne du prof et la jouer.',sk:['Les mots du charley','Les mots fondus : « pouts », « tchats »']},
+  {t:'Lire',d:'Comprendre la consigne du prof et la jouer.',sk:['Les mots du charley','Les mots fondus : « tsoum », « tsah »']},
   {t:'Triolets et shuffle',d:'Trois coups égaux par temps : « tri-o-let ».',sk:['Trois coups par temps','Le shuffle qui balance']},
   {t:'Doubles croches',d:'Quatre coups par temps : « ti-ri-ti-ri ».',sk:['Quatre coups par temps','Croches contre doubles','Funk et disco']},
   {t:'Toms et roulements',d:'Faire le tour de la batterie.',sk:['Lire les toms et le crash','Les petits roulements']},
@@ -6899,7 +7007,7 @@ const PC_STEPS=[
   PJ('c3j',3,'couloirs','rock','difficile',85,'Le rythme rock, un peu plus vite. Garde le charley régulier.'),
   PJ('c3e',3,'ecoute','rock','difficile',80,'Écoute et rejoue le rythme rock.'),
   PJ('c3b',3,'couloirs','rock','difficile',90,'Le boss : le rythme rock complet, toutes les notes.',1),
-  PT('t2',4,2,'Le charley arrive, et avec lui les mots fondus : « pouts », « tchats ».'),
+  PT('t2',4,2,'Le charley arrive, et avec lui les mots fondus : « tsoum », « tsah ».'),
   PT('c4b',4,2,'Le boss : 5 consignes justes du premier coup.',5,1),
   PM('d3',5,-1,3,45,'Trois coups bien égaux par temps : « tri-o-let ». Ne te presse pas sur le dernier.'),
   PM('g3',5,3,-1,45,'Les triolets à la main gauche.'),
@@ -7465,11 +7573,11 @@ function entryRow(e,i,showIds){
   return row;
 }
 const REF={
-  poum:{txt:'Coup grave et plein, le temps fort de « poum-tchak ».',src:[['Usage français','poum-tchak'],['Darbouka','dum'],['Tombak','tom'],['Taiko','don'],['Beatbox','B']]},
+  poum:{txt:'Coup grave et plein, le temps fort de « poum-tchak ». Se dit aussi « toum ».',src:[['Usage français','poum-tchak'],['Cours de batterie','toum'],['Taiko','don'],['Beatbox','B']]},
   tchak:{txt:'Coup sec et brillant, le contretemps de « poum-tchak ».',src:[['Usage français','poum-tchak'],['Darbouka','tek'],['Tombak','bak'],['Beatbox','Pf']]},
-  tim:{txt:'Le i rend le son plus aigu que doum et toum : le petit tom, en haut à gauche de la grosse caisse.',src:[['Voyelle aiguë','i'],['Darbouka','tek (aigu)']]},
-  doum:{txt:'Même famille grave que poum, joué au centre de la peau. Attribué ici au tom médium.',src:[['Darbouka','dum'],['Taiko','don']]},
-  toum:{txt:'Mot venu de ton cours. Son rond et grave, attribué ici au tom basse (à ajuster).',src:[['Tombak','tom'],['Cours de batterie','toum']]},
+  tim:{txt:'Le i rend le son plus aigu que dam et doum : le petit tom, en haut à gauche de la grosse caisse.',src:[['Voyelle aiguë','i'],['Darbouka','tek (aigu)']]},
+  doum:{txt:'Le tom médium s\'écrit « dam » : un son rond entre le petit tom et le tom basse.',src:[['Taiko','don']]},
+  toum:{txt:'Le tom basse s\'écrit « doum » : un son rond et grave, tout à droite.',src:[['Darbouka','dum'],['Tombak','tom']]},
   tss:{txt:'Bruit court et aigu du charleston fermé.',src:[['Beatbox','ts / tss']]},
   tchaa:{txt:'Un tss qui dure : le charleston ouvert.',src:[['Beatbox','tsss']]},
   psch:{txt:'Souffle large qui s\'éteint : la crash.',src:[['Beatbox','psh / kssh']]},
@@ -7545,7 +7653,7 @@ $('#comboAdd').addEventListener('click',()=>{
   dmsg('« '+word+' » ajouté pour '+ids.map(W).join(' + ')+'.',false,'combos');commit();
 });
 $('#dictExport').addEventListener('click',()=>{
-  const txt=JSON.stringify({app:'poum-tchak',entries:dict},null,1);
+  const txt=JSON.stringify({app:'poum-tchak',wv:WORDS_V,entries:dict},null,1);
   $('#dictJson').value=txt;
   if(navigator.clipboard&&navigator.clipboard.writeText){
     navigator.clipboard.writeText(txt).then(()=>dmsg('Dictionnaire copié.',false,'tools'),()=>dmsg('Dictionnaire affiché, copie-le depuis la zone de texte.',false,'tools'));
@@ -7554,7 +7662,8 @@ $('#dictExport').addEventListener('click',()=>{
 $('#dictImport').addEventListener('click',()=>{
   let raw=null;
   try{raw=JSON.parse($('#dictJson').value);}catch(e){dmsg('Ce texte n\'est pas un dictionnaire valide.',true,'tools');return;}
-  const d=sanitizeDict(raw);
+  let d=sanitizeDict(raw);
+  if(d&&raw.wv!==WORDS_V)d=migrateWords(d);
   if(!d){dmsg('Aucun mot lisible dans ce texte.',true,'tools');return;}
   dict=d;dmsg('Dictionnaire chargé : '+d.length+' mots.',false,'tools');commit();
 });

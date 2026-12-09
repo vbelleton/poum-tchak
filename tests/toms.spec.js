@@ -33,7 +33,7 @@ test('un rythme gardé avant le tom aigu (7 lignes) se lit toujours', async ({ p
   await expect(page.locator('#grid .cell[data-id="tim"].on')).toHaveCount(0);
   // l'ancien dictionnaire reçoit le mot du tom aigu (gardé à la prochaine modification)
   await cellule(page, 'tss', 1).click();
-  await expect.poll(async () => ((await memoire(page)).entries || []).some((e) => e.w === 'tim')).toBe(true);
+  await expect.poll(async () => ((await memoire(page)).entries || []).some((e) => e.w === 'dim')).toBe(true);
   // l'exercice gardé pour le casque est toujours là
   await rubrique(page, 'Mots');
   await expect(page.locator('#exoList')).toContainText('Vieux');
