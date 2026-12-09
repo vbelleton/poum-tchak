@@ -3,6 +3,7 @@
   "private": true,
   "description": "Tests de l'interface de Poum Tchak",
   "scripts": {
+    "build": "node -e \"console.log('Site statique : rien à compiler')\"",
     "test": "playwright test",
     "test:rapide": "playwright test --grep-invert @lent",
     "test:iphone": "playwright test --project=iphone"

@@ -23,3 +23,14 @@ grosse caisse Unruly (kick 20", micros dedans et dehors mélangés), caisse clai
 toms Swirly (très aigu, médium grave, basse), charleston fermé et ouvert, crash, ride et splash Swirly.
 
 Seules la ride et la batterie principale sont branchées pour l'instant. Les autres sont prêtes pour une prochaine version (rimshot, cerclage, accessoires).
+
+## Sons par zone
+
+`zones/ride/` : ride 20" d'**Unruly Drums** (v1.1.00, licence CC0, `LICENSE-Unruly-CC0.txt`), micro de près,
+fichiers `ride_bow` (corps), `ride_bell` (cloche) et `ride_edge` (bord).
+
+Nom : `ride-<zone>-<intensité>-<prise>.mp3`. Intensités : `v1` faible, `v2` moyenne, `v3` forte
+(couches 2, 5 et 8 sur 8 pour le corps ; 2, 4 et 6 sur 6 pour la cloche et le bord). Prises : `a` et `b` (rr1, rr2).
+
+Mono, 44,1 kHz, 2,5 s avec un fondu de sortie de 0,5 s. Le coup le plus fort de chaque zone est à −3 dBFS de crête,
+et l'écart entre les intensités est gardé tel qu'enregistré. Ces sons ne sont pas encore branchés dans l'appli.
