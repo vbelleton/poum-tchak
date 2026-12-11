@@ -617,6 +617,11 @@
     <p class="hint">Tu as une batterie électronique ? Branche-la au téléphone avec un câble USB, puis allume ce bouton : il vaut pour toute l'appli (jeux, boucle, mains). Sur iPhone, il faut ouvrir l'appli dans le navigateur gratuit « Web MIDI Browser ».</p>
     <div class="row"><button type="button" class="tog" id="rgMidi" aria-pressed="false">Ma batterie électronique</button></div>
     <p class="hint" id="rgMidiMsg" role="status" aria-live="polite"></p>
+    <h3 class="rg-h">Batterie branchée sur un autre appareil</h3>
+    <p class="hint">Pour le casque VR : le Meta Quest coupe son son quand on y branche la batterie. Branche-la plutôt sur l'ordinateur, ouvre Poum Tchak dans Chrome et appuie sur « Partager ma batterie ». Puis, dans le casque, tape le code affiché et appuie sur « Relier ». Les coups passent par le Wi-Fi de la maison.</p>
+    <div class="row"><button type="button" class="tog" id="rlShare" aria-pressed="false">Partager ma batterie</button></div>
+    <div class="row"><input id="rlCode" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="Code à 6 chiffres" aria-label="Code du relais" style="width:11em;font-size:1.1em;letter-spacing:.15em"><button type="button" class="tog" id="rlJoin" aria-pressed="false">Relier</button></div>
+    <p class="hint" id="rlMsg" role="status" aria-live="polite"></p>
     <h3 class="rg-h">Mode simple</h3>
     <p class="hint">Cache ce qui sert moins : il reste Jouer, Apprendre pas à pas (le parcours) et les Réglages. Tu peux le couper à tout moment.</p>
     <div class="row"><button type="button" class="tog" id="rgSimple" aria-pressed="false">Mode simple</button></div>
