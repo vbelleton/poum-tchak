@@ -798,6 +798,8 @@ export async function enter(api,{preview=false,autostart=null}={}){
   api.setVR(true);
   /* lancé depuis le parcours : la leçon démarre dès que la batterie est placée */
   S.auto=autostart;
+  /* Tchaki, la mascotte du parcours, dessinée dans le menu */
+  if(api.tchaki){const im=new Image();im.onload=()=>{if(S&&S.menu)S.menu.key=null;};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(api.tchaki.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ').replace('width="44" height="44"','width="256" height="256"'));S.tchaki=im;}
   renderer.setAnimationLoop(loop);
   return true;
 }
@@ -1707,6 +1709,10 @@ function finished(){
   const p=S.api.pct(),fell=gm.gauge<=0;
   const pn=S.api.plNow&&S.api.plNow();if(pn&&pn.next)S.focus='plnext';
   S.autoNext=0;
+  /* leçon du parcours : le bilan façon Duolingo, puis la suite sans enlever le casque */
+  const pe=S.api.pcEnd&&S.api.pcEnd();
+  if(pe){S.pcE=pe;S.sub='pcend';S.focus=pe.sug.vr?'pcnext':'pcpath';}
+  else if(S.api.pcActive&&S.api.pcActive()&&!gm.ended){S.sub='parcours';S.pcCh=null;S.pcSel=null;pcData();S.focus='pcgo';}
   S.result={hands:S.api.hands?S.api.hands():null,p,stars:fell?0:S.api.stars(p),pts:sc.pts,fell,best:sc.best,n:sc.perfect+sc.good+sc.approx,miss:sc.miss,extra:sc.extra,quit:!fell&&!gm.ended};
   S.hist=S.result.quit||!S.api.history?null:S.api.history();
   /* playlist : le chant suivant part tout seul après quelques secondes (n'importe quel bouton du menu l'annule) */
@@ -1890,7 +1896,7 @@ const qFold=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]
 const KICKS={gachette:'Gâchette',auto:'Automatique',tete:'Hoche la tête'};
 const KICK_HINT={gachette:'Gâchette d\'une main (ou la pédale MIDI)',auto:'La grosse caisse joue toute seule : tu la vois arriver, sans pénalité si tu ne la joues pas',tete:'Un petit coup de tête vers le bas = grosse caisse'};
 function menuMode(){const gm=S.api.gm;return gm.on?(S.paused?'pause':null):S.mini?'mini':S.sub||'main';}
-function subBack(){if(S.sub==='vraie'){const cal=S.cal2;S.cal2=null;S.sub='kit';S.focus='vraiemenu';S.msg='';if(cal&&Object.keys(cal).length){applyLayout();replace();}return;}if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
+function subBack(){if(S.sub==='parcours'||S.sub==='pcend'){S.sub=false;S.pcE=null;S.result=null;S.api.pcLeave&&S.api.pcLeave();S.focus='pcmenu';return;}if(S.sub==='vraie'){const cal=S.cal2;S.cal2=null;S.sub='kit';S.focus='vraiemenu';S.msg='';if(cal&&Object.keys(cal).length){applyLayout();replace();}return;}if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
 function menuItems(mode){
   const {api}=S,it=[];
   if(mode==='mini'){it.push({id:'open',x:MW/2-16,y:MH-14,w:32,h:10,txt:'☰ Menu',big:true});return it;}
@@ -1913,6 +1919,8 @@ function menuItems(mode){
     }
     return it;
   }
+  if(mode==='parcours')return pcItems();
+  if(mode==='pcend')return pcEndItems();
   const o=api.opts(),src=api.sources(),i=Math.max(0,src.findIndex(x=>x.id===o.rh));
   const cur=src[i]||{label:'—'};
   const H=6.6;
@@ -2091,11 +2099,50 @@ function menuItems(mode){
     it.push({id:'watch',x:x0,y:88,w,h:8,txt:pn?'Regarder':'Regarder l\'Esprit'});
     it.push({id:'explain',x:x0+w+1.5,y:88,w,h:8,txt:pn?'Explique':'L\'Esprit explique',dim:!ce,big:ce&&!!S.result&&!S.result.quit});
   }
+  if(api.pcPath)it.push({id:'pcmenu',x:5,y:76,w:23,h:10,txt:'🚩 Parcours',on:true});
   it.push({id:'mini',x:MW-49,y:76,w:21,h:10,txt:'Masquer'});
   it.push({id:'quit',x:MW-27,y:76,w:21,h:10,txt:'Quitter'});
   return it;
 }
-const FOCUS0={vraie:'vfin',chants:'k:E',place:'back',main:'play',pause:'resume',mini:'open',kit:'back',mains:'mplay',exo:'explay',spin:'spinthumb'};
+/* Le Parcours dans le casque : le chemin d'un chapitre (nœuds en zigzag comme sur le téléphone),
+   la leçon choisie expliquée par Tchaki, puis « Commencer ». */
+const PC_ZZ=[0,10,16,10,0,-10,-16,-10];
+function pcData(){S.pcD=S.api.pcPath();if(S.pcCh==null){const c=S.pcD.ch.findIndex(c=>c.steps.some(x=>x.cur));S.pcCh=c<0?0:c;}return S.pcD;}
+function pcItems(){
+  const d=S.pcD||pcData(),it=[],nc=d.ch.length,ci=S.pcCh,c=d.ch[ci];
+  it.push({id:'pcch-',x:5,y:18,w:9,h:7,txt:'◀',dim:ci===0});
+  it.push({t:'val',x:15,y:18,w:62,h:7,txt:'Chapitre '+(ci+1)+'/'+nc+' · '+c.t});
+  it.push({id:'pcch+',x:78,y:18,w:9,h:7,txt:'▶',dim:ci===nc-1});
+  if(!c.steps.some(x=>x.id===S.pcSel))S.pcSel=(c.steps.find(x=>x.cur)||c.steps.find(x=>!x.done&&x.vr)||c.steps[0]).id;
+  c.steps.forEach((x,k)=>{
+    const st=x.done?'★'.repeat(x.stars)+'☆'.repeat(3-x.stars)+' ':'';
+    it.push({id:'pcs:'+x.id,x:16+PC_ZZ[k%PC_ZZ.length],y:28+k*8.4,w:50,h:7,
+      txt:(x.lock?'🔒':x.ico)+' '+st+x.n+'. '+x.t+(x.vr?'':' 📱'),on:x.id===S.pcSel,dim:!x.vr,cur:x.cur,done:x.done});
+  });
+  const x=c.steps.find(y=>y.id===S.pcSel);
+  it.push({t:'img',x:97,y:17,w:15,h:15});
+  it.push({t:'tip',x:84,y:34,w:36,h:38,txt:x?(x.boss?'Le boss du chapitre ! ':'')+x.t+(x.vr?' · '+x.bpm+' BPM':'')+'. '+(x.tip||'')+(x.vr?'':' Celle-ci se joue sur le téléphone.')+(x.lock?' Pas encore débloquée : tu peux l\'essayer quand même.':''):''});
+  it.push({id:'pcgo',x:84,y:74,w:35,h:10,txt:S.busy?'Chargement…':x&&x.done?'Rejouer ›':'Commencer ›',big:true,dim:!(x&&x.vr)});
+  it.push({id:'back',x:84,y:87,w:35,h:8,txt:'‹ Retour'});
+  return it;
+}
+function pcEndItems(){
+  const e=S.pcE,it=[];if(!e)return it;
+  it.push({t:'img',x:8,y:20,w:22,h:22});
+  it.push({t:'say',x:34,y:20,w:84,h:10,txt:e.fell?'La jauge s\'est vidée':'★'.repeat(e.stars)+'☆'.repeat(3-e.stars)+'   '+e.p+' %'+(e.xp?'   +'+e.xp+' points':'')});
+  it.push({t:'tip',x:34,y:33,w:84,h:10,txt:e.t+(e.ok?' : validée !':' : pas encore validée (il faut 50 %).')+(e.ok&&e.boss?' Boss battu, le chapitre suivant est ouvert !':'')+(e.streak?'  🔥 Série : '+e.streak+' jour'+(e.streak>1?'s':''):'')});
+  it.push({t:'tip',x:8,y:46,w:110,h:10,txt:e.why+' '+e.sug.t+(e.sug.vr?' · '+e.bpm+' BPM':' (sur le téléphone)'),c:'#7BE3A6'});
+  it.push({id:'pcnext',x:8,y:57,w:56,h:12,txt:S.busy?'Chargement…':'Continuer ›',big:true,dim:!e.sug.vr});
+  it.push({id:'pcagain',x:66,y:57,w:52,h:12,txt:'Rejouer ('+e.stBpm+' BPM)'});
+  it.push({id:'pcpath',x:8,y:72,w:56,h:9,txt:'🚩 Le chemin'});
+  it.push({id:'pcmain',x:66,y:72,w:52,h:9,txt:'Menu des chants'});
+  return it;
+}
+function pcLaunch(id,bpm){
+  const k=S.api.pcGo(id,bpm);if(!k){S.msg='Cette leçon se joue sur le téléphone.';return;}
+  S.sub=false;S.pcE=null;S.msg='';start(k==='mains');
+}
+const FOCUS0={parcours:'pcgo',pcend:'pcnext',vraie:'vfin',chants:'k:E',place:'back',main:'play',pause:'resume',mini:'open',kit:'back',mains:'mplay',exo:'explay',spin:'spinthumb'};
 function drawMenu(mode){
   const {api}=S,p=S.menu;
   S.items=menuItems(mode);
@@ -2108,6 +2155,15 @@ function drawMenu(mode){
     title='Drumstick Spin';
     status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:'Mets tes mains devant le casque, mains suivies activées',c:'#97A1B2'};
     foot=[{t:'Thumb Around : le pouce pivote, lâche la pince, puis rattrape',c:'#C9D1DC'}];
+  }
+  else if(mode==='parcours'){
+    const d=S.pcD;title='Parcours';
+    status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:'🔥 Série : '+d.streak+' jour'+(d.streak>1?'s':'')+'   ⭐ '+d.xp+' points   ·   '+d.ch[S.pcCh].d,c:'#97A1B2'};
+    foot=[{t:'Vise une leçon + gâchette, puis Commencer · 🖐 mains  🎮 jeu  👂 écoute  🏆 boss  📱 sur le téléphone',c:'#C9D1DC'}];
+  }
+  else if(mode==='pcend'){
+    title=S.pcE&&S.pcE.ok?'Bravo !':'On continue !';
+    foot=[{t:'Ta progression est la même sur le téléphone',c:'#C9D1DC'}];
   }
   else if(mode==='chants'){
     const n=(S.qList||[]).length;
@@ -2172,15 +2228,27 @@ function drawMenu(mode){
     const cxm=(b.x+b.w/2),cym=b.y+b.h/2;
     if(b.t==='lab'){cx.textAlign='left';text(b.txt,b.x,cym,3.2,'#97A1B2',700,b.w);cx.textAlign='center';continue;}
     if(b.t==='val'){text(b.txt,cxm,cym,3.2,'#E8ECF2',700,b.w-1);continue;}
+    if(b.t==='img'){if(S.tchaki&&S.tchaki.complete&&S.tchaki.naturalWidth)cx.drawImage(S.tchaki,b.x*k,b.y*k,b.w*k,b.h*k);continue;}
+    if(b.t==='tip'){wrapText(cx,b.txt,b.x,b.y,b.w,b.h,k,b.c);continue;}
     if(b.t==='say'){cx.fillStyle='#161B24';box(b.x,b.y,b.w,b.h,1.4);cx.fill();text(b.txt,cxm,cym+0.2,3.6,'#F2BB4A',800,b.w-2);continue;}
     const h=hov.includes(b.id),f=S.focus===b.id;
-    cx.fillStyle=b.dim?'#141922':b.big?(h||f?'#9BF0BF':'#7BE3A6'):b.on?'#2F4BD0':h?'#39414F':'#1D232E';
+    cx.fillStyle=b.dim?'#141922':b.big?(h||f?'#9BF0BF':'#7BE3A6'):b.on?'#2F4BD0':h?'#39414F':b.done?'#1E4632':'#1D232E';
     box(b.x,b.y,b.w,b.h,1.6);cx.fill();
-    cx.strokeStyle=h||f?'#FFFFFF':b.on?'#8D9CFF':'#39414F';cx.lineWidth=h||f?5:2;cx.stroke();
+    cx.strokeStyle=h||f?'#FFFFFF':b.cur?'#F2BB4A':b.on?'#8D9CFF':b.done?'#3E8F63':'#39414F';cx.lineWidth=h||f?5:2;cx.stroke();
     text(b.txt,cxm,cym+0.2,b.big?4.6:3.1,b.dim?'#5A6372':b.big?'#0B0E14':'#E8ECF2',b.big?800:700,b.w-1);
   }
   {const y0=mode==='pause'?(api.plNow&&api.plNow()?86:75):mode==='chants'?104:100;foot.forEach((f,j)=>text(f.t,MW/2,y0+j*5.5,2.8,f.c,600,MW-6));}
   p.tex.needsUpdate=true;
+}
+/* texte sur plusieurs lignes, à gauche, dans une boîte (unités du menu) */
+function wrapText(cx,t,x,y,w,h,k,c){
+  const size=3.1,lh=4.4;cx.font='600 '+size*k+'px '+FONT;cx.fillStyle=c||'#E8ECF2';cx.textAlign='left';cx.textBaseline='top';
+  const L=[];let cur='';
+  for(const wd of String(t).split(/\s+/)){const tr=cur?cur+' '+wd:wd;if(cx.measureText(tr).width>w*k&&cur){L.push(cur);cur=wd;}else cur=tr;}
+  if(cur)L.push(cur);
+  const max=Math.max(1,Math.floor(h/lh));
+  L.slice(0,max).forEach((l,j)=>cx.fillText(j===max-1&&L.length>max?l+'…':l,x*k,(y+j*lh)*k,w*k));
+  cx.textAlign='center';cx.textBaseline='middle';
 }
 /* Le stick (ou les flèches) déplace le bouton choisi : haut/bas d'une ligne, gauche/droite dans la ligne. */
 function menuMove(dx,dy){
@@ -2267,6 +2335,14 @@ function menuDo0(id){
     if(id==='plnext'?api.plGo():api.plBack()){const n=api.plNow();S.msg=n?'Chant '+(n.i+1)+'/'+n.n+' : '+n.title+' · touche Jouer pour le lancer':'';}
     return;
   }
+  if(id==='pcmenu'){S.sub='parcours';S.pcCh=null;pcData();S.focus='pcgo';S.msg='';S.result=null;return;}
+  if(id==='pcch-'||id==='pcch+'){const n=S.pcD.ch.length;S.pcCh=Math.max(0,Math.min(n-1,S.pcCh+(id==='pcch+'?1:-1)));S.pcSel=null;return;}
+  if(String(id).startsWith('pcs:')){S.pcSel=id.slice(4);S.msg='';return;}
+  if(id==='pcgo'){pcLaunch(S.pcSel);return;}
+  if(id==='pcnext'){const e=S.pcE;if(e&&e.sug.vr)pcLaunch(e.sug.id,e.bpm);return;}
+  if(id==='pcagain'){const e=S.pcE;if(e)pcLaunch(e.id,e.stBpm);return;}
+  if(id==='pcpath'){S.sub='parcours';S.pcE=null;S.pcCh=null;S.pcSel=null;pcData();S.result=null;S.focus='pcgo';return;}
+  if(id==='pcmain'){S.pcE=null;S.sub=false;S.result=null;api.pcLeave();S.focus='play';return;}
   if(id==='chantsmenu'){S.sub='chants';S.q='';S.qOff=0;S.focus='k:E';return;}
   if(id&&id.startsWith('k:')){S.q=((S.q||'')+id.slice(2)).slice(0,30);S.qOff=0;return;}
   if(id==='kdel'){S.q=(S.q||'').slice(0,-1);S.qOff=0;return;}
@@ -2437,6 +2513,7 @@ export function menuRelease(){if(S){S.ptrHeld=false;}}
 export function simDecor(o){if(S)S.decorForce=o||null;}
 export function menuPress(id){if(S&&S.menu.mesh.visible)menuDo(id);}
 export function simHover(id){if(S)S.hover.set('souris',id||null);}
+export function menuPng(){return S?S.menu.cv.toDataURL():null;} /* tests et captures */
 export function menuIds(){return S?S.items.filter(b=>b.id).map(b=>b.id):[];}
 
 /* Tests automatiques et aperçu : un coup de baguette simulé sur le pad d'un couloir,
@@ -2479,7 +2556,7 @@ export function debug(){
   return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),headW:w(S.renderer.xr.isPresenting?S.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()):S.camera.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
-    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background?S.scene.background.getHexString():'ar',vraie:realOn(),anchorAsk:!!S.anchorAsk,cal2:S.cal2?Object.keys(S.cal2):null,focus:S.focus,padOk:S.padOk||0,ar:!!S.ar,decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',espText:S.espText||'',watch:S.api.gm.watch?S.api.gm.watch.kind:'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
+    checked:[...S.checked],placed:S.placed,sub:S.sub||false,pcE:S.pcE||null,pcCh:S.pcCh,pcSel:S.pcSel||null,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background?S.scene.background.getHexString():'ar',vraie:realOn(),anchorAsk:!!S.anchorAsk,cal2:S.cal2?Object.keys(S.cal2):null,focus:S.focus,padOk:S.padOk||0,ar:!!S.ar,decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',espText:S.espText||'',watch:S.api.gm.watch?S.api.gm.watch.kind:'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
 }
 /* Tests : le nombre d'images dessinées depuis l'entrée en VR. */
 export function frames(){return S?S.frames||0:0;}
