@@ -96,6 +96,7 @@ function padTurn(p,q){
   p.tilted=!!q&&Math.abs(p.g.quaternion.w)<0.99995;
 }
 function applyLayout(){
+  if(realOn()){applyReal();return;}
   const L=S.layout,f=L==='large'?1.2:1,pp=L==='perso'?loadPerso():null;
   for(const p of S.pads){
     const P=p.P;let x=P.bx,z=P.bz;
@@ -204,6 +205,7 @@ function buildDecors(){
   S.decorK={prog:0.3,gauge:1,streak:0};
 }
 function applyDecor(){
+  if(S.ar){for(const k of Object.keys(S.decors))S.decors[k].g.visible=false;S.grid.visible=false;S.stage.visible=false;return;}
   const SL=SALLES[S.decor];
   if(SL&&!S.decors[S.decor]){const g=new THREE.Group();S.kit.add(g);S.decors[S.decor]={g,...SL.build(g)};}
   for(const k of Object.keys(S.decors))S.decors[k].g.visible=k===S.decor;
@@ -220,7 +222,7 @@ function setDecor(v){
 }
 /* À chaque image : les indicateurs du jeu (avancée du chant, jauge, série) font vivre le décor. */
 function updateDecor(t){
-  if(S.decor==='nuit')return;
+  if(S.decor==='nuit'||S.ar)return;
   const gm=S.api.gm,K=S.decorK,R=S.result;
   const dur=gm.on&&gm.chart?gm.chart.dur:0;
   let prog=gm.on&&dur?Math.max(0,Math.min(1,S.api.now()/dur)):R&&!R.quit&&!R.fell?1:0.3;
@@ -727,8 +729,12 @@ export function active(){return !!S;}
 export async function enter(api,{preview=false,autostart=null}={}){
   if(S)return;
   /* la demande de session doit partir tout de suite, dans le geste de l'utilisateur */
-  const session=preview?null:await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
-  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+  /* « Voir ma pièce » (Ma vraie batterie) : session de réalité mixte si le casque la propose, sinon VR */
+  const xo={optionalFeatures:['local-floor','bounded-floor','hand-tracking']},wantAR=!preview&&loadPick(AR_KEY,ARS,'non')==='oui';
+  let session=null,ar=false;
+  if(wantAR){try{session=await navigator.xr.requestSession('immersive-ar',xo);ar=true;}catch(e){session=null;}}
+  if(!preview&&!session)session=await navigator.xr.requestSession('immersive-vr',xo);
+  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
   renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
   renderer.setClearColor(BG,1);
   const scene=new THREE.Scene();scene.background=new THREE.Color(BG);
@@ -737,8 +743,9 @@ export async function enter(api,{preview=false,autostart=null}={}){
   S={api,renderer,scene,camera,session,preview,kit:new THREE.Group(),sticks:[],srcs:[],pads:[],notes:new Map(),
      pool:[],ticks:[],rings:[],pops:[],placed:false,padH:0.78,floorY:0,lastT:0,wasOn:false,result:null,msg:'',
      busy:false,active:new Set(),checked:new Set(),tilt:loadTilt(),hOff:loadHeight(),dOff:loadDist(),sOff:loadNum(SIDE_KEY,3),yOff:loadNum(YAW_KEY,Math.PI),pitch:loadPitch(),roll:loadRoll(),layout:loadPick(L_KEY,LAYOUTS,'standard'),decor:loadPick(DC_KEY,DECORS,'chapelle'),handVis:loadPick(HV_KEY,HANDVIS,'non'),ghostMode:loadGhostMode(),lanes:loadPick(LANES_KEY,LANES,'tous'),wave:loadPick(WAVE_KEY,WAVES,'normale'),ahead:loadPick(AHEAD_KEY,AHEADS,'normale'),ghostOn:loadGhostMode()!=='non',ghostKick:(()=>{try{return localStorage.getItem(GHOST_KEY+'kick')!=='non';}catch(e){return true;}})(),style:loadPick(ST_KEY,STYLES,'pads'),sub:false,head:null,jeux:jeuxOpt(),cal:loadPick(CAL_KEY,CALS,'mains'),fit:null,recalAt:0,paused:false,mini:false,focus:'play',btnPrev:new Map(),simQueue:[],keyH:null,ptrH:null,resizeH:null,canvas:renderer.domElement};
+  S.ar=ar;S.vraie=loadVraie();if(realOn()){S.anchor=S.vraie.A||null;S.anchorAsk=true;}
   scene.add(S.kit);
-  buildWorld();buildGhost();buildDecors();applyLayout();applyStyle();applyDecor();
+  buildWorld();buildGhost();buildDecors();applyLayout();applyStyle();applyDecor();if(S.ar)applyAR();
   if(preview){
     const cv=renderer.domElement;cv.id='vrPreview';
     Object.assign(cv.style,{position:'fixed',inset:'0',width:'100vw',height:'100vh',zIndex:'60',background:'#0B0E14',touchAction:'none'});
@@ -891,6 +898,7 @@ function buildWorld(){
 
 /* Pose la batterie à la hauteur et dans la direction du joueur. head : position de la tête. */
 function place(head,yaw,fixedFloor){
+  if(realOn()){placeReal(head,yaw,fixedFloor);return;}
   const local=!fixedFloor&&S.renderer.xr.isPresenting&&head.y<0.5; /* repère sans sol : on suppose 1,60 m */
   S.floorY=local?head.y-1.6:0;
   S.head=head.clone();
@@ -1100,6 +1108,167 @@ function resetPlace(what){
   if(what!=='pads'){S.hOff=S.dOff=S.sOff=S.yOff=0;saveOffsets();}
   replace();for(const st of S.sticks)st.prev=null;
 }
+/* ---------- Ma vraie batterie (Ma batterie › Ma vraie batterie) ----------
+   Une batterie électronique branchée en USB sur le casque envoie ses coups en MIDI : on sait quel pad
+   est frappé, mais pas où il est dans la pièce. Pour que les notes tombent sur les vrais pads :
+   - Caler (une fois) : manettes posées, on tape chaque pad du bout de l'index. Le MIDI dit quel pad,
+     la main suivie dit où : le pad virtuel saute à cette place. On garde les pads dans un repère
+     attaché à la batterie : origine = caisse claire, axe x = de la caisse claire vers le tom basse.
+   - Recaler (à chaque entrée, ou après un recentrage du casque) : deux coups suffisent,
+     caisse claire puis tom basse ; ils redonnent la place et la direction de la batterie.
+   - Les menus se pilotent aussi à la batterie (padNav). */
+const VRAIE_KEY='poumtchak.vr.vraie',AR_KEY='poumtchak.vr.passthrough';
+const ARS={non:'Non',oui:'Oui'};
+const SX0=PADS[1].bx,SZ0=PADS[1].bz; /* la caisse claire, dans le repère de la batterie, quand elle est « standard » */
+const PAD_TOP=0.025;                 /* le bout du doigt touche le dessus du pad, un peu au-dessus de son centre */
+function loadVraie(){try{const o=JSON.parse(localStorage.getItem(VRAIE_KEY)||'null');if(o&&o.R&&o.R.tchak&&o.R.toum)return o;}catch(e){}return null;}
+function saveVraie(){try{localStorage.setItem(VRAIE_KEY,JSON.stringify(S.vraie));}catch(e){}}
+function realOn(){return !!(S&&S.vraie&&S.vraie.on);}
+const realId=id=>id==='tchaa'?'tss':id;
+/* la place de la batterie d'après deux points du monde : caisse claire et tom basse */
+function anchorOf(sn,tb){return {x:+sn.x.toFixed(3),z:+sn.z.toFixed(3),yaw:+Math.atan2(-(tb.z-sn.z),tb.x-sn.x).toFixed(4)};}
+/* place() quand la vraie batterie est calée : tout vient de l'ancre, rien de la tête */
+function placeReal(head,yaw,fixedFloor){
+  const local=!fixedFloor&&S.renderer.xr.isPresenting&&head.y<0.5;
+  S.floorY=local?head.y-1.6:0;
+  S.head=head.clone();
+  if(!S.anchor){const c=Math.cos(yaw),s=Math.sin(yaw);S.anchor={x:head.x+SX0*c+SZ0*s,z:head.z-SX0*s+SZ0*c,yaw};}
+  const A=S.anchor,c=Math.cos(A.yaw),s=Math.sin(A.yaw);
+  S.padH=S.vraie.R.tchak[1];
+  S.pitch=0;S.roll=0; /* une vraie batterie ne penche pas */
+  S.base={x:A.x-(SX0*c+SZ0*s),y:S.floorY,z:A.z-(-SX0*s+SZ0*c),yaw:A.yaw};
+  S.raw={x:S.base.x,z:S.base.z};S.yawH=A.yaw;
+  pose();
+  for(const p of S.pads)padPose(p);
+  S.hud.mesh.position.set(0,S.padH+0.78,-1.45);
+  if(!S.menuMoved)menuDefault();
+  S.placed=true;
+}
+/* les pads de la vraie batterie, dans le repère de la batterie ; ceux qu'on n'a pas tapés gardent leur place standard */
+function applyReal(){
+  const R=S.vraie.R,h=R.tchak[1];
+  for(const p of S.pads){
+    const P=p.P,q=R[P.id];
+    P.r=P.br;p.g.scale.setScalar(1);p.lane.scale.x=1;padTurn(p,null);
+    if(q&&!P.kick){P.x=SX0+q[0];P.y=q[1]-h;P.z=SZ0+q[2];}
+    else{P.x=P.bx;P.y=P.by;P.z=P.bz;}
+  }
+}
+/* Où est le bout du doigt qui frappe : on garde les 300 dernières ms de chaque index suivi (et des manettes,
+   à défaut). Le doigt qui frappe est celui qui vient de descendre le plus ; on prend son point le plus bas. */
+const TIP_MS=300;
+function tipTrack(){
+  const now=performance.now(),H=S.tipH||(S.tipH=new Map());
+  const add=(k,v)=>{let L=H.get(k);if(!L)H.set(k,L=[]);L.push({t:now,x:v.x,y:v.y,z:v.z});};
+  for(let i=0;i<2;i++){
+    const h=S.renderer.xr.getHand(i),j=h&&h.joints&&h.joints['index-finger-tip'];
+    if(j&&j.visible){j.getWorldPosition(_w);add('h'+i,_w);}
+  }
+  S.sticks.forEach((st,i)=>{if(!st.sim&&st.src&&!st.src.hand&&st.grip&&st.grip.visible){st.grip.getWorldPosition(_w);add('c'+i,_w);}});
+  for(const [k,L] of H){while(L.length&&now-L[0].t>TIP_MS)L.shift();if(!L.length)H.delete(k);}
+}
+function tipPoint(){
+  if(!S.tipH)return null;
+  let best=null,bd=-1;
+  for(const [k,L] of S.tipH){
+    if(!L.length)continue;
+    let lo=L[0],hi=L[0].y;for(const q of L){if(q.y<lo.y)lo=q;if(q.y>hi)hi=q.y;}
+    const drop=hi-lo.y+(k[0]==='h'||k==='sim'?0.02:0); /* à égalité, le doigt passe avant la manette */
+    if(drop>bd){bd=drop;best=lo;}
+  }
+  return best?new THREE.Vector3(best.x,best.y,best.z):null;
+}
+function realStart(){
+  S.cal2={};S.sub='vraie';S.focus='vfin';S.msg='';S.menuMoved=true;
+}
+function realTap(id,p){
+  const pad=S.pads.find(x=>x.P.id===id);if(!pad||pad.P.kick)return;
+  const c=S.cal2[id]||(S.cal2[id]={x:0,y:0,z:0,n:0});
+  c.x+=p.x;c.y+=p.y-PAD_TOP;c.z+=p.z;c.n++;
+  /* le pad virtuel saute tout de suite à sa vraie place (moyenne des coups) */
+  _w.set(c.x/c.n,c.y/c.n,c.z/c.n);S.kit.updateMatrixWorld(true);S.kit.worldToLocal(_w);
+  const P=pad.P;P.x=_w.x;P.z=_w.z;P.y=_w.y-S.padH;padTurn(pad,null);padPose(pad);
+  S.msg=S.api.word(id)+' : '+(c.n>1?c.n+' coups, place moyenne':'posé')+(S.cal2.tchak&&S.cal2.toum?' · tu peux terminer':'');
+}
+function realFinish(){
+  const C=S.cal2||{},mean=c=>new THREE.Vector3(c.x/c.n,c.y/c.n,c.z/c.n);
+  if(!C.tchak||!C.toum){S.msg='Il faut au moins la caisse claire et le tom basse';return false;}
+  const sn=mean(C.tchak),A=anchorOf(sn,mean(C.toum)),c=Math.cos(A.yaw),s=Math.sin(A.yaw),R={};
+  for(const id of Object.keys(C)){
+    const w=mean(C[id]),dx=w.x-sn.x,dz=w.z-sn.z;
+    R[id]=[dx*c-dz*s,w.y-S.floorY,dx*s+dz*c].map(v=>Math.round(v*1000)/1000);
+  }
+  S.vraie={on:true,R,A};S.anchor=A;S.anchorAsk=false;S.cal2=null;saveVraie();
+  applyLayout();replace();for(const st of S.sticks)st.prev=null;
+  S.msg='Ta vraie batterie est calée : '+Object.keys(R).length+' pads ✓';
+  return true;
+}
+function setReal(on){
+  if(on&&!loadVraie()){S.msg='Cale d\'abord ta batterie : tape chaque pad';return;}
+  if(on){S.vraie=loadVraie();S.vraie.on=true;S.anchor=S.vraie.A||null;}
+  else if(S.vraie)S.vraie.on=false;
+  if(S.vraie)saveVraie();
+  S.anchorAsk=false;applyLayout();replace();for(const st of S.sticks)st.prev=null;
+}
+function askAnchor(){S.anchorAsk=true;S.anc=null;S.msg='';}
+/* Un coup de la batterie MIDI, appelé par la page avant tout le reste. Renvoie vrai si le coup est pris
+   ici (calage, ou menu de pause piloté à la batterie) : la page ne le joue alors pas. */
+const NAV={tim:[-1,0],doum:[1,0],tss:[0,-1],tchaa:[0,-1],toum:[0,1]};
+export function midiPad(id,vel){
+  if(!S||!S.placed)return false;
+  const gm=S.api.gm;S.midiSeen=true;
+  if(!gm.on&&(S.sub==='vraie'||S.anchorAsk)){
+    const rid=realId(id),p=tipPoint(),pad=S.pads.find(x=>x.P.id===rid);
+    if(pad){pad.hitT=performance.now();check(pad);}
+    if(S.sub==='vraie'){
+      if(rid==='poum')return true;
+      if(!p){S.msg='Je ne vois pas ta main : pose les manettes et tape du bout de l\'index';return true;}
+      realTap(rid,p);return true;
+    }
+    /* recalage : caisse claire, puis tom basse */
+    if(p&&rid==='tchak'){S.anc=p;S.msg='Caisse claire ✓ · maintenant le tom basse';return false;}
+    if(p&&rid==='toum'&&S.anc){
+      S.anchor=anchorOf(S.anc,p);S.vraie.A=S.anchor;saveVraie();S.anchorAsk=false;S.anc=null;
+      replace();for(const st of S.sticks)st.prev=null;
+      S.msg='Batterie recalée sur ta vraie batterie ✓';return false;
+    }
+  }
+  /* les menus à la batterie */
+  const mode=menuMode();
+  if(!mode||mode==='mini'||mode==='chants'||!S.menu.mesh.visible)return false;
+  const nv=NAV[id];
+  if(nv){menuMove(nv[0],nv[1]);return mode==='pause';}
+  if(id==='tchak'||id==='psch')dbl(id);
+  return mode==='pause';
+}
+/* deux coups rapprochés, puis rien : caisse claire = OK, crash = retour. Un roulement ne déclenche rien. */
+function dbl(id){
+  const now=performance.now(),d=S.dbl;
+  if(d&&d.id===id&&now-d.t<450){
+    d.n++;d.t=now;const tok=++S.dblTok;
+    if(d.n===2)setTimeout(()=>{
+      if(!S||S.dblTok!==tok||!S.dbl||S.dbl.n!==2)return;
+      S.dbl=null;
+      const mode=menuMode();if(!mode||mode==='mini')return;
+      if(id==='tchak'){menuDo(S.focus||FOCUS0[mode]);S.padOk=(S.padOk||0)+1;}
+      else if(mode==='pause')pause(false);
+      else if(S.sub)subBack();
+    },400);
+    return;
+  }
+  S.dbl={id,t:now,n:1};S.dblTok=(S.dblTok||0)+1;
+}
+/* Passthrough : on voit sa pièce (et sa vraie batterie) à travers le casque, en noir et blanc sur Quest 2.
+   Choisi dans « Ma vraie batterie », pris au prochain passage dans le casque (le mode se choisit à l'entrée). */
+function applyAR(){
+  S.scene.background=null;S.scene.fog=null;S.renderer.setClearColor(0x000000,0);
+  for(const k of Object.keys(S.decors))S.decors[k].g.visible=false;
+  S.grid.visible=false;S.stage.visible=false;
+  for(const p of S.pads){
+    if(p.P.stand)p.P.stand.visible=false;if(p.shell)p.shell.visible=false;
+    p.padMat.transparent=true;p.padMat.opacity=0.45;p.padMat.needsUpdate=true;
+  }
+}
 function placeFromHead(){
   const cam=S.renderer.xr.getCamera(),pos=new THREE.Vector3(),q=new THREE.Quaternion();
   cam.getWorldPosition(pos);cam.getWorldQuaternion(q);
@@ -1144,6 +1313,8 @@ function handsPose(head,headYaw){
    - Bouton Meta (meta=true) : on ne mesure rien, la batterie garde le réglage du joueur et revient
      droit devant, là où il regarde ; le menu aussi. */
 function recenter(meta){
+  /* vraie batterie : le monde du casque a bougé, seuls deux coups sur la batterie disent où elle est */
+  if(realOn()){askAnchor();S.menuMoved=false;if(S.head)menuDefault();return;}
   if(S.preview){S.fit=null;place(S.head,S.yawH||0,true);return;}
   const cam=S.renderer.xr.getCamera(),pos=new THREE.Vector3(),q=new THREE.Quaternion();
   cam.getWorldPosition(pos);cam.getWorldQuaternion(q);
@@ -1501,6 +1672,7 @@ function loop(t,frame){
   }
   updateDecor(t);
   if(S.placed&&!S.spin)grabWork();
+  if(S.placed&&(S.sub==='vraie'||S.anchorAsk))tipTrack();
   if(S.placed&&frame&&S.resetAsk){S.resetAsk=false;recenter(true);}
   if(S.placed&&S.recalAt){
     const r=S.recalAt-performance.now();
@@ -1718,7 +1890,7 @@ const qFold=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]
 const KICKS={gachette:'Gâchette',auto:'Automatique',tete:'Hoche la tête'};
 const KICK_HINT={gachette:'Gâchette d\'une main (ou la pédale MIDI)',auto:'La grosse caisse joue toute seule : tu la vois arriver, sans pénalité si tu ne la joues pas',tete:'Un petit coup de tête vers le bas = grosse caisse'};
 function menuMode(){const gm=S.api.gm;return gm.on?(S.paused?'pause':null):S.mini?'mini':S.sub||'main';}
-function subBack(){if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
+function subBack(){if(S.sub==='vraie'){const cal=S.cal2;S.cal2=null;S.sub='kit';S.focus='vraiemenu';S.msg='';if(cal&&Object.keys(cal).length){applyLayout();replace();}return;}if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
 function menuItems(mode){
   const {api}=S,it=[];
   if(mode==='mini'){it.push({id:'open',x:MW/2-16,y:MH-14,w:32,h:10,txt:'☰ Menu',big:true});return it;}
@@ -1826,6 +1998,21 @@ function menuItems(mode){
     it.push({id:'back',x:30,y:y+10,w:MW-60,h:9,txt:'‹ Retour',big:true});
     return it;
   }
+  if(mode==='vraie'){
+    ['Pose les manettes. Du bout de l\'index, tape chaque pad de ta batterie (doucement suffit).',
+     'Le pad virtuel saute à sa vraie place. 2 ou 3 coups autour du centre : il s\'affine.',
+     'Obligatoires : caisse claire et tom basse (ils servent à recaler). Grosse caisse : rien à faire.'].forEach((l,j)=>it.push({t:'say',x:5,y:19+j*7,w:MW-10,h:6,txt:l}));
+    const C=S.cal2||{},ids=Object.keys(C);
+    it.push({t:'val',x:5,y:41,w:MW-10,h:6,txt:ids.length?'Tapés : '+ids.map(id=>api.word(id)+(C[id].n>1?' ×'+C[id].n:'')+' ✓').join(' · '):'Aucun pad tapé pour l\'instant'});
+    {const w=(MW-35)/2;row(50,'Calage');
+     it.push({id:'vnew',x:30,y:50,w:w-1.5,h:H,txt:'Recommencer'});
+     it.push({id:'vfin',x:30+w,y:50,w:w-1.5,h:H,txt:'Terminer et garder',dim:!(C.tchak&&C.toum)});}
+    if(loadVraie()){row(58,'Jouer sur');seg(58,'vuse',{oui:'Ma vraie batterie',non:'Batterie virtuelle'},realOn()?'oui':'non');
+      row(66,'Recaler');it.push({id:'vanc',x:30,y:66,w:MW-35,h:H,txt:S.anchorAsk?'En attente : caisse claire, puis tom basse…':'Deux coups : caisse claire, puis tom basse',on:!!S.anchorAsk});}
+    row(74,'Voir ma pièce');seg(74,'ar',ARS,loadPick(AR_KEY,ARS,'non'));
+    it.push({id:'back',x:30,y:84,w:MW-60,h:9,txt:'‹ Retour',big:true});
+    return it;
+  }
   if(mode==='place'){
     ['Un pad : serre la poignée la baguette dedans (ou vise-le de loin), bouge, lâche.',
      'En le tenant : tourne la main pour l\'incliner · stick haut / bas : taille · stick enfoncé : à plat.',
@@ -1849,7 +2036,8 @@ function menuItems(mode){
     row(34,'Disposition');{const L={...LAYOUTS};if(!loadPerso())delete L.perso;seg(34,'lay',L,S.layout);}
     row(41.5,'Baguettes');pm(41.5,30,MW-35,'tilt','angle '+Math.round(S.tilt*180/Math.PI)+'°');
     row(49,'Placer');
-    it.push({id:'placemenu',x:30,y:49,w:MW-35,h:H,txt:'Déplacer les pads, ou toute la batterie ›'});
+    {const w=(MW-35)/2;it.push({id:'placemenu',x:30,y:49,w:w-1.5,h:H,txt:'Déplacer les pads ›'});
+     it.push({id:'vraiemenu',x:30+w,y:49,w:w-1.5,h:H,txt:(realOn()?'✓ ':'')+'Ma vraie batterie ›',on:realOn()});}
     row(56.5,'Incliner');
     pm(56.5,30,(MW-37)/2,'pitch','avant '+Math.round(S.pitch*180/Math.PI)+'°');
     pm(56.5,32+(MW-37)/2,(MW-37)/2,'roll','côté '+(S.roll>0.005?'+':'')+Math.round(S.roll*180/Math.PI)+'°');
@@ -1907,7 +2095,7 @@ function menuItems(mode){
   it.push({id:'quit',x:MW-27,y:76,w:21,h:10,txt:'Quitter'});
   return it;
 }
-const FOCUS0={chants:'k:E',place:'back',main:'play',pause:'resume',mini:'open',kit:'back',mains:'mplay',exo:'explay',spin:'spinthumb'};
+const FOCUS0={vraie:'vfin',chants:'k:E',place:'back',main:'play',pause:'resume',mini:'open',kit:'back',mains:'mplay',exo:'explay',spin:'spinthumb'};
 function drawMenu(mode){
   const {api}=S,p=S.menu;
   S.items=menuItems(mode);
@@ -1932,6 +2120,11 @@ function drawMenu(mode){
     status={t:'Ta salle : '+DECORS[S.decor]+' · elle vit avec ta partie (chant, jauge, série)',c:'#97A1B2'};
     foot=[{t:'Vise + gâchette : la salle change tout de suite derrière le menu',c:'#C9D1DC'}];
   }
+  else if(mode==='vraie'){
+    title='Ma vraie batterie';
+    status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:realOn()?'Les notes tombent sur ta vraie batterie':'Batterie virtuelle : tape tes vrais pads pour la caler dessus',c:'#97A1B2'};
+    foot=[{t:'Voir ma pièce : la réalité mixte du casque, au prochain passage en VR (noir et blanc sur Quest 2)',c:'#C9D1DC'},{t:api.midiText(),c:'#7BE3A6'}];
+  }
   else if(mode==='place'){
     title='Installer ma batterie';
     status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:'Disposition : '+LAYOUTS[S.layout],c:'#97A1B2'};
@@ -1947,13 +2140,14 @@ function drawMenu(mode){
     else if(mode==='kit')status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:S.cal==='mains'?'Stick enfoncé : la batterie se cale sous tes baguettes':'Frappe un pad pour entendre le son choisi',c:'#97A1B2'};
     else if(R&&!R.quit){const pn=api.plNow&&api.plNow();status={t:(R.fell?'Boum ! La jauge est vide · ':'★'.repeat(R.stars)+'☆'.repeat(3-R.stars)+'  ')+R.p+' % · '+R.pts+' points · série '+R.best+H2+(pn?pn.next?'  ·  Suivant › '+pn.next+(S.autoNext?' dans '+Math.max(0,Math.ceil((S.autoNext-performance.now())/1000))+' s (touche un bouton pour annuler)':''):'  ·  fin de la playlist':''),c:'#F2BB4A'};}
     else if(S.msg)status={t:S.msg,c:'#F2BB4A'};
+    else if(S.anchorAsk)status={t:'Ta vraie batterie : tape la caisse claire puis le tom basse du bout de l\'index pour la recaler',c:'#8FDDFF'};
     else if(mode==='main'&&api.plNow&&api.plNow()){const pn=api.plNow();status={t:'Playlist '+pn.name+' · chant '+(pn.i+1)+'/'+pn.n+' : '+pn.title+(pn.next?'  ·  ensuite : '+pn.next:''),c:'#7BE3A6'};}
     else status={t:KICK_HINT[api.opts().kick]+(api.opts().hhFoot?' · gâchette gauche : charleston au pied':''),c:'#97A1B2'};
     foot=[
       nc>=S.pads.length?{t:'Tous les pads répondent ✓',c:'#7BE3A6'}:{t:'Vérifie tes pads : frappe chacun une fois ('+nc+'/'+S.pads.length+')',c:'#E8ECF2'},
       S.preview?{t:'Souris, ou flèches + Entrée · Échap : quitter · P : pause · B F D J K L : frapper',c:'#C9D1DC'}:
         {t:'Vise + gâchette, ou stick droit + A · stick gauche : se déplacer (poignée : incliner) · stick enfoncé : recaler · B/Y : quitter',c:'#C9D1DC'},
-      {t:api.midiText(),c:'#7BE3A6'},
+      S.midiSeen?{t:'À la batterie : toms ◀ ▶ · charley ▲ · tom basse ▼ · caisse claire ×2 = OK · crash ×2 = retour',c:'#8FDDFF'}:{t:api.midiText(),c:'#7BE3A6'},
       ...(mode==='main'?[{t:'◀ ▶ ‹ › : reste appuyé, la liste défile toute seule · Chercher : un clavier pour trouver un chant',c:'#97A1B2'}]:[])
     ];
   }
@@ -2046,6 +2240,8 @@ const HELP={
   lay:['Disposition','Standard, gaucher, compacte ou large : où sont les pads.'],
   cal:['Caler sur','Mes mains : la batterie se place sous tes baguettes. Ma tête : devant toi.'],
   decor:['Décor','Le décor autour de toi.'],
+  vuse:['Jouer sur','Ma vraie batterie : les pads virtuels se posent sur tes vrais pads. Batterie virtuelle : comme avant.'],
+  ar:['Voir ma pièce','Oui : tu vois ta vraie pièce et ta batterie à travers le casque, avec les couloirs par-dessus.'],
   hv:['Mes mains','Montre ou cache tes mains qui tiennent les baguettes.']
 };
 const HELP_TOGGLES=new Set(['slow','echo','myhands','ghostkick','hhfoot']);
@@ -2099,6 +2295,12 @@ function menuDo0(id){
   if(id==='import'){S.afterExit=()=>s_importPrompt(api);exit();return;}
   if(id==='kitmenu'){S.sub='kit';S.focus='back';return;}
   if(id==='decormenu'){S.sub='decor';S.focus='decor:'+S.decor;return;}
+  if(id==='vraiemenu'){realStart();return;}
+  if(id==='vnew'){const had=S.cal2&&Object.keys(S.cal2).length;S.cal2={};if(had){applyLayout();replace();}S.msg='On recommence : tape chaque pad';return;}
+  if(id==='vfin'){realFinish();return;}
+  if(id==='vanc'){if(realOn())askAnchor();return;}
+  if(id==='vuse:oui'||id==='vuse:non'){setReal(id==='vuse:oui');S.msg=realOn()?'Les notes tombent sur ta vraie batterie':'Retour à la batterie virtuelle';return;}
+  if(id==='ar:oui'||id==='ar:non'){try{localStorage.setItem(AR_KEY,id.slice(3));}catch(e){}S.msg=id==='ar:oui'?(S.ar?'Tu vois déjà ta pièce':'Au prochain passage dans le casque, tu verras ta pièce'):'Au prochain passage : la salle virtuelle';return;}
   if(id==='placemenu'){S.sub='place';S.focus='back';S.menuMoved=true;return;}
   if(id==='resetpads'){resetPlace('pads');S.msg='Pads remis en disposition Standard';return;}
   if(id==='resetkit'){resetPlace('kit');S.msg='Batterie remise devant toi';return;}
@@ -2206,6 +2408,9 @@ function rays(){
   }
 }
 /* Tests : un bouton du menu, comme si on l'avait visé. */
+/* tests : le bout du doigt descend sur ce point du monde (puis un midiPad le lit) */
+export function simTip(x,y,z){if(!S)return;const H=S.tipH||(S.tipH=new Map()),t=performance.now();H.set('sim',[{t:t-60,x,y:y+0.1,z},{t,x,y,z}]);}
+export function simTipClear(){if(S&&S.tipH)S.tipH.delete('sim');}
 export function simMove(dx,dz){if(S)moveBy(dx,dz);}
 /* Tests « Installer » : déplacer un pad (dans le repère de la batterie, en mètres), changer sa taille,
    saisir la batterie à deux mains et la bouger de (dx, dy, dz) en tournant de deg degrés. */
@@ -2274,7 +2479,7 @@ export function debug(){
   return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),headW:w(S.renderer.xr.isPresenting?S.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()):S.camera.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
-    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background.getHexString(),decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',espText:S.espText||'',watch:S.api.gm.watch?S.api.gm.watch.kind:'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
+    checked:[...S.checked],placed:S.placed,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background?S.scene.background.getHexString():'ar',vraie:realOn(),anchorAsk:!!S.anchorAsk,cal2:S.cal2?Object.keys(S.cal2):null,focus:S.focus,padOk:S.padOk||0,ar:!!S.ar,decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',espText:S.espText||'',watch:S.api.gm.watch?S.api.gm.watch.kind:'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
 }
 /* Tests : le nombre d'images dessinées depuis l'entrée en VR. */
 export function frames(){return S?S.frames||0:0;}

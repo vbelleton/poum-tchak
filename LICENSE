@@ -22,6 +22,7 @@ accord écrit :
 
 Ces éléments restent sous leur propre licence, que cette page ne change pas :
 - vr/three.module.min.js : three.js, licence MIT (voir vr/three-LICENSE.txt).
+- relais/peerjs.min.js : PeerJS 1.5.5, licence MIT (voir relais/LICENSE-peerjs).
 - Les sons de batterie intégrés à index.html (window.__KIT) et le dossier
   sons/ : Swirly Drums et Unruly Drums, licence CC0 1.0 (domaine public,
   voir sons/CREDITS.md et sons/LICENSE-*-CC0.txt).
