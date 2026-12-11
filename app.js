@@ -5857,8 +5857,18 @@ function exoSaved(){
       .map(e=>({...e,bars:e.bars.map(g=>{const o={...g};LATE.forEach(id=>{if(!o[id])o[id]=new Array(METERS[e.meter].steps).fill(0);});return o;})})):[];
   }catch(e){return [];}
 }
+/* Indépendance (casque) : la boucle de pads de chaque main, un pad par temps, jouées en même temps (réglées dans la page Indépendance) */
+const gcd=(x,y)=>y?gcd(y,x%y):x;
+function indepExo(){
+  const g=ind.a.g,d=ind.a.d,n=g.length*d.length/gcd(g.length,d.length),len=n*4/gcd(n,4),nb=len/4,bars=[];
+  for(let b=0;b<nb;b++){const spec={};
+    for(let i=0;i<4;i++){const j=b*4+i;[g[j%g.length],d[j%d.length]].forEach(id=>{(spec[id]=spec[id]||[]).push(i*4);});}
+    bars.push(X44(spec));}
+  return {id:'indep',label:'Indépendance '+g.length+' contre '+d.length,meter:'44',swing:false,bars,ind:true};
+}
 function exoList(){
   const L=VR_EXOS.slice();
+  L.splice(L.findIndex(x=>x.id==='r1'),0,indepExo());
   if(gmMyGroove())L.push({id:'mine',label:'Mon rythme',mine:true});
   exoSaved().forEach((e,i)=>L.push({id:'u'+i+':'+e.name,label:e.name,meter:e.meter,swing:!!e.swing,bars:e.bars}));
   return L;
@@ -6045,13 +6055,18 @@ const vrApi={
   launchExo(){gm.watch=null;vrMains=null;const e=exoFind(vrExoCfg.id);if(!e)return Promise.resolve('Choisis un exercice.');vrExo={...e,rep:vrExoCfg.rep};return vrLaunch();},
   exoOpts(){const L=exoList(),i=Math.max(0,L.findIndex(x=>x.id===vrExoCfg.id)),e=L[i]||null;
     return {id:e?e.id:'',rep:vrExoCfg.rep,label:e?e.label:'—',i,n:L.length,rand:!!(e&&e.rand),
-      lines:e?exoTokens(e).map(b=>b.map(x=>x.w).join(' ')):[]};},
+      lines:e?(e.ind?['Gauche : '+ind.a.g.map(id=>DRUMS.find(x=>x.id===id).short).join(', '),'Droite : '+ind.a.d.map(id=>DRUMS.find(x=>x.id===id).short).join(', ')]:exoTokens(e).map(b=>b.map(x=>x.w).join(' '))):[],
+      ind:e&&e.ind?{g:ind.a.g.length,d:ind.a.d.length}:null};},
   setExo(k,v){
     if(gm.on)return;
     const L=exoList();
     if(k==='step'){let i=L.findIndex(x=>x.id===vrExoCfg.id);i=(i+v+L.length)%L.length;vrExoCfg.id=L[i<0?0:i].id;}
     else if(k==='rep'&&[2,4,8].includes(+v))vrExoCfg.rep=+v;
     else if(k==='new')vrExoRand={};
+    else if(k==='ind'){const t=v[0],L=ind.a[t],o=ind.a[t==='g'?'d':'g'];
+      if(v[1]==='-'&&L.length>2)L.pop();
+      else if(v[1]==='+'&&L.length<6){const free=DRUMS.map(x=>x.id).find(id=>!L.includes(id)&&!o.includes(id));if(free)L.push(free);}
+      indSave();}
     try{localStorage.setItem(VR_EXO_KEY,JSON.stringify(vrExoCfg));}catch(e){}
   },
   /* la consigne en cours, au-dessus de la batterie : la mesure en mots, le mot à jouer entre crochets */
