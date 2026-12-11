@@ -6158,10 +6158,33 @@ const vrApi={
     b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash');
     setTimeout(()=>b.classList.remove('flash'),4000);
   },
+  /* le parcours dans le casque : le chemin, lancer une leçon, le bilan de fin, rendre les réglages */
+  get tchaki(){return PC_TCHAKI;},
+  pcPath(){
+    return {cur:pc.cur,streak:serStreak(),xp:ser.xp,
+      ch:PC_CH.map((c,ci)=>({t:c.t,d:c.d,steps:PC_STEPS.filter(x=>x.ch===ci).map(x=>({id:x.id,n:pcIdx(x.id)+1,t:pcTitle(x),tip:x.tip,ico:pcIcon(x),
+        done:!!pc.done[x.id],stars:pc.cr[x.id]||0,lock:pcLocked(x),boss:!!x.boss,vr:pcVrOk(x),bpm:x.bpm,cur:x.id===pc.cur}))}))};
+  },
+  pcGo(id,bpm){const st=pcStep(id);if(!st||!pcVrOk(st))return null;pcVrPrep(st,bpm||st.bpm);return pc.vrKind;},
+  pcActive:()=>!!(pcVrSave&&pc.active),
+  /* le bilan d'une leçon finie dans le casque, une seule fois */
+  pcEnd(){
+    const b=pc.vrBack;if(!b||!b.fresh)return null;b.fresh=false;
+    const sug=pcStep(b.sug);
+    return {ok:b.ok,stars:b.stars,p:b.p,fell:b.fell,bpm:b.bpm,why:b.why,id:b.st.id,stBpm:b.stBpm,t:pcTitle(b.st),boss:!!b.st.boss,
+      xp:b.ok&&pc.win?pc.win.xp:0,streak:serStreak(),sug:{id:sug.id,t:pcTitle(sug),vr:pcVrOk(sug),same:sug.id===b.st.id}};
+  },
+  /* on quitte le parcours sans quitter le casque : les réglages des Jeux reviennent (sauf le jeu « vr ») */
+  pcLeave(){
+    if(!pcVrSave)return;
+    vrEcho=pcVrSave.echo;vrMainsCfg=pcVrSave.mains;pcVrSave=null;
+    if(pc.gmPrev){const g=gm.game;Object.assign(gm,pc.gmPrev);gm.game=g;pc.gmPrev=null;gmSave();}
+    pc.active=null;pcSave();
+  },
   setVR(on){
     if(!on&&vrRec)recStop();
     if(on){if(!gm.vr){gm.vrPrev=gm.game;gm.vr=true;}gm.game='vr';}
-    else if(gm.vr){gm.vr=false;gm.game=gm.vrPrev;if(pcVrSave){pcVrRestore();pcVrBackOpen();}gmRender();}
+    else if(gm.vr){gm.vr=false;gm.game=gm.vrPrev;if(pcVrSave)pcVrRestore();pcVrBackOpen();gmRender();}
   }
 };
 /* Écrire un rythme en le jouant dans le casque : un clic par temps (une mesure pour compter),
@@ -7503,18 +7526,16 @@ async function pcVr(st,bpm){
   try{const m=vrMod||await vrLoad();await m.enter(vrApi,{preview:vrPreview,autostart:pc.vrKind});}
   catch(e){pcVrRestore();pcBar(head+'Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.','',[pcQuitBtn]);}
 }
-/* Fin d'une leçon dans le casque : on laisse voir le résultat, puis retour au parcours,
-   qui propose la suite : la leçon suivante (validée), la même un peu plus lente (35 à 49 %),
+/* Fin d'une leçon dans le casque : le casque montre le bilan et la suite ; en sortant, le téléphone la repropose : la leçon suivante (validée), la même un peu plus lente (35 à 49 %),
    ou celle d'avant (moins de 35 %). */
-const PC_VR_BACK_MS=4000;
 function pcVrDone(st,stars,bpm,fell,p){
   const ok=!fell&&stars>=PC_STARS_OK,i=pcIdx(st.id);
   let sug=st,sb=bpm,why='';
   if(ok){const nx=pcStep(pc.cur);if(nx&&nx.id!==st.id){sug=nx;sb=nx.bpm;why='Leçon validée ! La suite :';}else why='Tu as fini le parcours ! Rejoue pour viser ★★★ :';}
   else if(!fell&&p>=35){sb=Math.max(40,bpm-5);why='Presque ! La même, un peu plus lente :';}
   else{sug=PC_STEPS[Math.max(0,i-1)];sb=sug.bpm;why=i>0?'On consolide avec la leçon d\'avant :':'On la reprend tranquillement :';}
-  pc.vrBack={st,stars,ok,sug:sug.id,bpm:sb,why};
-  clearTimeout(pc.vrT);pc.vrT=setTimeout(()=>{if(vrMod&&vrMod.active())vrMod.exit();},PC_VR_BACK_MS);
+  /* on reste dans le casque : il montre le bilan et propose la suite (fresh = pas encore montré) */
+  pc.vrBack={st,stars,ok,sug:sug.id,bpm:sb,why,p,fell,stBpm:bpm,fresh:true};
 }
 function pcVrBackOpen(){
   const b=pc.vrBack;pc.vrBack=null;if(!b)return;
