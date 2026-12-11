@@ -2179,10 +2179,15 @@ function midiMsg(e){
   judge(id,t-midiLatency());
 }
 function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);}
-function midiInputs(){return midiAcc?[...midiAcc.inputs.values()]:[];}
+/* le relais de la batterie (voir plus bas, « Relais de la batterie ») : déclaré ici, avant tout usage */
+const RL_SHARE='poumtchak.relais.partage',RL_CODE='poumtchak.relais.code',RL_PRE='poumtchak-relais-';
+const rl={role:null,peer:null,conn:null,code:'',input:{name:'Batterie de l\'ordinateur (relais)',onmidimessage:null},retry:0,n:0};
+function midiInputs(){const L=midiAcc?[...midiAcc.inputs.values()]:[];if(rl.role==='recv'&&rl.conn)L.push(rl.input);return L;}
 function midiBind(){
   const ins=midiInputs();
-  ins.forEach(i=>{i.onmidimessage=(kvMidi||mn.midi||gm.midi)?midiRoute:null;});
+  const on=kvMidi||mn.midi||gm.midi;
+  /* partage en cours : chaque coup d'une vraie batterie part aussi vers l'autre appareil */
+  ins.forEach(i=>{i.onmidimessage=i===rl.input?(on?midiRoute:null):rl.role==='send'?(e=>{rlSend(e);if(on)midiRoute(e);}):on?midiRoute:null;});
   if(!kvMidi)return;
   if(!ins.length)hear('MIDI : branche la batterie (câble USB).');
   else hear('MIDI : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓');
@@ -4288,11 +4293,94 @@ window.addEventListener('deviceorientation',e=>{
 const gmSetBpm=v=>{gm.bpm=Math.max(40,Math.min(220,v));gmSave();gmRender();};
 $('#gmDown').addEventListener('click',()=>gmSetBpm(gm.bpm-5));
 $('#gmUp').addEventListener('click',()=>gmSetBpm(gm.bpm+5));
+/* ---------- Relais de la batterie (Réglages › Batterie branchée sur un autre appareil) ----------
+   Le Meta Quest coupe tout son son dès qu'un appareil est branché sur sa prise USB-C. La batterie reste donc
+   branchée sur l'ordinateur : Poum Tchak y lit le MIDI (« Partager ma batterie ») et envoie chaque coup au
+   casque (« Relier », avec le code), en direct par le Wi-Fi de la maison (WebRTC, bibliothèque PeerJS).
+   Le service gratuit de PeerJS ne sert qu'à se trouver au départ ; les coups ne passent pas par lui.
+   Dans le casque, le relais est une entrée MIDI de plus : tout le reste de l'appli marche comme avec un câble. */
+function rlSay(t){const m=$('#rlMsg');if(m)m.textContent=t;}
+function rlMark(){
+  $('#rlShare').setAttribute('aria-pressed',String(rl.role==='send'));
+  $('#rlShare').textContent=rl.role==='send'?'Arrêter le partage':'Partager ma batterie';
+  $('#rlJoin').setAttribute('aria-pressed',String(rl.role==='recv'));
+  $('#rlJoin').textContent=rl.role==='recv'?'Délier':'Relier';
+}
+let rlLib=null;
+function rlLoad(){
+  if(window.peerjs)return Promise.resolve(window.peerjs);
+  return rlLib||(rlLib=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='relais/peerjs.min.js';sc.onload=()=>ok(window.peerjs);sc.onerror=()=>{rlLib=null;ko(new Error('chargement'));};document.head.appendChild(sc);}));
+}
+function rlStop(){
+  clearTimeout(rl.retry);rl.retry=0;
+  const was=rl.role;rl.role=null;
+  try{rl.conn&&rl.conn.close();}catch(e){}try{rl.peer&&rl.peer.destroy();}catch(e){}
+  rl.peer=null;rl.conn=null;rl.conns=[];
+  if(was)midiBind();rlMark();if(typeof acMidiSync==='function')acMidiSync();
+}
+/* Ordinateur : la batterie est ici, on la partage sous un code (le même d'une fois sur l'autre) */
+async function rlShare(){
+  if(rl.role==='send'){rlStop();localStorage.removeItem(RL_SHARE);rlSay('Partage arrêté.');return;}
+  rlStop();
+  if(!gm.midi)await midiAll(()=>{});
+  if(!gm.midi){rlSay('Allume d\'abord « Ma batterie électronique » : il faut une batterie branchée sur cet appareil, dans Chrome.');return;}
+  let code=localStorage.getItem(RL_SHARE);if(!/^\d{6}$/.test(code||''))code=String(Math.floor(100000+Math.random()*900000));
+  rlSay('Préparation du partage…');
+  let P;try{P=await rlLoad();}catch(e){rlSay('Le relais n\'a pas pu se charger : vérifie le réseau.');return;}
+  rl.role='send';rl.code=code;rl.conns=[];rlMark();midiBind();
+  const peer=new P.Peer(RL_PRE+code);rl.peer=peer;
+  peer.on('open',()=>{localStorage.setItem(RL_SHARE,code);rlSay('Code : '+code+' · dans le casque : Réglages › Relier, avec ce code. Laisse cette page ouverte.');});
+  peer.on('connection',c=>{
+    c.on('open',()=>{rl.conns.push(c);rl.conn=c;rlSay('Code : '+code+' · casque relié ✓ Tes coups partent vers lui.');});
+    c.on('close',()=>{rl.conns=rl.conns.filter(x=>x!==c);if(rl.role==='send')rlSay('Code : '+code+' · '+(rl.conns.length?'casque relié ✓':'en attente du casque…'));});
+  });
+  peer.on('error',e=>{
+    if(e&&e.type==='unavailable-id'){rlSay('Ce code est encore pris, un instant…');rlStop();rl.retry=setTimeout(rlShare,4000);return;}
+    rlSay('Relais : '+(e&&e.type==='network'?'pas de réseau':'erreur ('+(e&&e.type||'?')+')')+'.');
+  });
+}
+function rlSend(e){
+  const d=e.data;if(!d||d.length>3||!rl.conns||!rl.conns.length)return;
+  const a=[...d];for(const c of rl.conns){try{c.send(a);}catch(err){}}
+  rl.n++;
+}
+/* Casque (ou tout autre appareil) : on reçoit la batterie de l'ordinateur */
+async function rlJoin(code,auto){
+  if(rl.role==='recv'&&!auto){rlStop();localStorage.removeItem(RL_CODE);rlSay('Délié.');return;}
+  code=String(code||'').replace(/\D/g,'');
+  if(code.length!==6){rlSay('Tape le code à 6 chiffres affiché sur l\'ordinateur.');return;}
+  rlStop();rlSay('Connexion à l\'ordinateur…');
+  let P;try{P=await rlLoad();}catch(e){rlSay('Le relais n\'a pas pu se charger : vérifie le réseau.');return;}
+  rl.role='recv';rl.code=code;rlMark();
+  const peer=new P.Peer();rl.peer=peer;
+  const again=why=>{if(rl.role!=='recv'||rl.peer!==peer)return;rlSay(why+' · nouvel essai dans 5 s…');clearTimeout(rl.retry);rl.retry=setTimeout(()=>{if(rl.role==='recv'&&rl.peer===peer)rlJoin(code,true);},5000);};
+  peer.on('open',()=>{
+    const c=peer.connect(RL_PRE+code,{serialization:'json'});
+    c.on('open',()=>{
+      rl.conn=c;localStorage.setItem(RL_CODE,code);
+      if(!gm.midi){gm.midi=true;mn.midi=true;}
+      midiBind();midiMark();
+      rlSay('Relié à la batterie de l\'ordinateur ✓ Frappe un pad pour essayer.');
+    });
+    c.on('data',d=>{
+      if(!Array.isArray(d)||!rl.input.onmidimessage)return;rl.n++;
+      rl.input.onmidimessage({data:new Uint8Array(d),timeStamp:performance.now()});
+    });
+    c.on('close',()=>{rl.conn=null;midiBind();again('Ordinateur déconnecté');});
+  });
+  peer.on('error',e=>again(e&&e.type==='peer-unavailable'?'Ordinateur introuvable : le partage est-il lancé, avec ce code ?':'Relais : '+(e&&e.type||'erreur')));
+}
+$('#rlShare').addEventListener('click',()=>rlShare());
+$('#rlJoin').addEventListener('click',()=>rlJoin($('#rlCode').value));
+$('#rlCode').addEventListener('keydown',e=>{if(e.key==='Enter')rlJoin($('#rlCode').value);});
+/* on retrouve le relais au lancement suivant, sans retaper le code */
+{const c=localStorage.getItem(RL_CODE);if(/^\d{6}$/.test(c||'')){$('#rlCode').value=c;setTimeout(()=>rlJoin(c,true),300);}}
 /* Un seul interrupteur MIDI pour toute l'appli : Jeux, Boucle, Mains et Réglages allument et éteignent la même chose. */
 const midiBtns=()=>['#gmMidi','#lpMidi','#mnMidi','#rgMidi'];
 function midiMark(){midiBtns().forEach(q=>{const b=$(q);if(b)b.setAttribute('aria-pressed',String(gm.midi));});acMidiSync();}
 async function midiAll(say){
   if(gm.midi){gm.midi=false;mn.midi=false;midiBind();midiMark();say('Batterie électronique coupée.');return;}
+  if(rl.role==='recv'&&rl.conn&&!navigator.requestMIDIAccess){gm.midi=true;mn.midi=true;midiBind();midiMark();say('Batterie électronique : '+rl.input.name+' ✓');return;}
   if(!navigator.requestMIDIAccess){say('Pas de MIDI dans ce navigateur. Sur iPhone : « Web MIDI Browser » ; sinon Chrome (Android, ordinateur).');return;}
   try{if(!midiAcc){midiAcc=await navigator.requestMIDIAccess({sysex:false});midiAcc.onstatechange=()=>midiBind();}}
   catch(err){say('MIDI refusé par le navigateur.');return;}
@@ -6159,7 +6247,7 @@ $('#gmVR').addEventListener('click',async()=>{
   }catch(e){say('Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.');}
 });
 /* Tests automatiques : lire la partie en cours. */
-if(navigator.webdriver)window.__gm={laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,balle:()=>({sx:gm.sx,vx:gm.vx,sx2:gm.sx2,vx2:gm.vx2}),notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
+if(navigator.webdriver)window.__gm={relais:()=>({role:rl.role,code:rl.code,linked:!!rl.conn||!!(rl.conns&&rl.conns.length),n:rl.n}),laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,balle:()=>({sx:gm.sx,vx:gm.vx,sx2:gm.sx2,vx2:gm.vx2}),notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
   debut:()=>gm.from,chart:()=>gm.chart,taps:()=>gm.taps,clics:()=>gm.chart.beats.map(b=>({t:b.t,mute:!!b.mute})),sons:()=>gm.clipSrcs.length,crete:()=>{const d=gm.buffer?gm.buffer.getChannelData(0):[];let m=0;for(let i=0;i<d.length;i+=50)m=Math.max(m,Math.abs(d[i]));return m;},vitesse:()=>gm.rate,pops:()=>gm.pops,bloquerSon:(figé)=>{if(figé)ctx.resume=()=>Promise.resolve();return ctx.suspend();},charley:()=>gm.hh.map(n=>n.t),aides:()=>gmEPref(),impacts:()=>gm.chart.notes.filter(n=>n.dx!=null).map(n=>n.dx),padCharley:()=>gmHHPad(),hhSc:()=>gm.hhSc,chute:()=>!!gm.drop,vr:()=>vrMod,vrApi,
   pls:{start:id=>plsStart(id),fin:()=>gmFinish(false),rh:()=>gm.rh,sel:()=>gm.plSel,render:()=>gmRender()}};
 /* ---------- Test du jour : ta forme, pour régler la séance ----------
