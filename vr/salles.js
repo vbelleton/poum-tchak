@@ -274,7 +274,8 @@ function updateAnimaux(A,K,t){
       /* il trotte autour de la clairière, la queue bat la mesure */
       const w=s*(0.12+0.2*energy)+a.ph;
       m.position.set(a.cx+Math.cos(w)*a.r,hop*0.05*(0.5+energy),a.cz+Math.sin(w)*a.r*0.5);
-      m.rotation.set(0,-w+Math.PI,0.12*even*tick);
+      /* le museau (+z) suit la tangente de l'ellipse : il avance au lieu de trotter à reculons */
+      m.rotation.set(0,Math.atan2(-Math.sin(w)*a.r,Math.cos(w)*a.r*0.5),0.12*even*tick);
     }else{
       /* le hibou balance la tête de gauche à droite sur chaque temps */
       m.position.set(a.x,0.5+tick*0.03,a.z);m.rotation.set(0,a.ry+0.35*even*(0.3+0.7*energy)*tick,0.15*even*tick*energy);
