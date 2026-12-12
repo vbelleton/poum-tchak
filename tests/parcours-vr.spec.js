@@ -95,3 +95,19 @@ test('aperçu VR : une leçon de mains du parcours, puis les réglages VR sont r
   await page.evaluate(() => { window.__gm.pls.fin(); window.__gm.vrApi.setVR(false); });
   expect(JSON.parse(await page.evaluate(() => localStorage.getItem('poumtchak.vr.mains')))).toMatchObject({ l: 2, r: 3 });
 });
+
+test('aperçu VR : leçon à cœurs, un mot par mesure, et plus de cœurs = bilan « on recommence »', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('index.html?vr=apercu');
+  await rubrique(page, 'Parcours');
+  await page.locator('.pc-st').nth(3).click();
+  await page.locator('#pcVr').click();
+  await expect.poll(() => page.evaluate(() => window.__gm.on()), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__gm.vr().debug().hudText)).toContain('❤❤❤');
+  // personne ne joue : les notes passent, la mesure est « oubliée » et les cœurs tombent un à un
+  await expect.poll(() => page.evaluate(() => window.__gm.vr().debug().banners), { timeout: 15_000 }).toContain('Des notes oubliées');
+  expect(await page.evaluate(() => window.__gm.vr().debug().banners)).toContain('Cœur perdu');
+  await expect.poll(() => page.evaluate(() => window.__gm.vr().debug().sub), { timeout: 15_000 }).toBe('pcend');
+  expect(await page.evaluate(() => window.__gm.vr().debug().pcE)).toMatchObject({ ok: false, fell: true, h: 0 });
+  expect(await page.evaluate(() => window.__gm.vr().menuIds())).toContain('pcagain');
+});
