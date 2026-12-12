@@ -5718,7 +5718,7 @@ function gmFinish(fell){
   const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined});
   prToast(rec.up);
   if(!pc.active)ssDone('jeux');
-  {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
+  {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
   gmRender();
   const stars=fell?0:gmStars(p),offs=sc.offs.slice().sort((a,b)=>a-b),med=offs.length?offs[offs.length>>1]:0;
   const next=gm.song?gm.bpm:fell||p<60?Math.max(40,gm.bpm-5):p>=90?Math.min(220,gm.bpm+5):gm.bpm;
@@ -5790,10 +5790,11 @@ function vrMainsChart(cfg){
   if(cfg.chain){for(let l=1;l<=4;l++)for(let r=1;r<=4;r++)duos.push([l,r]);}else duos.push([cfg.l,cfg.r]);
   const per=cfg.chain?2:8; /* mesures par duo */
   let b=0;
-  for(const [l,r] of duos){
-    segs.push({t:b*barDur,l,r});
+  /* 0 = « 1 → 4 » : cette main fait 1, 2, 3 puis 4 coups, un nombre par temps (leçons du parcours) */
+  for(const [l0,r0] of duos){
+    segs.push({t:b*barDur,l:l0===0?'1 → 4':l0,r:r0===0?'1 → 4':r0});
     for(let k=0;k<per;k++,b++)for(let i=0;i<4;i++){
-      const tb=b*barDur+i*beat;
+      const tb=b*barDur+i*beat,l=l0===0?i+1:l0,r=r0===0?i+1:r0;
       beats.push({t:tb,accent:i===0});
       for(let j=0;j<l;j++)notes.push({t:tb+j*beat/l,lane:1,id:'tchak',vel:j===0?3:2});
       for(let j=0;j<r;j++)notes.push({t:tb+j*beat/r,lane:4,id:'toum',vel:j===0?3:2});
@@ -5893,7 +5894,7 @@ function vrExoChart(e){
   const c=gmChart(e.bars,e.meter,gm.bpm,e.swing,'vr','difficile',n);
   const tk=exoTokens(e),exo=[];
   for(let b=0;b<n;b++)tk[b%tk.length].forEach(x=>exo.push({t:c.bars[b]+stepOffset(x.s,m,gm.bpm,e.swing),w:x.w,bar:b}));
-  return {...c,exo};
+  return {...c,exo,read:!!e.read};
 }
 let vrMod=null;
 const vrPreview=/[?&]vr=apercu\b/.test(location.search);
@@ -6042,7 +6043,7 @@ const vrApi={
   watchEnd(){const w=gm.watchEnd;gm.watchEnd=null;if(!w)return null;
     return w.kind==='regarder'?(w.done?'L\'Esprit a joué tout le chant. À toi, avec « Jouer » !':'L\'Esprit s\'est arrêté.'):(w.done?'L\'Esprit a fini ses explications. Rejoue le chant pour essayer !':'Explications arrêtées.');},
   launchMains:()=>{gm.watch=null;vrExo=null;vrMains={...vrMainsCfg};return vrLaunch();},
-  launchExo(){gm.watch=null;vrMains=null;const e=exoFind(vrExoCfg.id);if(!e)return Promise.resolve('Choisis un exercice.');vrExo={...e,rep:vrExoCfg.rep};return vrLaunch();},
+  launchExo(){gm.watch=null;vrMains=null;if(vrExoPc&&pcVrSave){vrExo={...vrExoPc};return vrLaunch();}const e=exoFind(vrExoCfg.id);if(!e)return Promise.resolve('Choisis un exercice.');vrExo={...e,rep:vrExoCfg.rep};return vrLaunch();},
   exoOpts(){const L=exoList(),i=Math.max(0,L.findIndex(x=>x.id===vrExoCfg.id)),e=L[i]||null;
     return {id:e?e.id:'',rep:vrExoCfg.rep,label:e?e.label:'—',i,n:L.length,rand:!!(e&&e.rand),
       lines:e?exoTokens(e).map(b=>b.map(x=>x.w).join(' ')):[]};},
@@ -6080,7 +6081,7 @@ const vrApi={
   pct:()=>gmPct(gm.sc),
   stars:p=>pcVrSave?pcStars(p):gmStars(p),
   noFail:()=>gmNoFail(),
-  title(){if(vrExo)return 'Exercice : '+vrExo.label;if(pcVrSave&&pc.active)return 'Parcours · '+pcTitle(pcStep(pc.active));if(vrMains)return vrMains.chain?'Mains : les 16 duos':'Mains : gauche '+vrMains.l+', droite '+vrMains.r;const s=gmCurSong(),p=PATTERNS.find(x=>x.id===gm.rh);return [s?s.title:gmRhLabel(gm.rh),GM_LV_TXT[gm.lvl]].filter(Boolean).join(' · ');},
+  title(){if(pcVrSave&&pc.active)return 'Parcours · '+pcTitle(pcStep(pc.active));if(vrExo)return 'Exercice : '+vrExo.label;if(vrMains)return vrMains.chain?'Mains : les 16 duos':'Mains : gauche '+vrMains.l+', droite '+vrMains.r;const s=gmCurSong(),p=PATTERNS.find(x=>x.id===gm.rh);return [s?s.title:gmRhLabel(gm.rh),GM_LV_TXT[gm.lvl]].filter(Boolean).join(' · ');},
   midiText(){
     if(!gm.midi)return 'Batterie MIDI : coupée (à allumer dans Jeux, avant d\'entrer)';
     const ins=midiInputs();return ins.length?'Batterie MIDI : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓':'Batterie MIDI : allumée, aucune batterie branchée';
@@ -6177,7 +6178,7 @@ const vrApi={
   /* on quitte le parcours sans quitter le casque : les réglages des Jeux reviennent (sauf le jeu « vr ») */
   pcLeave(){
     if(!pcVrSave)return;
-    vrEcho=pcVrSave.echo;vrMainsCfg=pcVrSave.mains;pcVrSave=null;
+    vrEcho=pcVrSave.echo;vrMainsCfg=pcVrSave.mains;pcVrSave=null;vrExoPc=null;
     if(pc.gmPrev){const g=gm.game;Object.assign(gm,pc.gmPrev);gm.game=g;pc.gmPrev=null;gmSave();}
     pc.active=null;pcSave();
   },
@@ -7508,7 +7509,15 @@ function pcLvFail(head,p){
 }
 /* Le parcours dans le casque : les leçons de jeu et de mains (pas « 1 → 4 », ni les traductions).
    Les réglages des Jeux et de la VR sont empruntés le temps de la séance, puis rendus en sortant. */
-const pcVrOk=st=>st.type==='jeu'||(st.type==='mains'&&st.l!==0&&st.r!==0);
+const pcVrOk=st=>st.type==='jeu'||st.type==='mains'||st.type==='trad';
+/* une leçon de lecture dans le casque : « need » consignes au hasard (comme dans Mots), chacune deux fois,
+   écrites en mots au-dessus de la batterie ; les notes ne tombent pas, on lit */
+const PC_TRAD_BPM={1:70,2:70,3:66};
+let vrExoPc=null;
+function pcTradExo(st){
+  const bars=[];for(let i=0;i<st.need;i++){const g=exoRandBars(st.lvl)[0];bars.push(g,g);}
+  return {id:'pc:'+st.id,label:'Lecture',meter:'44',swing:false,bars,rep:1,read:true};
+}
 let pcVrSave=null;
 function pcVrPrep(st,bpm){
   if(!pc.gmPrev)pc.gmPrev={game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl,tol:gm.tol};
@@ -7516,9 +7525,10 @@ function pcVrPrep(st,bpm){
   pc.cur=st.id;pc.active=st.id;pc.skip=null;pc.lv=null;pc.win=null;pcSave();
   gm.pl=null;gm.bpm=bpm||st.bpm;gm.tol=pcTolFor();
   if(st.type==='jeu'){gm.rh=st.rh;gm.lvl=st.lvl;vrEcho=st.game==='ecoute';pc.vrKind='jeu';}
+  else if(st.type==='trad'){gm.bpm=bpm||PC_TRAD_BPM[st.lvl]||70;vrExoPc=pcTradExo(st);vrEcho=false;pc.vrKind='exo';}
   else{vrMainsCfg={l:st.l,r:st.r,chain:false};vrEcho=false;pc.vrKind='mains';}
 }
-function pcVrRestore(){if(pcVrSave){vrEcho=pcVrSave.echo;vrMainsCfg=pcVrSave.mains;pcVrSave=null;}pcRestoreGm();}
+function pcVrRestore(){vrExoPc=null;if(pcVrSave){vrEcho=pcVrSave.echo;vrMainsCfg=pcVrSave.mains;pcVrSave=null;}pcRestoreGm();}
 async function pcVr(st,bpm){
   pcVrPrep(st,bpm);ensureAudio();
   const head='<b>Étape '+(pcIdx(st.id)+1)+'/'+PC_STEPS.length+'</b> · '+pcTitle(st)+'. ';
