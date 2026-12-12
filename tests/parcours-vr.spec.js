@@ -111,3 +111,30 @@ test('aperçu VR : leçon à cœurs, un mot par mesure, et plus de cœurs = bila
   expect(await page.evaluate(() => window.__gm.vr().debug().pcE)).toMatchObject({ ok: false, fell: true, h: 0 });
   expect(await page.evaluate(() => window.__gm.vr().menuIds())).toContain('pcagain');
 });
+
+test('aperçu VR : toutes les leçons se jouent dans le casque (lecture, 1 → 4)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('index.html?vr=apercu');
+  await rubrique(page, 'Jeux');
+  await page.locator('#gmVR').click();
+  await expect.poll(() => page.evaluate(() => (window.__gm.vr() ? window.__gm.vr().menuIds() : []))).toContain('pcmenu');
+  const path = await page.evaluate(() => window.__gm.vrApi.pcPath());
+  expect(path.ch.flatMap((c) => c.steps).every((x) => x.vr)).toBe(true);
+  // leçon de lecture : les mots au-dessus de la batterie, pas de notes qui tombent
+  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('pcmenu'); v.menuPress('pcs:t1'); v.menuPress('pcgo'); });
+  await expect.poll(() => page.evaluate(() => window.__gm.on()), { timeout: 15_000 }).toBe(true);
+  expect(await page.evaluate(() => window.__gm.vrApi.title())).toBe('Parcours · Traduire 3 consignes (facile)');
+  expect(await page.evaluate(() => window.__gm.chart().read)).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__gm.vrApi.exoNow())).not.toBeNull();
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__gm.vr().debug().notes)).toBe(0);
+  await page.evaluate(() => { Object.assign(window.__gm.sc(), { perfect: 30, good: 0, approx: 0, miss: 0, extra: 0 }); window.__gm.pls.fin(); });
+  await expect.poll(() => page.evaluate(() => window.__gm.vr().debug().sub)).toBe('pcend');
+  expect(await page.evaluate(() => window.__gm.vr().debug().pcE)).toMatchObject({ ok: true, t: 'Traduire 3 consignes (facile)' });
+  // « 1 → 4 » : la droite fait 1, 2, 3 puis 4 coups, un nombre par temps
+  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('pcpath'); v.menuPress('pcs:g1dv'); v.menuPress('pcgo'); });
+  await expect.poll(() => page.evaluate(() => window.__gm.on()), { timeout: 15_000 }).toBe(true);
+  expect(await page.evaluate(() => window.__gm.vrApi.mainsNow())).toMatchObject({ l: 1, r: '1 → 4' });
+  const n = await page.evaluate(() => { const c = window.__gm.chart(); return c.notes.filter((x) => x.lane === 4 && x.t < c.barDur - 0.01).length; });
+  expect(n).toBe(10);
+});

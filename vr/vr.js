@@ -1692,7 +1692,7 @@ function loop(t,frame){
   if(S&&S.session&&gm.on&&!S.paused&&S.session.visibilityState&&S.session.visibilityState!=='visible')pause(true);
   if(!S)return;  /* les coups d'abord, puis les notes ratées */
   if(gm.on)api.step();          /* le jeu avance au rythme du casque */
-  if(S.auto&&S.placed&&!S.busy&&!gm.on){const a=S.auto;S.auto=null;start(a==='mains');}
+  if(S.auto&&S.placed&&!S.busy&&!gm.on){const a=S.auto;S.auto=null;start(a==='mains'?true:a==='exo'?'exo':false);}
   if(S.wasOn&&!gm.on)finished();
   S.wasOn=gm.on;
   draw(t);
@@ -1761,6 +1761,7 @@ function draw(t){
       if(dt>lead)break;
       if(dt<-0.3)continue;
       if(nt.done&&nt.res!=='miss'||nt.light&&!gm.watch)continue;
+      if(gm.chart.read&&nt.res!=='miss')continue; /* leçon de lecture : on lit les mots, les notes ne tombent pas */
       const p=pads[nt.lane];if(!p)continue;
       const m=gemFor(nt,p);seen.add(nt);
       const d=Math.max(-0.25,dt/lead)*FAR;
@@ -2166,7 +2167,10 @@ function pcLesson(gm,now,sc,lines,prog){
   }
   const p=Math.max(0,Math.min(1,(now-(gm.chart.start||0))/Math.max(1,dur-(gm.chart.start||0))));
   lines[0]={t:nf?'Sans échec':'❤'.repeat(h)+'♡'.repeat(3-h),size:6.4,weight:800,color:h===1&&!nf?'#FF8A70':'#FF5A6E'};
-  if(!(api.echoNow&&api.echoNow())&&!(api.mainsNow&&api.mainsNow()))lines[1]={t:L.fb||(now<gm.firstT-0.2?'Prépare-toi…':'Leçon · '+(prog||'')),size:4,weight:800,color:L.fb==='Bien en place !'?'#7BE3A6':L.fb?'#F2BB4A':'#97A1B2'};
+  const busy=(api.echoNow&&api.echoNow())||(api.mainsNow&&api.mainsNow())||(api.exoNow&&api.exoNow());
+  /* écoute, mains ou mots : leur ligne reste, le mot de la mesure passe en bannière seulement (la barre dit où on en est) */
+  if(busy)lines.length=2;
+  else lines[1]={t:L.fb||(now<gm.firstT-0.2?'Prépare-toi…':'Leçon · '+String(prog||'').replace(' du chant','')),size:4,weight:800,color:L.fb==='Bien en place !'?'#7BE3A6':L.fb?'#F2BB4A':'#97A1B2'};
   return {prog:p,h};
 }
 /* un conseil de fin de leçon, d'après le décalage médian des frappes et les mesures « en place » */
@@ -2181,7 +2185,7 @@ function pcTip(sc,L){
 }
 function pcLaunch(id,bpm){
   const k=S.api.pcGo(id,bpm);if(!k){S.msg='Cette leçon se joue sur le téléphone.';return;}
-  S.sub=false;S.pcE=null;S.msg='';start(k==='mains');
+  S.sub=false;S.pcE=null;S.msg='';start(k==='mains'?true:k==='exo'?'exo':false);
 }
 const FOCUS0={parcours:'pcgo',pcend:'pcnext',vraie:'vfin',chants:'k:E',place:'back',main:'play',pause:'resume',mini:'open',kit:'back',mains:'mplay',exo:'explay',spin:'spinthumb'};
 function drawMenu(mode){
