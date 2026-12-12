@@ -109,21 +109,36 @@ function buildLouange(g){
   const chairs=new THREE.InstancedMesh(chairG,new THREE.MeshLambertMaterial({color:0xE3CDA6}),seats.length),legs=new THREE.InstancedMesh(legG,new THREE.MeshLambertMaterial({color:0xB8BCC4}),seats.length);
   seats.forEach((s,i)=>{tmpM.compose(tmpV.set(s.x,-0.35,s.z-0.35),tmpQ.identity(),tmpS.set(1,1,1));chairs.setMatrixAt(i,tmpM);legs.setMatrixAt(i,tmpM);});
   g.add(chairs,legs);
-  /* l'assemblée : jambes, haut, tête, cheveux, deux bras, en instances (6 appels de dessin pour tous) */
-  const ppl=[];for(const s of seats)if(R()<0.82)ppl.push({x:s.x+(R()-0.5)*0.1,z:s.z,h:0.86+R()*0.26,ph:R()*6.28,sp:0.85+R()*0.3,raise:R(),clap:R(),lag:R()*0.12,kid:R()<0.08});
+  /* l'assemblée : de vrais petits bonshommes, en instances (8 appels de dessin pour tous) :
+     deux jambes (pantalon) qui plient sur le temps, un buste (haut), le cou et la tête (peau), des cheveux,
+     deux bras (manches) et deux mains (peau). Chacun regarde vers la scène (+z). */
+  const ppl=[];for(const s of seats)if(R()<0.82)ppl.push({x:s.x+(R()-0.5)*0.1,z:s.z,h:0.9+R()*0.2,w:0.9+R()*0.25,ph:R()*6.28,sp:0.85+R()*0.3,raise:R(),clap:R(),jump:R(),lag:R()*0.12,kid:R()<0.1,look:R()*6.28});
   const N=ppl.length;D.ppl=ppl;
   const mk=(geo,n)=>{const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff}),n);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;g.add(m);return m;};
-  /* des silhouettes simples, façon pion : un corps arrondi d'une seule couleur, une tête ronde un peu détachée, deux bras */
-  const legsG=new THREE.LatheGeometry([[0,0],[0.17,0],[0.2,0.3],[0.22,0.72],[0.2,0.98],[0.13,1.16],[0,1.2]].map(([x,y])=>new THREE.Vector2(x,y)),16);
-  const headG=new THREE.SphereGeometry(0.14,14,10);
-  const armG=new THREE.CapsuleGeometry(0.055,0.46,3,8);armG.translate(0,0.26,0);
-  D.legs=mk(legsG,N);D.head=mk(headG,N);D.arm=mk(armG,N*2);
-  /* une couleur douce par personne ; la tête, de la même couleur en plus clair */
-  const tones=[0xE07A5F,0x3D85C6,0x81B29A,0xF2CC8F,0x9C89B8,0xF0A6CA,0x5FB3B3,0xE9C46A,0xF4A261,0x6D9DC5,0xB5838D,0x90BE6D];
+  /* jambe : accrochée à la hanche (le pivot en haut), avec la chaussure au bout */
+  const pLegG=mergeGeometries([new THREE.CapsuleGeometry(0.068,0.66,3,8).translate(0,-0.4,0),new THREE.BoxGeometry(0.11,0.07,0.22).translate(0,-0.8,0.05)]);
+  /* buste : des hanches aux épaules, un peu plus large en haut */
+  const torsoG=new THREE.LatheGeometry([[0,0],[0.15,0],[0.17,0.1],[0.16,0.3],[0.19,0.48],[0.17,0.56],[0.07,0.6],[0,0.6]].map(([x,y])=>new THREE.Vector2(x,y)),14);torsoG.scale(1,1,0.72);
+  const headG=mergeGeometries([new THREE.SphereGeometry(0.115,14,10).scale(0.92,1.05,1),new THREE.CylinderGeometry(0.045,0.05,0.1,8).translate(0,-0.13,0),new THREE.SphereGeometry(0.02,6,4).translate(0,-0.01,0.11)]);
+  /* cheveux : une calotte, courte ou longue (descend dans le dos) */
+  const hairG=[new THREE.SphereGeometry(0.124,14,8,0,Math.PI*2,0,Math.PI*0.48).translate(0,0.012,-0.008),
+    mergeGeometries([new THREE.SphereGeometry(0.126,14,8,0,Math.PI*2,0,Math.PI*0.55).translate(0,0.01,-0.01),new THREE.BoxGeometry(0.2,0.24,0.06).translate(0,-0.1,-0.09)])];
+  const armG=new THREE.CapsuleGeometry(0.05,0.5,3,8).translate(0,0.27,0);
+  const handG=new THREE.SphereGeometry(0.048,8,6);
+  const longH=ppl.filter(p=>R()<0.4);const isLong=new Set(longH);
+  D.legs=mk(pLegG,N*2);D.torso=mk(torsoG,N);D.head=mk(headG,N);D.arm=mk(armG,N*2);D.hand=mk(handG,N*2);
+  D.hairS=mk(hairG[0],N);D.hairL=mk(hairG[1],N);
+  const shirts=[0xE07A5F,0x3D85C6,0x81B29A,0xF2CC8F,0x9C89B8,0xF0A6CA,0x5FB3B3,0xE9C46A,0xF4A261,0x6D9DC5,0xB5838D,0x90BE6D,0xFFFFFF,0xD62828];
+  const pants=[0x2B2D42,0x3A4A6B,0x4A4E69,0x5C4033,0x1D3557,0x6B705C,0xC9B79C];
+  const skins=[0xFFDBAC,0xF1C27D,0xE0AC69,0xC68642,0x8D5524,0x5C3A21];
+  const hairs=[0x1B1B1B,0x3B2417,0x6A4B2A,0xC8A165,0x9E9E9E,0x8B3A1A];
+  const pick=a=>a[Math.floor(R()*a.length)];
   ppl.forEach((p,i)=>{
-    const c=tones[Math.floor(R()*tones.length)];
-    D.legs.setColorAt(i,tmpC.set(c));D.arm.setColorAt(2*i,tmpC);D.arm.setColorAt(2*i+1,tmpC);
-    D.head.setColorAt(i,tmpC.set(c).lerp(new THREE.Color(0xffffff),0.35));
+    const sh=pick(shirts),pa=pick(pants),sk=pick(skins),ha=pick(hairs);
+    p.long=isLong.has(p);
+    for(const k of [0,1]){D.legs.setColorAt(2*i+k,tmpC.set(pa));D.arm.setColorAt(2*i+k,tmpC.set(sh));D.hand.setColorAt(2*i+k,tmpC.set(sk));}
+    D.torso.setColorAt(i,tmpC.set(sh));D.head.setColorAt(i,tmpC.set(sk));
+    D.hairS.setColorAt(i,tmpC.set(ha));D.hairL.setColorAt(i,tmpC.set(ha));
   });
   D.bg=new THREE.Color(0xE9E6DF);
   return D;
@@ -138,27 +153,42 @@ function updateLouange(D,K,t,scene){
   D.scr.color.setHSL(0.12+0.5*K.prog,0.35,0.78+0.1*K.pulse);
   /* le temps de la musique : un battement (b 0..1) ; au repos, un tempo calme */
   const clapOn=K.streak>=4,raiseOn=K.streak>=12;
+  const jumpOn=K.streak>=24,zero=tmpS.set(0,0,0).clone();
   D.ppl.forEach((p,i)=>{
-    const ph=(K.beat+p.lag)%1,beat=Math.pow(1-ph,3);               /* un petit coup sur chaque temps */
-    const sway=Math.sin((K.beatN+K.beat+p.lag)*Math.PI+p.ph)*(0.05+0.05*energy);  /* de gauche à droite, une mesure sur deux temps */
-    const bob=beat*(0.02+0.06*energy)*(p.kid?2:1);
-    const h=p.kid?p.h*0.7:p.h,x=p.x,z=p.z,y=-0.35+bob;
-    tmpQ.setFromEuler(tmpE.set(0,0,sway));
-    tmpM.compose(tmpV.set(x,y,z),tmpQ,tmpS.set(1,h,1));D.legs.setMatrixAt(i,tmpM);
-    const hx=x-Math.sin(sway)*1.4*h,hy=y+1.4*h,hz=z;
-    tmpQ.setFromEuler(tmpE.set(0.1*beat*energy,Math.sin(s*0.3+p.ph)*0.25,sway*1.5));
-    tmpM.compose(tmpV.set(hx,hy,hz),tmpQ,tmpS.set(1,1,1));D.head.setMatrixAt(i,tmpM);
-    const sy=y+1.02*h;
+    const k=p.kid?0.68:1,H=p.h*k,ph=(K.beat+p.lag)%1,beat=Math.pow(1-ph,3);   /* un petit coup sur chaque temps */
+    const side=Math.sin((K.beatN+K.beat+p.lag)*Math.PI+p.ph);                  /* le poids passe d'un pied à l'autre, un temps sur deux */
+    const dip=beat*(0.025+0.05*energy);                                         /* les genoux plient sur le temps */
+    const hop=jumpOn&&p.jump<0.15+0.35*energy?Math.max(0,Math.sin(ph*Math.PI))*0.12*(p.kid?1.6:1):0;
+    const x=p.x+side*0.03*(0.5+energy),z=p.z,y0=-0.35+hop;
+    const hipY=y0+(0.82-dip)*H,sway=side*(0.04+0.05*energy);
+    /* les jambes : la hanche descend, les pieds restent au sol, la jambe d'appui penche un peu */
+    for(const sd of [-1,1]){
+      const bend=dip*1.6+(sd*side>0?0.05:0);
+      tmpQ.setFromEuler(tmpE.set(-bend,0,-side*0.05));
+      tmpM.compose(tmpV.set(x+sd*0.09*p.w*H,hipY,z),tmpQ,tmpS.set(p.w,H*(1-dip*0.4),1));D.legs.setMatrixAt(2*i+(sd>0?1:0),tmpM);
+    }
+    /* le buste se balance, la tête hoche sur le temps et regarde un peu autour */
+    tmpQ.setFromEuler(tmpE.set(0.04*beat*energy,0,sway));
+    tmpM.compose(tmpV.set(x,hipY,z),tmpQ,tmpS.set(p.w*H,H,p.w*H));D.torso.setMatrixAt(i,tmpM);
+    const top=0.6*H,hx=x-Math.sin(sway)*(top+0.17*H),hy=hipY+Math.cos(sway)*(top+0.17*H);
+    tmpQ.setFromEuler(tmpE.set(-0.15*beat*(0.4+energy),Math.sin(s*0.3+p.look)*0.35,sway*1.6));
+    tmpM.compose(tmpV.set(hx,hy,z),tmpQ,tmpS.set(H,H,H));D.head.setMatrixAt(i,tmpM);
+    (p.long?D.hairL:D.hairS).setMatrixAt(i,tmpM);
+    tmpM.compose(tmpV.set(hx,hy,z),tmpQ,zero);(p.long?D.hairS:D.hairL).setMatrixAt(i,tmpM);
+    /* les bras : le long du corps en se balançant, ou ils frappent dans les mains, ou levés et ils saluent */
     const raised=raiseOn&&p.raise<0.25+0.6*energy,clapping=!raised&&clapOn&&p.clap<0.35+0.6*energy;
     for(const sd of [-1,1]){
-      if(raised)_dir.set(sd*(0.35+0.1*Math.sin(s*2+p.ph)),1,0.25+0.1*Math.sin((K.beatN+K.beat)*Math.PI+sd)).normalize();
-      else if(clapping){const open=Math.abs(Math.sin(ph*Math.PI));_dir.set(-sd*(0.33-0.28*open),0.55,0.85).normalize();}  /* les mains se rejoignent sur le temps */
-      else _dir.set(sd*(0.18+0.05*Math.sin(s+p.ph)),-1,0.08+0.06*Math.sin(s*1.1+p.ph+sd)).normalize();
+      const shx=x+Math.cos(sway)*sd*0.17*p.w*H-Math.sin(sway)*0.54*H,shy=hipY+Math.sin(sway)*sd*0.17*p.w*H+Math.cos(sway)*0.54*H;
+      if(raised)_dir.set(sd*(0.35+0.12*Math.sin(s*2.2+p.ph)),1,0.25+0.12*Math.sin((K.beatN+K.beat)*Math.PI+sd)).normalize();
+      else if(clapping){const open=Math.abs(Math.sin(ph*Math.PI));_dir.set(-sd*(0.3-0.26*open),0.5,0.85).normalize();}  /* les mains se rejoignent sur le temps */
+      else _dir.set(sd*(0.16+0.04*Math.sin(s+p.ph)),-1,0.1+0.1*Math.sin((K.beatN+K.beat)*Math.PI+p.ph+sd*1.5)*(0.4+energy)).normalize();
       tmpQ.setFromUnitVectors(_up,_dir);
-      tmpM.compose(tmpV.set(x+sd*0.21*(p.kid?0.8:1)-Math.sin(sway)*1.02*h,sy,z),tmpQ,tmpS.set(1,p.kid?0.75:1,1));
-      D.arm.setMatrixAt(2*i+(sd>0?1:0),tmpM);
+      const L=0.56*H,j=2*i+(sd>0?1:0);
+      tmpM.compose(tmpV.set(shx,shy,z),tmpQ,tmpS.set(H,H,H));D.arm.setMatrixAt(j,tmpM);
+      tmpM.compose(tmpV.set(shx+_dir.x*L,shy+_dir.y*L,z+_dir.z*L),tmpQ,tmpS.set(H,H,H));D.hand.setMatrixAt(j,tmpM);
     }
   });
+  for(const m of [D.torso,D.hand,D.hairS,D.hairL])m.instanceMatrix.needsUpdate=true;
   for(const m of [D.legs,D.head,D.arm])m.instanceMatrix.needsUpdate=true;
 }
 
