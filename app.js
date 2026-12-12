@@ -5719,7 +5719,7 @@ function gmFinish(fell){
   const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined});
   prToast(rec.up);
   if(!pc.active)ssDone('jeux');
-  {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
+  {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
   gmRender();
   const stars=fell?0:gmStars(p),offs=sc.offs.slice().sort((a,b)=>a-b),med=offs.length?offs[offs.length>>1]:0;
   const next=gm.song?gm.bpm:fell||p<60?Math.max(40,gm.bpm-5):p>=90?Math.min(220,gm.bpm+5):gm.bpm;
@@ -5791,10 +5791,11 @@ function vrMainsChart(cfg){
   if(cfg.chain){for(let l=1;l<=4;l++)for(let r=1;r<=4;r++)duos.push([l,r]);}else duos.push([cfg.l,cfg.r]);
   const per=cfg.chain?2:8; /* mesures par duo */
   let b=0;
-  for(const [l,r] of duos){
-    segs.push({t:b*barDur,l,r});
+  /* 0 = « 1 → 4 » : cette main fait 1, 2, 3 puis 4 coups, un nombre par temps (leçons du parcours) */
+  for(const [l0,r0] of duos){
+    segs.push({t:b*barDur,l:l0===0?'1 → 4':l0,r:r0===0?'1 → 4':r0});
     for(let k=0;k<per;k++,b++)for(let i=0;i<4;i++){
-      const tb=b*barDur+i*beat;
+      const tb=b*barDur+i*beat,l=l0===0?i+1:l0,r=r0===0?i+1:r0;
       beats.push({t:tb,accent:i===0});
       for(let j=0;j<l;j++)notes.push({t:tb+j*beat/l,lane:1,id:'tchak',vel:j===0?3:2});
       for(let j=0;j<r;j++)notes.push({t:tb+j*beat/r,lane:4,id:'toum',vel:j===0?3:2});
@@ -5894,7 +5895,7 @@ function vrExoChart(e){
   const c=gmChart(e.bars,e.meter,gm.bpm,e.swing,'vr','difficile',n);
   const tk=exoTokens(e),exo=[];
   for(let b=0;b<n;b++)tk[b%tk.length].forEach(x=>exo.push({t:c.bars[b]+stepOffset(x.s,m,gm.bpm,e.swing),w:x.w,bar:b}));
-  return {...c,exo};
+  return {...c,exo,read:!!e.read};
 }
 let vrMod=null;
 const vrPreview=/[?&]vr=apercu\b/.test(location.search);
@@ -6043,7 +6044,7 @@ const vrApi={
   watchEnd(){const w=gm.watchEnd;gm.watchEnd=null;if(!w)return null;
     return w.kind==='regarder'?(w.done?'L\'Esprit a joué tout le chant. À toi, avec « Jouer » !':'L\'Esprit s\'est arrêté.'):(w.done?'L\'Esprit a fini ses explications. Rejoue le chant pour essayer !':'Explications arrêtées.');},
   launchMains:()=>{gm.watch=null;vrExo=null;vrMains={...vrMainsCfg};return vrLaunch();},
-  launchExo(){gm.watch=null;vrMains=null;const e=exoFind(vrExoCfg.id);if(!e)return Promise.resolve('Choisis un exercice.');vrExo={...e,rep:vrExoCfg.rep};return vrLaunch();},
+  launchExo(){gm.watch=null;vrMains=null;if(vrExoPc&&pcVrSave){vrExo={...vrExoPc};return vrLaunch();}const e=exoFind(vrExoCfg.id);if(!e)return Promise.resolve('Choisis un exercice.');vrExo={...e,rep:vrExoCfg.rep};return vrLaunch();},
   exoOpts(){const L=exoList(),i=Math.max(0,L.findIndex(x=>x.id===vrExoCfg.id)),e=L[i]||null;
     return {id:e?e.id:'',rep:vrExoCfg.rep,label:e?e.label:'—',i,n:L.length,rand:!!(e&&e.rand),
       lines:e?exoTokens(e).map(b=>b.map(x=>x.w).join(' ')):[]};},
@@ -6081,7 +6082,7 @@ const vrApi={
   pct:()=>gmPct(gm.sc),
   stars:p=>pcVrSave?pcStars(p):gmStars(p),
   noFail:()=>gmNoFail(),
-  title(){if(vrExo)return 'Exercice : '+vrExo.label;if(pcVrSave&&pc.active)return 'Parcours · '+pcTitle(pcStep(pc.active));if(vrMains)return vrMains.chain?'Mains : les 16 duos':'Mains : gauche '+vrMains.l+', droite '+vrMains.r;const s=gmCurSong(),p=PATTERNS.find(x=>x.id===gm.rh);return [s?s.title:gmRhLabel(gm.rh),GM_LV_TXT[gm.lvl]].filter(Boolean).join(' · ');},
+  title(){if(pcVrSave&&pc.active)return 'Parcours · '+pcTitle(pcStep(pc.active));if(vrExo)return 'Exercice : '+vrExo.label;if(vrMains)return vrMains.chain?'Mains : les 16 duos':'Mains : gauche '+vrMains.l+', droite '+vrMains.r;const s=gmCurSong(),p=PATTERNS.find(x=>x.id===gm.rh);return [s?s.title:gmRhLabel(gm.rh),GM_LV_TXT[gm.lvl]].filter(Boolean).join(' · ');},
   midiText(){
     if(!gm.midi)return 'Batterie MIDI : coupée (à allumer dans Jeux, avant d\'entrer)';
     const ins=midiInputs();return ins.length?'Batterie MIDI : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓':'Batterie MIDI : allumée, aucune batterie branchée';
@@ -6159,10 +6160,33 @@ const vrApi={
     b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash');
     setTimeout(()=>b.classList.remove('flash'),4000);
   },
+  /* le parcours dans le casque : le chemin, lancer une leçon, le bilan de fin, rendre les réglages */
+  get tchaki(){return PC_TCHAKI;},
+  pcPath(){
+    return {cur:pc.cur,streak:serStreak(),xp:ser.xp,
+      ch:PC_CH.map((c,ci)=>({t:c.t,d:c.d,steps:PC_STEPS.filter(x=>x.ch===ci).map(x=>({id:x.id,n:pcIdx(x.id)+1,t:pcTitle(x),tip:x.tip,ico:pcIcon(x),
+        done:!!pc.done[x.id],stars:pc.cr[x.id]||0,lock:pcLocked(x),boss:!!x.boss,vr:pcVrOk(x),bpm:x.bpm,cur:x.id===pc.cur}))}))};
+  },
+  pcGo(id,bpm){const st=pcStep(id);if(!st||!pcVrOk(st))return null;pcVrPrep(st,bpm||st.bpm);return pc.vrKind;},
+  pcActive:()=>!!(pcVrSave&&pc.active),
+  /* le bilan d'une leçon finie dans le casque, une seule fois */
+  pcEnd(){
+    const b=pc.vrBack;if(!b||!b.fresh)return null;b.fresh=false;
+    const sug=pcStep(b.sug);
+    return {ok:b.ok,stars:b.stars,p:b.p,fell:b.fell,bpm:b.bpm,why:b.why,id:b.st.id,stBpm:b.stBpm,t:pcTitle(b.st),boss:!!b.st.boss,
+      xp:b.ok&&pc.win?pc.win.xp:0,streak:serStreak(),sug:{id:sug.id,t:pcTitle(sug),vr:pcVrOk(sug),same:sug.id===b.st.id}};
+  },
+  /* on quitte le parcours sans quitter le casque : les réglages des Jeux reviennent (sauf le jeu « vr ») */
+  pcLeave(){
+    if(!pcVrSave)return;
+    vrEcho=pcVrSave.echo;vrMainsCfg=pcVrSave.mains;pcVrSave=null;vrExoPc=null;
+    if(pc.gmPrev){const g=gm.game;Object.assign(gm,pc.gmPrev);gm.game=g;pc.gmPrev=null;gmSave();}
+    pc.active=null;pcSave();
+  },
   setVR(on){
     if(!on&&vrRec)recStop();
     if(on){if(!gm.vr){gm.vrPrev=gm.game;gm.vr=true;}gm.game='vr';}
-    else if(gm.vr){gm.vr=false;gm.game=gm.vrPrev;if(pcVrSave){pcVrRestore();pcVrBackOpen();}gmRender();}
+    else if(gm.vr){gm.vr=false;gm.game=gm.vrPrev;if(pcVrSave)pcVrRestore();pcVrBackOpen();gmRender();}
   }
 };
 /* Écrire un rythme en le jouant dans le casque : un clic par temps (une mesure pour compter),
@@ -7486,7 +7510,15 @@ function pcLvFail(head,p){
 }
 /* Le parcours dans le casque : les leçons de jeu et de mains (pas « 1 → 4 », ni les traductions).
    Les réglages des Jeux et de la VR sont empruntés le temps de la séance, puis rendus en sortant. */
-const pcVrOk=st=>st.type==='jeu'||(st.type==='mains'&&st.l!==0&&st.r!==0);
+const pcVrOk=st=>st.type==='jeu'||st.type==='mains'||st.type==='trad';
+/* une leçon de lecture dans le casque : « need » consignes au hasard (comme dans Mots), chacune deux fois,
+   écrites en mots au-dessus de la batterie ; les notes ne tombent pas, on lit */
+const PC_TRAD_BPM={1:70,2:70,3:66};
+let vrExoPc=null;
+function pcTradExo(st){
+  const bars=[];for(let i=0;i<st.need;i++){const g=exoRandBars(st.lvl)[0];bars.push(g,g);}
+  return {id:'pc:'+st.id,label:'Lecture',meter:'44',swing:false,bars,rep:1,read:true};
+}
 let pcVrSave=null;
 function pcVrPrep(st,bpm){
   if(!pc.gmPrev)pc.gmPrev={game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl,tol:gm.tol};
@@ -7494,9 +7526,10 @@ function pcVrPrep(st,bpm){
   pc.cur=st.id;pc.active=st.id;pc.skip=null;pc.lv=null;pc.win=null;pcSave();
   gm.pl=null;gm.bpm=bpm||st.bpm;gm.tol=pcTolFor();
   if(st.type==='jeu'){gm.rh=st.rh;gm.lvl=st.lvl;vrEcho=st.game==='ecoute';pc.vrKind='jeu';}
+  else if(st.type==='trad'){gm.bpm=bpm||PC_TRAD_BPM[st.lvl]||70;vrExoPc=pcTradExo(st);vrEcho=false;pc.vrKind='exo';}
   else{vrMainsCfg={l:st.l,r:st.r,chain:false};vrEcho=false;pc.vrKind='mains';}
 }
-function pcVrRestore(){if(pcVrSave){vrEcho=pcVrSave.echo;vrMainsCfg=pcVrSave.mains;pcVrSave=null;}pcRestoreGm();}
+function pcVrRestore(){vrExoPc=null;if(pcVrSave){vrEcho=pcVrSave.echo;vrMainsCfg=pcVrSave.mains;pcVrSave=null;}pcRestoreGm();}
 async function pcVr(st,bpm){
   pcVrPrep(st,bpm);ensureAudio();
   const head='<b>Étape '+(pcIdx(st.id)+1)+'/'+PC_STEPS.length+'</b> · '+pcTitle(st)+'. ';
@@ -7504,18 +7537,16 @@ async function pcVr(st,bpm){
   try{const m=vrMod||await vrLoad();await m.enter(vrApi,{preview:vrPreview,autostart:pc.vrKind});}
   catch(e){pcVrRestore();pcBar(head+'Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.','',[pcQuitBtn]);}
 }
-/* Fin d'une leçon dans le casque : on laisse voir le résultat, puis retour au parcours,
-   qui propose la suite : la leçon suivante (validée), la même un peu plus lente (35 à 49 %),
+/* Fin d'une leçon dans le casque : le casque montre le bilan et la suite ; en sortant, le téléphone la repropose : la leçon suivante (validée), la même un peu plus lente (35 à 49 %),
    ou celle d'avant (moins de 35 %). */
-const PC_VR_BACK_MS=4000;
 function pcVrDone(st,stars,bpm,fell,p){
   const ok=!fell&&stars>=PC_STARS_OK,i=pcIdx(st.id);
   let sug=st,sb=bpm,why='';
   if(ok){const nx=pcStep(pc.cur);if(nx&&nx.id!==st.id){sug=nx;sb=nx.bpm;why='Leçon validée ! La suite :';}else why='Tu as fini le parcours ! Rejoue pour viser ★★★ :';}
   else if(!fell&&p>=35){sb=Math.max(40,bpm-5);why='Presque ! La même, un peu plus lente :';}
   else{sug=PC_STEPS[Math.max(0,i-1)];sb=sug.bpm;why=i>0?'On consolide avec la leçon d\'avant :':'On la reprend tranquillement :';}
-  pc.vrBack={st,stars,ok,sug:sug.id,bpm:sb,why};
-  clearTimeout(pc.vrT);pc.vrT=setTimeout(()=>{if(vrMod&&vrMod.active())vrMod.exit();},PC_VR_BACK_MS);
+  /* on reste dans le casque : il montre le bilan et propose la suite (fresh = pas encore montré) */
+  pc.vrBack={st,stars,ok,sug:sug.id,bpm:sb,why,p,fell,stBpm:bpm,fresh:true};
 }
 function pcVrBackOpen(){
   const b=pc.vrBack;pc.vrBack=null;if(!b)return;
