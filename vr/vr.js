@@ -244,7 +244,7 @@ function updateCalm(K){
   const m=S.calm.material,r=S.calmRim.material;
   m.opacity+=((play?0.8:0.5)-m.opacity)*0.06;
   const ser=Math.min(1,K.streak/24),low=Math.max(0,(0.4-K.gauge)/0.4);
-  _cc.copy(CALM_C.calme).lerp(CALM_C.serie,ser).lerp(CALM_C.bas,low);r.color.lerp(_cc,0.08);
+  _cc.copy(CALM_C.calme).lerp(CALM_C.serie,ser).lerp(CALM_C.bas,low);r.color.lerp(_cc,0.08);if(Math.abs(r.color.r-_cc.r)+Math.abs(r.color.g-_cc.g)+Math.abs(r.color.b-_cc.b)<0.006)r.color.copy(_cc);
   const want=play?0.08+0.22*ser+0.18*low+0.12*(K.pulse||0):0.05;
   r.opacity+=(want-r.opacity)*0.1;
 }

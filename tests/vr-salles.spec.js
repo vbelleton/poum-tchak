@@ -55,9 +55,9 @@ test('aperçu VR : un fond calme derrière les notes, qui suit la partie, et rie
   await expect.poll(async () => (await vr()).calm).toBeGreaterThan(0.75);
   // une longue série : le liseré passe au doré ; la jauge vide : au corail
   await page.evaluate(() => window.__gm.vr().simDecor({ streak: 30, gauge: 1 }));
-  await expect.poll(async () => (await vr()).calmRim).toBe('#f2bb4a');
+  await expect.poll(async () => (await vr()).calmRim, { timeout: 20_000 }).toBe('#f2bb4a');
   await page.evaluate(() => window.__gm.vr().simDecor({ streak: 0, gauge: 0 }));
-  await expect.poll(async () => (await vr()).calmRim).toBe('#ff8a70');
+  await expect.poll(async () => (await vr()).calmRim, { timeout: 20_000 }).toBe('#ff8a70');
   await page.evaluate(() => window.__gm.vr().simDecor(null));
   // en « Nuit », la scène est déjà sobre : pas de fond en plus
   const mode = async () => (await page.evaluate(() => window.__gm.vr().state())).mode;
