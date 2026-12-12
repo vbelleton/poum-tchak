@@ -5891,7 +5891,7 @@ function vrMainsChart(cfg){
   const beat=60/gm.bpm,barDur=4*beat,notes=[],beats=[],segs=[];
   const duos=[];
   if(cfg.chain){for(let l=1;l<=4;l++)for(let r=1;r<=4;r++)duos.push([l,r]);}else duos.push([cfg.l,cfg.r]);
-  const per=cfg.chain?2:8; /* mesures par duo */
+  const per=cfg.bars||(cfg.chain?2:8); /* mesures par duo */
   let b=0;
   /* 0 = « 1 → 4 » : cette main fait 1, 2, 3 puis 4 coups, un nombre par temps (leçons du parcours) */
   for(const [l0,r0] of duos){
@@ -6324,6 +6324,9 @@ const vrApi={
     if(pc.gmPrev){const g=gm.game;Object.assign(gm,pc.gmPrev);gm.game=g;pc.gmPrev=null;gmSave();}
     pc.active=null;pcSave();
   },
+  /* la séance du jour dans le casque */
+  ssVr:()=>ssVrData(),ssStart:d=>ssVrStart(d),ssGo:()=>ssVrGo(),ssEnd:r=>ssVrEnd(r),ssSkip:()=>ssVrSkip(),ssPick:j=>ssVrPick(j),ssReset:()=>{ssVrDay().keys=null;ssSave();},
+  ssLeave(){const v=ss.vr;if(v)v.run=null;vrApi.pcLeave();},
   setVR(on){
     if(!on&&vrRec)recStop();
     if(on){if(!gm.vr){gm.vrPrev=gm.game;gm.vr=true;}gm.game='vr';}
@@ -6415,7 +6418,7 @@ $('#gmVR').addEventListener('click',async()=>{
 /* Tests automatiques : lire la partie en cours. */
 if(navigator.webdriver)window.__gm={relais:()=>({role:rl.role,code:rl.code,linked:!!rl.conn||!!(rl.conns&&rl.conns.length),n:rl.n}),laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,balle:()=>({sx:gm.sx,vx:gm.vx,sx2:gm.sx2,vx2:gm.vx2}),notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
   debut:()=>gm.from,chart:()=>gm.chart,taps:()=>gm.taps,clics:()=>gm.chart.beats.map(b=>({t:b.t,mute:!!b.mute})),sons:()=>gm.clipSrcs.length,crete:()=>{const d=gm.buffer?gm.buffer.getChannelData(0):[];let m=0;for(let i=0;i<d.length;i+=50)m=Math.max(m,Math.abs(d[i]));return m;},vitesse:()=>gm.rate,pops:()=>gm.pops,bloquerSon:(figé)=>{if(figé)ctx.resume=()=>Promise.resolve();return ctx.suspend();},charley:()=>gm.hh.map(n=>n.t),aides:()=>gmEPref(),impacts:()=>gm.chart.notes.filter(n=>n.dx!=null).map(n=>n.dx),padCharley:()=>gmHHPad(),hhSc:()=>gm.hhSc,chute:()=>!!gm.drop,vr:()=>vrMod,vrApi,
-  pls:{start:id=>plsStart(id),fin:()=>gmFinish(false),rh:()=>gm.rh,sel:()=>gm.plSel,render:()=>gmRender()}};
+  pls:{start:id=>plsStart(id),fin:()=>gmFinish(false),end:()=>{gm.ended=true;gmFinish(false);},rh:()=>gm.rh,sel:()=>gm.plSel,render:()=>gmRender()}};
 /* ---------- Test du jour : ta forme, pour régler la séance ----------
    Croches main droite. Départ à 50 BPM, +8 à chaque mesure tant que tu suis.
    Deux mesures de suite sous 85 % : c'est fini. Ta forme = le tempo le plus rapide tenu à 85 %. */
@@ -7731,6 +7734,60 @@ function pcTradDone(st){
   const last=i===PC_STEPS.length-1,nx=pcStep(pc.cur);
   pcBar(head+'Réussi : '+st.need+' consignes justes du premier coup.'+(last?' Tu as fini le parcours !':''),'ok',[
     ...(last?[]:[['Étape suivante : '+pcTitle(nx),()=>pcStart(nx.id)]]),pcQuitBtn]);
+}
+/* La Séance du jour dans le casque : les étapes qui se jouent en VR (échauffement, leçon du parcours,
+   lecture, écoute puis rejoue, jeu), l'une après l'autre sans enlever le casque.
+   Les réglages sont empruntés comme pour le parcours ; le bonus du jour est le même que sur le téléphone. */
+const SS_VR={5:['mains','parcours','jeux'],10:['mains','parcours','lire','jeux'],20:['mains','parcours','lire','ecoute','jeux']};
+const SS_VR_T={
+  mains:['🖐','Échauffement','4 mesures pour réveiller les mains : la gauche sur le pad de gauche, la droite sur celui de droite, un coup sur chaque temps.'],
+  parcours:['🚩','La leçon du jour',''],
+  lire:['Aa','Lire les mots','Les mots du rythme s\'écrivent au-dessus de la batterie : lis-les et joue-les. Chaque consigne passe deux fois.'],
+  ecoute:['👂','Écoute puis rejoue','L\'Esprit joue le rythme du jour, puis c\'est à toi de le rejouer.'],
+  jeux:['🎮','Jouer','Pour finir, le rythme du jour en couloirs. Garde tes cœurs jusqu\'au bout !']
+};
+function ssVrDay(){ssToday();if(!ss.vr||ss.vr.day!==ss.day)ss.vr={day:ss.day,dur:0,keys:null,done:[],i:0,run:null,last:null,fin:false,xp:0};return ss.vr;}
+/* le jeu et la lecture suivent le chapitre en cours du parcours */
+function ssVrOf(type){const ch=pcStep(pc.cur).ch;for(let c=ch;c>=0;c--){const j=PC_STEPS.find(x=>x.ch===c&&x.type===type);if(j)return j;}return PC_STEPS.find(x=>x.type===type);}
+function ssVrData(){
+  const v=ssVrDay(),st=pcStep(pc.cur);
+  return {dur:v.dur,fin:v.fin,i:v.i,last:v.last,xp:v.xp||0,streak:serStreak(),paid:!!ss.paid,
+    plans:Object.keys(SS_VR).map(d=>({d:+d,n:SS_VR[d].length,t:SS_VR[d].map(k=>SS_VR_T[k][1]).join(', ')})),
+    keys:(v.keys||[]).map((k,j)=>({k,ico:SS_VR_T[k][0],t:SS_VR_T[k][1],d:k==='parcours'?pcTitle(st)+'. '+(st.tip||''):SS_VR_T[k][2],done:v.done[j]||false}))};
+}
+function ssVrStart(dur){const v=ssVrDay();v.dur=SS_VR[dur]?dur:5;v.keys=SS_VR[v.dur].slice();v.done=v.keys.map(()=>false);v.i=0;v.fin=false;v.last=null;v.xp=0;ssSave();return ssVrData();}
+function ssVrPick(j){const v=ssVrDay();if(v.keys&&j>=0&&j<v.keys.length){v.i=j;v.fin=false;v.last=null;ssSave();}return ssVrData();}
+/* prépare l'étape en cours ; renvoie ce que le casque doit lancer (mains, exo ou jeu) */
+function ssVrGo(){
+  const v=ssVrDay();if(!v.keys||v.fin)return null;const k=v.keys[v.i];
+  if(k==='parcours'){const st=pcStep(pc.cur);if(!pcVrOk(st))return null;pcVrPrep(st,st.bpm);v.run=k;v.last=null;ssSave();return pc.vrKind;}
+  if(!pc.gmPrev)pc.gmPrev={game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl,tol:gm.tol};
+  if(!pcVrSave)pcVrSave={echo:vrEcho,mains:{...vrMainsCfg}};
+  pc.active=null;vrExoPc=null;vrEcho=false;gm.pl=null;gm.tol=pcTolFor();v.run=k;v.last=null;ssSave();
+  if(k==='mains'){gm.bpm=70;vrMainsCfg={l:1,r:1,chain:false,bars:4};return 'mains';}
+  if(k==='lire'){const lvl=(ssVrOf('trad')||{lvl:1}).lvl;gm.bpm=PC_TRAD_BPM[lvl]||70;vrExoPc=pcTradExo({id:'seance',need:2,lvl});return 'exo';}
+  const j=ssVrOf('jeu')||{rh:'rock',lvl:1,bpm:80};gm.rh=j.rh;gm.lvl=j.lvl;gm.bpm=j.bpm;vrEcho=k==='ecoute';return 'jeu';
+}
+function ssVrNext(v){
+  let n=v.done.findIndex((d,j)=>!d&&j>v.i);if(n<0)n=v.done.findIndex(d=>!d);
+  if(n<0)ssVrFinish(v);else v.i=n;
+}
+/* fin d'une étape dans le casque (r : pourcentage, étoiles, jauge vide, quittée) ; null hors séance */
+function ssVrEnd(r){
+  const v=ss.vr;if(!v||!v.run)return null;
+  const k=v.run;v.run=null;r=r||{};
+  const pe=k==='parcours'?vrApi.pcEnd():null;
+  const ok=!r.quit;
+  v.last={k,t:SS_VR_T[k][1],ok,fell:!!r.fell,p:r.p||0,stars:pe?pe.stars:(r.stars||0),pcOk:pe?pe.ok:null,xp:pe?pe.xp:0};
+  if(ok&&v.keys&&v.keys[v.i]===k){v.done[v.i]=true;ssVrNext(v);}
+  ssSave();if(typeof ssRender==='function')ssRender();
+  return ssVrData();
+}
+function ssVrSkip(){const v=ssVrDay();if(!v.keys||v.fin)return ssVrData();if(!v.done[v.i])v.done[v.i]='skip';v.last=null;ssVrNext(v);ssSave();return ssVrData();}
+function ssVrFinish(v){
+  v.fin=true;v.xp=0;
+  if(!ss.paid){serAdd(20);ss.paid=true;v.xp=20;}
+  ssSave();pcChime('ok');
 }
 pcRender();prRender();
 if(navigator.webdriver)window.__pc={ok:(id,bpm,cr)=>{pcRestoreGm();pcSucceed(pcStep(id||pc.active),bpm,cr);},game:(stars,p)=>pcGameDone(pcStep(pc.active),stars,p,false),gm:()=>({game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,on:gm.on,tol:gm.tol}),steps:()=>PC_STEPS.map(x=>({id:x.id,ch:x.ch,type:x.type,lvl:x.lvl,bpm:x.bpm})),skip:()=>pc.skip,lv:()=>pc.lv,active:()=>pc.active,xp:()=>ser.xp};
