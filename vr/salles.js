@@ -231,7 +231,7 @@ function buildPlage(g){
 }
 function updatePlage(D,K,t,scene){
   const s=t/1000,a=K.prog;
-  const c=D.day.clone().lerp(D.dusk,Math.max(0,(a-0.45)/0.55)).lerp(D.grey,(1-K.gauge)*0.4);scene.background.copy(c);scene.fog.color.copy(c);
+  const c=scene.background.copy(D.day).lerp(D.dusk,Math.max(0,(a-0.45)/0.55)).lerp(D.grey,(1-K.gauge)*0.4);scene.fog.color.copy(c);
   D.sea.material.color.copy(D.seaDay).lerp(D.seaDusk,a*0.7);
   D.sun.position.y=8-a*7.6;D.sun.material.color.setHSL(0.12-a*0.07,1,0.75-a*0.1);
   D.glintM.opacity=0.1+0.35*a*K.gauge;
@@ -353,7 +353,7 @@ function buildForet(g){
 function updateForet(D,K,t,scene){
   const s=t/1000;
   updateAnimaux(D.animaux,K,t);
-  const c=D.bg.clone().lerp(D.bgHi,K.prog*K.gauge);scene.background.copy(c);scene.fog.color.copy(c);
+  const c=scene.background.copy(D.bg).lerp(D.bgHi,K.prog*K.gauge);scene.fog.color.copy(c);
   D.moon.position.y=4+K.prog*8;
   D.flame.scale.set(1,0.6+0.8*K.gauge+0.25*Math.sin(s*9)+0.3*K.pulse,1);
   D.fireLight.intensity=1.5+3*K.gauge+Math.sin(s*11)*0.5;
@@ -402,7 +402,7 @@ function buildEspace(g){
 }
 function updateEspace(D,K,t,scene){
   const s=t/1000;
-  const c=D.bg.clone().lerp(D.bgHi,K.prog*K.gauge);scene.background.copy(c);scene.fog.color.copy(c);
+  const c=scene.background.copy(D.bg).lerp(D.bgHi,K.prog*K.gauge);scene.fog.color.copy(c);
   D.moon.position.y=-6+K.prog*16;D.moon.rotation.y=s*0.05;
   D.neb.forEach((m,i)=>{m.material.opacity=0.08+0.32*K.gauge*(0.3+0.7*K.prog)+0.04*Math.sin(s*0.5+i);});
   D.ringM.color.setHSL(0.55-0.4*Math.min(1,K.streak/32),0.8,0.45+0.25*K.pulse);
