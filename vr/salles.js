@@ -236,8 +236,12 @@ function fox(){
   const o=0xD8692A,w=0xF4EEE4,k=0x2A1D15;
   const parts=[[B(0.24,0.22,0.6),o,0,0.42,0],[Co(0.13,0.32,4),o,0,0.48,0.42,Math.PI/2,Math.PI/4,0],[Sp(0.03),k,0,0.48,0.6],[Co(0.12,0.55,5),o,0,0.48,-0.5,-2.0],[Co(0.07,0.15,5),w,0,0.62,-0.74,-2.0],
     [Co(0.05,0.12,3),o,-0.07,0.65,0.32],[Co(0.05,0.12,3),o,0.07,0.65,0.32],[B(0.18,0.08,0.2),w,0,0.33,0.22]];
-  for(const x of [-0.08,0.08])for(const z of [-0.2,0.2])parts.push([B(0.06,0.32,0.06),k,x,0.16,z]);
-  return animal(parts);
+  /* les pattes à part, accrochées à la hanche : elles trottent (pattes en diagonale ensemble) */
+  const g=new THREE.Group();g.add(animal(parts));g.userData.legs=[];
+  for(const x of [-0.08,0.08])for(const z of [-0.2,0.2]){
+    const leg=animal([[B(0.06,0.32,0.06),k,0,-0.16,0]]);leg.position.set(x,0.32,z);leg.userData.ph=(x<0)===(z<0)?0:Math.PI;g.add(leg);g.userData.legs.push(leg);
+  }
+  return g;
 }
 function owl(){
   const b=0x7A5A3A,l=0xB89A72,y=0xF2C230,k=0x111111;
@@ -274,7 +278,9 @@ function updateAnimaux(A,K,t){
       /* il trotte autour de la clairière, la queue bat la mesure */
       const w=s*(0.12+0.2*energy)+a.ph;
       m.position.set(a.cx+Math.cos(w)*a.r,hop*0.05*(0.5+energy),a.cz+Math.sin(w)*a.r*0.5);
-      m.rotation.set(0,-w+Math.PI,0.12*even*tick);
+      /* le museau (+z) suit la tangente de l'ellipse : il avance au lieu de trotter à reculons */
+      m.rotation.set(0,Math.atan2(-Math.sin(w)*a.r,Math.cos(w)*a.r*0.5),0.12*even*tick);
+      const st=s*(5+6*energy);for(const l of m.userData.legs||[])l.rotation.x=0.55*Math.sin(st+l.userData.ph);
     }else{
       /* le hibou balance la tête de gauche à droite sur chaque temps */
       m.position.set(a.x,0.5+tick*0.03,a.z);m.rotation.set(0,a.ry+0.35*even*(0.3+0.7*energy)*tick,0.15*even*tick*energy);

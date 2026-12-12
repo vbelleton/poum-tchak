@@ -537,6 +537,14 @@ function setGhost(v){
   S.ghostMode=v;S.ghostOn=v!=='non';try{localStorage.setItem(GHOST_KEY,v);}catch(e){}
 }
 function setWave(v){if(!WAVES[v])return;S.wave=v;try{localStorage.setItem(WAVE_KEY,v);}catch(e){}}
+/* D'où partent les notes : chacune au bout de son couloir (droit vers le lointain), ou toutes d'un même point
+   en haut, au loin, où les couloirs se resserrent, puis elles s'écartent vers leur pad (idée du prof de Victor) */
+const DEPART_KEY='poumtchak.vr.depart',DEPARTS={couloirs:'Chacune son couloir',point:'D\'un seul point'};
+const DEPART_TAPER=0.12; /* largeur du couloir au point de départ, en part de sa largeur au pad */
+function setDepart(v){if(!DEPARTS[v])return;S.depart=v;try{localStorage.setItem(DEPART_KEY,v);}catch(e){}for(const p of S.pads)padPose(p);}
+const laneLen=p=>p.len||FAR;
+/* largeur relative d'une note ou d'un temps à la fraction u du chemin (0 = pad, 1 = départ) */
+const laneK=u=>S.depart==='point'?1-(1-DEPART_TAPER)*Math.max(0,Math.min(1,u)):1;
 function setAhead(v){if(!AHEADS[v])return;S.ahead=v;try{localStorage.setItem(AHEAD_KEY,v);}catch(e){}}
 function setLanes(v){if(!LANES[v])return;S.lanes=v;try{localStorage.setItem(LANES_KEY,v);}catch(e){}}
 function setGhostKick(v){
@@ -742,7 +750,7 @@ export async function enter(api,{preview=false,autostart=null}={}){
   const camera=new THREE.PerspectiveCamera(70,1,0.03,40);
   S={api,renderer,scene,camera,session,preview,kit:new THREE.Group(),sticks:[],srcs:[],pads:[],notes:new Map(),
      pool:[],ticks:[],rings:[],pops:[],placed:false,padH:0.78,floorY:0,lastT:0,wasOn:false,result:null,msg:'',
-     busy:false,active:new Set(),checked:new Set(),tilt:loadTilt(),hOff:loadHeight(),dOff:loadDist(),sOff:loadNum(SIDE_KEY,3),yOff:loadNum(YAW_KEY,Math.PI),pitch:loadPitch(),roll:loadRoll(),layout:loadPick(L_KEY,LAYOUTS,'standard'),decor:loadPick(DC_KEY,DECORS,'chapelle'),handVis:loadPick(HV_KEY,HANDVIS,'non'),ghostMode:loadGhostMode(),lanes:loadPick(LANES_KEY,LANES,'tous'),wave:loadPick(WAVE_KEY,WAVES,'normale'),ahead:loadPick(AHEAD_KEY,AHEADS,'normale'),ghostOn:loadGhostMode()!=='non',ghostKick:(()=>{try{return localStorage.getItem(GHOST_KEY+'kick')!=='non';}catch(e){return true;}})(),style:loadPick(ST_KEY,STYLES,'pads'),sub:false,head:null,jeux:jeuxOpt(),cal:loadPick(CAL_KEY,CALS,'mains'),fit:null,recalAt:0,paused:false,mini:false,focus:'play',btnPrev:new Map(),simQueue:[],keyH:null,ptrH:null,resizeH:null,canvas:renderer.domElement};
+     busy:false,active:new Set(),checked:new Set(),tilt:loadTilt(),hOff:loadHeight(),dOff:loadDist(),sOff:loadNum(SIDE_KEY,3),yOff:loadNum(YAW_KEY,Math.PI),pitch:loadPitch(),roll:loadRoll(),layout:loadPick(L_KEY,LAYOUTS,'standard'),decor:loadPick(DC_KEY,DECORS,'chapelle'),handVis:loadPick(HV_KEY,HANDVIS,'non'),ghostMode:loadGhostMode(),lanes:loadPick(LANES_KEY,LANES,'tous'),wave:loadPick(WAVE_KEY,WAVES,'normale'),ahead:loadPick(AHEAD_KEY,AHEADS,'normale'),depart:loadPick(DEPART_KEY,DEPARTS,'couloirs'),ghostOn:loadGhostMode()!=='non',ghostKick:(()=>{try{return localStorage.getItem(GHOST_KEY+'kick')!=='non';}catch(e){return true;}})(),style:loadPick(ST_KEY,STYLES,'pads'),sub:false,head:null,jeux:jeuxOpt(),cal:loadPick(CAL_KEY,CALS,'mains'),fit:null,recalAt:0,paused:false,mini:false,focus:'play',btnPrev:new Map(),simQueue:[],keyH:null,ptrH:null,resizeH:null,canvas:renderer.domElement};
   S.ar=ar;S.vraie=loadVraie();if(realOn()){S.anchor=S.vraie.A||null;S.anchorAsk=true;}
   scene.add(S.kit);
   buildWorld();buildGhost();buildDecors();applyLayout();applyStyle();applyDecor();if(S.ar)applyAR();
@@ -940,14 +948,25 @@ function padPose(p){
       /* pad incliné : le pied reste droit, sous le centre du pad */
       if(p.tilted){_qi.copy(p.g.quaternion).invert();P.stand.quaternion.copy(_qi);P.stand.position.applyQuaternion(_qi);}else P.stand.quaternion.identity();
     }
+    /* un seul point de départ : en haut, au loin, au milieu de la batterie ; le couloir va du pad à ce point */
+    if(S.depart==='point'){p.dir.set(0,S.padH+2.0,-3.8).sub(p.base);p.len=p.dir.length();p.dir.normalize();}else p.len=FAR;
+    laneShape(p);
     /* la bande du couloir, à plat le long de la direction des notes */
-    const mid=p.base.clone().addScaledVector(p.dir,FAR/2);
+    const mid=p.base.clone().addScaledVector(p.dir,p.len/2);
     p.lane.position.copy(mid);
     const side=new THREE.Vector3().crossVectors(p.dir,new THREE.Vector3(0,1,0)).normalize();
     const nrm=new THREE.Vector3().crossVectors(side,p.dir);
     p.lane.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side,p.dir,nrm));
     p.lane.position.y-=P.kick?0:0.02;
   }
+}
+/* la bande du couloir : longueur jusqu'au départ, et en pointe quand toutes les notes partent du même point */
+function laneShape(p){
+  const g=p.lane.geometry,a=g.attributes.position;
+  if(!p.laneW)p.laneW=Math.abs(a.getX(1)-a.getX(0));
+  const w=p.laneW/2,t=S.depart==='point'?DEPART_TAPER:1,h=laneLen(p)/2;
+  a.setXY(0,-w*t,h);a.setXY(1,w*t,h);a.setXY(2,-w,-h);a.setXY(3,w,-h);
+  a.needsUpdate=true;g.computeBoundingSphere();
 }
 /* Le menu est accroché au monde, pas à la batterie : incliner ou tourner la scène ne le déplace pas.
    Par défaut il se pose devant la tête ; on peut aussi le saisir (poignée droite) et le placer où l'on veut. */
@@ -1764,10 +1783,10 @@ function draw(t){
       if(gm.chart.read&&nt.res!=='miss')continue; /* leçon de lecture : on lit les mots, les notes ne tombent pas */
       const p=pads[nt.lane];if(!p)continue;
       const m=gemFor(nt,p);seen.add(nt);
-      const d=Math.max(-0.25,dt/lead)*FAR;
+      const d=Math.max(-0.25,dt/lead)*laneLen(p);
       m.position.copy(p.base).addScaledVector(p.dir,d);
       m.material=nt.res==='miss'?S.missMat:nt.auto?S.autoMat:S.mats[nt.id]||S.mats.tss;
-      m.scale.setScalar(dt<0?1:1+0.25*(1-Math.min(1,dt/0.2)));
+      m.scale.setScalar((dt<0?1:1+0.25*(1-Math.min(1,dt/0.2)))*laneK(dt/lead));
     }
   }
   for(const [nt,m] of S.notes){if(!seen.has(nt)){m.visible=false;S.notes.delete(nt);S.pool.push(m);}}
@@ -1779,8 +1798,8 @@ function draw(t){
       for(const p of pads){
         if(!(S.lanes==='tous'||S.active.has(p.P.lane))||k>=S.ticks.length)continue;
         const m=S.ticks[k++];m.visible=true;
-        m.position.copy(p.base).addScaledVector(p.dir,dt/lead*FAR);
-        m.scale.set(p.P.kick?KICK_W:p.P.r*1.4,b.accent?2.5:1,1);
+        m.position.copy(p.base).addScaledVector(p.dir,dt/lead*laneLen(p));
+        m.scale.set((p.P.kick?KICK_W:p.P.r*1.4)*laneK(dt/lead),b.accent?2.5:1,1);
         m.quaternion.copy(p.lane.quaternion);
       }
     }
@@ -1983,7 +2002,7 @@ function menuItems(mode){
     return it;
   }
   if(mode==='aff'){
-    const sp=7.1;let ry=15.5;const nr=()=>{const y=ry;ry+=sp;return y;};
+    const sp=6.65;let ry=15.5;const nr=()=>{const y=ry;ry+=sp;return y;};
     {let y=nr();row(y,'Mots');seg(y,'words',{oui:'Oui',non:'Non'},S.jeux.words);
      y=nr();row(y,'Verdicts');seg(y,'popAt',{pads:'Sur les pads',haut:'En haut',cache:'Cachés'},S.jeux.popAt);
      /* les effets de réussite et d'échec : ils ne changent ni la tolérance ni le niveau de notes */
@@ -1994,6 +2013,7 @@ function menuItems(mode){
      y=nr();row(y,'Jusqu\'où');seg(y,'thinMax',{1:'Un peu',2:'Moyen',3:'Beaucoup'},String(o.thinMax));
      y=nr();row(y,'Coup à côté');seg(y,'missSnd',o.missSnds,o.missSnd);
      y=nr();row(y,'Couloirs');seg(y,'lanes',LANES,S.lanes);
+     y=nr();row(y,'Départ des notes');seg(y,'depart',DEPARTS,S.depart);
      y=nr();row(y,'Onde pieds');seg(y,'wave',WAVES,S.wave);
      y=nr();row(y,'Anticipation');seg(y,'ahead',AHEADS,S.ahead);
      y=nr();row(y,'Ralentir');seg(y,'slowSens',{tot:'Vite',normal:'Normal',tard:'Tard'},o.slowSens);}
@@ -2347,6 +2367,7 @@ const HELP={
   missSnd:['Coup à côté','Le son quand tu frappes sans note attendue.'],
   lanes:['Couloirs','Tous : chaque pad a son couloir. Ceux du chant : seulement ceux qui ont des notes.'],
   wave:['Onde pieds','Taille du cercle bleu qui marque chaque coup de pédale de l\'Esprit.'],
+  depart:['Départ des notes','Chacune son couloir : les notes arrivent droit vers leur pad. D\'un seul point : toutes partent d\'un point en haut, au loin, puis s\'écartent vers leur pad.'],
   ahead:['Anticipation','Voir les notes venir plus tôt ; dès « Longue », le pad suivant s\'allume avant la note.'],
   slowSens:['Ralentir','Vite : ralentit dès que ça rate. Tard : laisse plus d\'erreurs et reprend plus facilement.'],
   sound:['Sons','Le son des pads : synthé, batterie, rock, jazz ou électro.'],
@@ -2467,6 +2488,7 @@ function menuDo0(id){
     else if(k==='slowSens')api.set('slowSens',v);
     else if(k==='wave')setWave(v);
     else if(k==='ahead')setAhead(v);
+    else if(k==='depart')setDepart(v);
     else if(k==='style')setStyle(v);
     else if(k==='cal')setCal(v);
     else if(k==='decor')setDecor(v);
@@ -2601,7 +2623,7 @@ export function debug(){
   return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),headW:w(S.renderer.xr.isPresenting?S.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()):S.camera.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
-    checked:[...S.checked],placed:S.placed,sub:S.sub||false,pcE:S.pcE||null,pcL:S.pcL?{h:S.pcL.h,fb:S.pcL.fb,n:S.pcL.n}:null,pcCh:S.pcCh,pcSel:S.pcSel||null,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background?S.scene.background.getHexString():'ar',vraie:realOn(),anchorAsk:!!S.anchorAsk,cal2:S.cal2?Object.keys(S.cal2):null,focus:S.focus,padOk:S.padOk||0,ar:!!S.ar,decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',espText:S.espText||'',watch:S.api.gm.watch?S.api.gm.watch.kind:'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
+    checked:[...S.checked],placed:S.placed,sub:S.sub||false,pcE:S.pcE||null,pcL:S.pcL?{h:S.pcL.h,fb:S.pcL.fb,n:S.pcL.n}:null,pcCh:S.pcCh,pcSel:S.pcSel||null,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background?S.scene.background.getHexString():'ar',vraie:realOn(),anchorAsk:!!S.anchorAsk,cal2:S.cal2?Object.keys(S.cal2):null,focus:S.focus,padOk:S.padOk||0,ar:!!S.ar,decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle.flames.filter(f=>f.visible).length,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',espText:S.espText||'',watch:S.api.gm.watch?S.api.gm.watch.kind:'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,depart:S.depart,laneLen:S.pads.map(p=>+laneLen(p).toFixed(2)),lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
 }
 /* Tests : le nombre d'images dessinées depuis l'entrée en VR. */
 export function frames(){return S?S.frames||0:0;}
