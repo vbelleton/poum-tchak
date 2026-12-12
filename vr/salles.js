@@ -48,6 +48,92 @@ function planks(cx,w,h,base){
     for(let x=-off;x<w;x+=160){cx.fillStyle='hsl(32,'+(35+R()*15)+'%,'+(52+R()*12)+'%)';cx.fillRect(x+1,y+1,158,30);}
     cx.fillStyle='rgba(60,40,20,0.35)';cx.fillRect(0,y,w,1.5);}
 }
+/* ---------------- Des petits bonshommes, en instances (8 appels de dessin pour toute une foule) ----------------
+   deux jambes (pantalon) qui plient sur le temps, un buste (haut), le cou et la tête (peau), des cheveux,
+   deux bras (manches) et deux mains (peau). Chacun regarde vers +z (le joueur).
+   spots : [{x,z}] ; o : couleurs (shirts, pants, skins, hairs), y0 (le sol), float (en apesanteur), helmet. */
+const CROWD_C={
+  shirts:[0xE07A5F,0x3D85C6,0x81B29A,0xF2CC8F,0x9C89B8,0xF0A6CA,0x5FB3B3,0xE9C46A,0xF4A261,0x6D9DC5,0xB5838D,0x90BE6D,0xFFFFFF,0xD62828],
+  pants:[0x2B2D42,0x3A4A6B,0x4A4E69,0x5C4033,0x1D3557,0x6B705C,0xC9B79C],
+  skins:[0xFFDBAC,0xF1C27D,0xE0AC69,0xC68642,0x8D5524,0x5C3A21],
+  hairs:[0x1B1B1B,0x3B2417,0x6A4B2A,0xC8A165,0x9E9E9E,0x8B3A1A]};
+function makeCrowd(g,spots,R,o){
+  o=Object.assign({},CROWD_C,o||{});
+  const C={helmet:!!o.helmet,y0:o.y0??-0.35,float:o.float||0,ppl:spots.map(s=>({x:s.x,z:s.z,h:0.9+R()*0.2,w:0.9+R()*0.25,ph:R()*6.28,sp:0.85+R()*0.3,raise:R(),clap:R(),jump:R(),lag:R()*0.12,kid:R()<(o.kids??0.1),look:R()*6.28}))};
+  const ppl=C.ppl,N=ppl.length;
+  const mk=(geo,n,mat)=>{const m=new THREE.InstancedMesh(geo,mat||new THREE.MeshLambertMaterial({color:0xffffff}),n);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;g.add(m);return m;};
+  /* jambe : accrochée à la hanche (le pivot en haut), avec la chaussure au bout */
+  const pLegG=mergeGeometries([new THREE.CapsuleGeometry(0.068,0.66,3,8).translate(0,-0.4,0),new THREE.BoxGeometry(0.11,0.07,0.22).translate(0,-0.8,0.05)]);
+  /* buste : des hanches aux épaules, un peu plus large en haut */
+  const torsoG=new THREE.LatheGeometry([[0,0],[0.15,0],[0.17,0.1],[0.16,0.3],[0.19,0.48],[0.17,0.56],[0.07,0.6],[0,0.6]].map(([x,y])=>new THREE.Vector2(x,y)),14);torsoG.scale(1,1,0.72);
+  const headG=mergeGeometries([new THREE.SphereGeometry(0.115,14,10).scale(0.92,1.05,1),new THREE.CylinderGeometry(0.045,0.05,0.1,8).translate(0,-0.13,0),new THREE.SphereGeometry(0.02,6,4).translate(0,-0.01,0.11)]);
+  /* cheveux : une calotte, courte ou longue (descend dans le dos) ; ou un casque d'astronaute (bulle + visière dorée) */
+  const hairG=o.helmet?[new THREE.SphereGeometry(0.19,16,12).translate(0,0.01,0),new THREE.SphereGeometry(0.15,14,8,-Math.PI*0.4,Math.PI*0.8,Math.PI*0.25,Math.PI*0.4).translate(0,0.01,0.05)]
+    :[new THREE.SphereGeometry(0.124,14,8,0,Math.PI*2,0,Math.PI*0.48).translate(0,0.012,-0.008),
+    mergeGeometries([new THREE.SphereGeometry(0.126,14,8,0,Math.PI*2,0,Math.PI*0.55).translate(0,0.01,-0.01),new THREE.BoxGeometry(0.2,0.24,0.06).translate(0,-0.1,-0.09)])];
+  const armG=new THREE.CapsuleGeometry(0.05,0.5,3,8).translate(0,0.27,0);
+  const handG=new THREE.SphereGeometry(0.048,8,6);
+  C.legs=mk(pLegG,N*2);C.torso=mk(torsoG,N);C.head=mk(headG,N);C.arm=mk(armG,N*2);C.hand=mk(handG,N*2);
+  if(o.helmet){C.hairS=mk(hairG[0],N,new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:0.28,roughness:0.05,metalness:0.2,depthWrite:false}));C.hairL=mk(hairG[1],N,new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.2,metalness:0.8}));}
+  else{C.hairS=mk(hairG[0],N);C.hairL=mk(hairG[1],N);}
+  const pick=a=>a[Math.floor(R()*a.length)];
+  ppl.forEach((p,i)=>{
+    const sh=pick(o.shirts),pa=pick(o.pants),sk=pick(o.skins),ha=pick(o.hairs);
+    p.long=!o.helmet&&R()<0.4;
+    for(const k of [0,1]){C.legs.setColorAt(2*i+k,tmpC.set(pa));C.arm.setColorAt(2*i+k,tmpC.set(sh));C.hand.setColorAt(2*i+k,tmpC.set(o.gloves||sk));}
+    C.torso.setColorAt(i,tmpC.set(sh));C.head.setColorAt(i,tmpC.set(sk));
+    C.hairS.setColorAt(i,tmpC.set(o.helmet?0xffffff:ha));C.hairL.setColorAt(i,tmpC.set(o.helmet?0xF2BB4A:ha));
+  });
+  return C;
+}
+const _up=new THREE.Vector3(0,1,0),_dir=new THREE.Vector3();
+/* chaque image : sur le temps, les genoux plient, le poids passe d'un pied à l'autre ; avec la série, ils tapent dans les mains,
+   lèvent les mains, puis sautent ; en apesanteur (float), ils flottent et tournent doucement */
+function updateCrowd(C,K,s){
+  const D=C;
+  const energy=Math.min(1,K.streak/20);
+  /* le temps de la musique : un battement (b 0..1) ; au repos, un tempo calme */
+  const clapOn=K.streak>=4,raiseOn=K.streak>=12;
+  const jumpOn=K.streak>=24,zero=tmpS.set(0,0,0).clone();
+  D.ppl.forEach((p,i)=>{
+    const k=p.kid?0.68:1,H=p.h*k,ph=(K.beat+p.lag)%1,beat=Math.pow(1-ph,3);   /* un petit coup sur chaque temps */
+    const side=Math.sin((K.beatN+K.beat+p.lag)*Math.PI+p.ph);                  /* le poids passe d'un pied à l'autre, un temps sur deux */
+    const dip=beat*(0.025+0.05*energy);                                         /* les genoux plient sur le temps */
+    const hop=jumpOn&&p.jump<0.15+0.35*energy?Math.max(0,Math.sin(ph*Math.PI))*0.12*(p.kid?1.6:1):0;
+    const fl=C.float?C.float*(Math.sin(s*0.6*p.sp+p.ph)*0.6+0.8):0;
+    const x=p.x+side*0.03*(0.5+energy),z=p.z,y0=C.y0+hop+fl;
+    const hipY=y0+(0.82-dip)*H,sway=side*(0.04+0.05*energy);
+    /* les jambes : la hanche descend, les pieds restent au sol, la jambe d'appui penche un peu */
+    for(const sd of [-1,1]){
+      const bend=dip*1.6+(sd*side>0?0.05:0);
+      tmpQ.setFromEuler(tmpE.set(-bend,0,-side*0.05));
+      tmpM.compose(tmpV.set(x+sd*0.09*p.w*H,hipY,z),tmpQ,tmpS.set(p.w,H*(1-dip*0.4),1));D.legs.setMatrixAt(2*i+(sd>0?1:0),tmpM);
+    }
+    /* le buste se balance, la tête hoche sur le temps et regarde un peu autour */
+    tmpQ.setFromEuler(tmpE.set(0.04*beat*energy,0,sway));
+    tmpM.compose(tmpV.set(x,hipY,z),tmpQ,tmpS.set(p.w*H,H,p.w*H));D.torso.setMatrixAt(i,tmpM);
+    const top=0.6*H,hx=x-Math.sin(sway)*(top+0.17*H),hy=hipY+Math.cos(sway)*(top+0.17*H);
+    tmpQ.setFromEuler(tmpE.set(-0.15*beat*(0.4+energy),Math.sin(s*0.3+p.look)*0.35,sway*1.6));
+    tmpM.compose(tmpV.set(hx,hy,z),tmpQ,tmpS.set(H,H,H));D.head.setMatrixAt(i,tmpM);
+    (p.long?D.hairL:D.hairS).setMatrixAt(i,tmpM);
+    if(C.helmet)D.hairL.setMatrixAt(i,tmpM);else{tmpM.compose(tmpV.set(hx,hy,z),tmpQ,zero);(p.long?D.hairS:D.hairL).setMatrixAt(i,tmpM);}
+    /* les bras : le long du corps en se balançant, ou ils frappent dans les mains, ou levés et ils saluent */
+    const raised=raiseOn&&p.raise<0.25+0.6*energy,clapping=!raised&&clapOn&&p.clap<0.35+0.6*energy;
+    for(const sd of [-1,1]){
+      const shx=x+Math.cos(sway)*sd*0.17*p.w*H-Math.sin(sway)*0.54*H,shy=hipY+Math.sin(sway)*sd*0.17*p.w*H+Math.cos(sway)*0.54*H;
+      if(raised)_dir.set(sd*(0.35+0.12*Math.sin(s*2.2+p.ph)),1,0.25+0.12*Math.sin((K.beatN+K.beat)*Math.PI+sd)).normalize();
+      else if(clapping){const open=Math.abs(Math.sin(ph*Math.PI));_dir.set(-sd*(0.3-0.26*open),0.5,0.85).normalize();}  /* les mains se rejoignent sur le temps */
+      else _dir.set(sd*(0.16+0.04*Math.sin(s+p.ph)),-1,0.1+0.1*Math.sin((K.beatN+K.beat)*Math.PI+p.ph+sd*1.5)*(0.4+energy)).normalize();
+      tmpQ.setFromUnitVectors(_up,_dir);
+      const L=0.56*H,j=2*i+(sd>0?1:0);
+      tmpM.compose(tmpV.set(shx,shy,z),tmpQ,tmpS.set(H,H,H));D.arm.setMatrixAt(j,tmpM);
+      tmpM.compose(tmpV.set(shx+_dir.x*L,shy+_dir.y*L,z+_dir.z*L),tmpQ,tmpS.set(H,H,H));D.hand.setMatrixAt(j,tmpM);
+    }
+  });
+  for(const m of [D.torso,D.hand,D.hairS,D.hairL])m.instanceMatrix.needsUpdate=true;
+  for(const m of [D.legs,D.head,D.arm])m.instanceMatrix.needsUpdate=true;
+}
+
 function buildLouange(g){
   const D={};
   const white=new THREE.MeshBasicMaterial({color:0xE9E6DF});
@@ -109,41 +195,11 @@ function buildLouange(g){
   const chairs=new THREE.InstancedMesh(chairG,new THREE.MeshLambertMaterial({color:0xE3CDA6}),seats.length),legs=new THREE.InstancedMesh(legG,new THREE.MeshLambertMaterial({color:0xB8BCC4}),seats.length);
   seats.forEach((s,i)=>{tmpM.compose(tmpV.set(s.x,-0.35,s.z-0.35),tmpQ.identity(),tmpS.set(1,1,1));chairs.setMatrixAt(i,tmpM);legs.setMatrixAt(i,tmpM);});
   g.add(chairs,legs);
-  /* l'assemblée : de vrais petits bonshommes, en instances (8 appels de dessin pour tous) :
-     deux jambes (pantalon) qui plient sur le temps, un buste (haut), le cou et la tête (peau), des cheveux,
-     deux bras (manches) et deux mains (peau). Chacun regarde vers la scène (+z). */
-  const ppl=[];for(const s of seats)if(R()<0.82)ppl.push({x:s.x+(R()-0.5)*0.1,z:s.z,h:0.9+R()*0.2,w:0.9+R()*0.25,ph:R()*6.28,sp:0.85+R()*0.3,raise:R(),clap:R(),jump:R(),lag:R()*0.12,kid:R()<0.1,look:R()*6.28});
-  const N=ppl.length;D.ppl=ppl;
-  const mk=(geo,n)=>{const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff}),n);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;g.add(m);return m;};
-  /* jambe : accrochée à la hanche (le pivot en haut), avec la chaussure au bout */
-  const pLegG=mergeGeometries([new THREE.CapsuleGeometry(0.068,0.66,3,8).translate(0,-0.4,0),new THREE.BoxGeometry(0.11,0.07,0.22).translate(0,-0.8,0.05)]);
-  /* buste : des hanches aux épaules, un peu plus large en haut */
-  const torsoG=new THREE.LatheGeometry([[0,0],[0.15,0],[0.17,0.1],[0.16,0.3],[0.19,0.48],[0.17,0.56],[0.07,0.6],[0,0.6]].map(([x,y])=>new THREE.Vector2(x,y)),14);torsoG.scale(1,1,0.72);
-  const headG=mergeGeometries([new THREE.SphereGeometry(0.115,14,10).scale(0.92,1.05,1),new THREE.CylinderGeometry(0.045,0.05,0.1,8).translate(0,-0.13,0),new THREE.SphereGeometry(0.02,6,4).translate(0,-0.01,0.11)]);
-  /* cheveux : une calotte, courte ou longue (descend dans le dos) */
-  const hairG=[new THREE.SphereGeometry(0.124,14,8,0,Math.PI*2,0,Math.PI*0.48).translate(0,0.012,-0.008),
-    mergeGeometries([new THREE.SphereGeometry(0.126,14,8,0,Math.PI*2,0,Math.PI*0.55).translate(0,0.01,-0.01),new THREE.BoxGeometry(0.2,0.24,0.06).translate(0,-0.1,-0.09)])];
-  const armG=new THREE.CapsuleGeometry(0.05,0.5,3,8).translate(0,0.27,0);
-  const handG=new THREE.SphereGeometry(0.048,8,6);
-  const longH=ppl.filter(p=>R()<0.4);const isLong=new Set(longH);
-  D.legs=mk(pLegG,N*2);D.torso=mk(torsoG,N);D.head=mk(headG,N);D.arm=mk(armG,N*2);D.hand=mk(handG,N*2);
-  D.hairS=mk(hairG[0],N);D.hairL=mk(hairG[1],N);
-  const shirts=[0xE07A5F,0x3D85C6,0x81B29A,0xF2CC8F,0x9C89B8,0xF0A6CA,0x5FB3B3,0xE9C46A,0xF4A261,0x6D9DC5,0xB5838D,0x90BE6D,0xFFFFFF,0xD62828];
-  const pants=[0x2B2D42,0x3A4A6B,0x4A4E69,0x5C4033,0x1D3557,0x6B705C,0xC9B79C];
-  const skins=[0xFFDBAC,0xF1C27D,0xE0AC69,0xC68642,0x8D5524,0x5C3A21];
-  const hairs=[0x1B1B1B,0x3B2417,0x6A4B2A,0xC8A165,0x9E9E9E,0x8B3A1A];
-  const pick=a=>a[Math.floor(R()*a.length)];
-  ppl.forEach((p,i)=>{
-    const sh=pick(shirts),pa=pick(pants),sk=pick(skins),ha=pick(hairs);
-    p.long=isLong.has(p);
-    for(const k of [0,1]){D.legs.setColorAt(2*i+k,tmpC.set(pa));D.arm.setColorAt(2*i+k,tmpC.set(sh));D.hand.setColorAt(2*i+k,tmpC.set(sk));}
-    D.torso.setColorAt(i,tmpC.set(sh));D.head.setColorAt(i,tmpC.set(sk));
-    D.hairS.setColorAt(i,tmpC.set(ha));D.hairL.setColorAt(i,tmpC.set(ha));
-  });
+  /* l'assemblée : de vrais petits bonshommes (voir makeCrowd) */
+  D.crowd=makeCrowd(g,seats.filter(()=>R()<0.82).map(s=>({x:s.x+(R()-0.5)*0.1,z:s.z})),R);
   D.bg=new THREE.Color(0xE9E6DF);
   return D;
 }
-const _up=new THREE.Vector3(0,1,0),_dir=new THREE.Vector3();
 function updateLouange(D,K,t,scene){
   const s=t/1000,energy=Math.min(1,K.streak/20),lit=0.75+0.25*K.prog*K.gauge;
   scene.background.copy(D.bg);scene.fog.color.copy(D.bg);
@@ -151,45 +207,7 @@ function updateLouange(D,K,t,scene){
   D.winM.color.setRGB(0.82+0.18*lit,0.88+0.12*lit,0.94+0.06*lit);
   D.sunM.opacity=0.06+0.16*K.gauge*K.prog;
   D.scr.color.setHSL(0.12+0.5*K.prog,0.35,0.78+0.1*K.pulse);
-  /* le temps de la musique : un battement (b 0..1) ; au repos, un tempo calme */
-  const clapOn=K.streak>=4,raiseOn=K.streak>=12;
-  const jumpOn=K.streak>=24,zero=tmpS.set(0,0,0).clone();
-  D.ppl.forEach((p,i)=>{
-    const k=p.kid?0.68:1,H=p.h*k,ph=(K.beat+p.lag)%1,beat=Math.pow(1-ph,3);   /* un petit coup sur chaque temps */
-    const side=Math.sin((K.beatN+K.beat+p.lag)*Math.PI+p.ph);                  /* le poids passe d'un pied à l'autre, un temps sur deux */
-    const dip=beat*(0.025+0.05*energy);                                         /* les genoux plient sur le temps */
-    const hop=jumpOn&&p.jump<0.15+0.35*energy?Math.max(0,Math.sin(ph*Math.PI))*0.12*(p.kid?1.6:1):0;
-    const x=p.x+side*0.03*(0.5+energy),z=p.z,y0=-0.35+hop;
-    const hipY=y0+(0.82-dip)*H,sway=side*(0.04+0.05*energy);
-    /* les jambes : la hanche descend, les pieds restent au sol, la jambe d'appui penche un peu */
-    for(const sd of [-1,1]){
-      const bend=dip*1.6+(sd*side>0?0.05:0);
-      tmpQ.setFromEuler(tmpE.set(-bend,0,-side*0.05));
-      tmpM.compose(tmpV.set(x+sd*0.09*p.w*H,hipY,z),tmpQ,tmpS.set(p.w,H*(1-dip*0.4),1));D.legs.setMatrixAt(2*i+(sd>0?1:0),tmpM);
-    }
-    /* le buste se balance, la tête hoche sur le temps et regarde un peu autour */
-    tmpQ.setFromEuler(tmpE.set(0.04*beat*energy,0,sway));
-    tmpM.compose(tmpV.set(x,hipY,z),tmpQ,tmpS.set(p.w*H,H,p.w*H));D.torso.setMatrixAt(i,tmpM);
-    const top=0.6*H,hx=x-Math.sin(sway)*(top+0.17*H),hy=hipY+Math.cos(sway)*(top+0.17*H);
-    tmpQ.setFromEuler(tmpE.set(-0.15*beat*(0.4+energy),Math.sin(s*0.3+p.look)*0.35,sway*1.6));
-    tmpM.compose(tmpV.set(hx,hy,z),tmpQ,tmpS.set(H,H,H));D.head.setMatrixAt(i,tmpM);
-    (p.long?D.hairL:D.hairS).setMatrixAt(i,tmpM);
-    tmpM.compose(tmpV.set(hx,hy,z),tmpQ,zero);(p.long?D.hairS:D.hairL).setMatrixAt(i,tmpM);
-    /* les bras : le long du corps en se balançant, ou ils frappent dans les mains, ou levés et ils saluent */
-    const raised=raiseOn&&p.raise<0.25+0.6*energy,clapping=!raised&&clapOn&&p.clap<0.35+0.6*energy;
-    for(const sd of [-1,1]){
-      const shx=x+Math.cos(sway)*sd*0.17*p.w*H-Math.sin(sway)*0.54*H,shy=hipY+Math.sin(sway)*sd*0.17*p.w*H+Math.cos(sway)*0.54*H;
-      if(raised)_dir.set(sd*(0.35+0.12*Math.sin(s*2.2+p.ph)),1,0.25+0.12*Math.sin((K.beatN+K.beat)*Math.PI+sd)).normalize();
-      else if(clapping){const open=Math.abs(Math.sin(ph*Math.PI));_dir.set(-sd*(0.3-0.26*open),0.5,0.85).normalize();}  /* les mains se rejoignent sur le temps */
-      else _dir.set(sd*(0.16+0.04*Math.sin(s+p.ph)),-1,0.1+0.1*Math.sin((K.beatN+K.beat)*Math.PI+p.ph+sd*1.5)*(0.4+energy)).normalize();
-      tmpQ.setFromUnitVectors(_up,_dir);
-      const L=0.56*H,j=2*i+(sd>0?1:0);
-      tmpM.compose(tmpV.set(shx,shy,z),tmpQ,tmpS.set(H,H,H));D.arm.setMatrixAt(j,tmpM);
-      tmpM.compose(tmpV.set(shx+_dir.x*L,shy+_dir.y*L,z+_dir.z*L),tmpQ,tmpS.set(H,H,H));D.hand.setMatrixAt(j,tmpM);
-    }
-  });
-  for(const m of [D.torso,D.hand,D.hairS,D.hairL])m.instanceMatrix.needsUpdate=true;
-  for(const m of [D.legs,D.head,D.arm])m.instanceMatrix.needsUpdate=true;
+  updateCrowd(D.crowd,K,s);
 }
 
 /* ---------------- Plage : la mer au coucher du soleil ---------------- */
@@ -225,6 +243,13 @@ function buildPlage(g){
   const wing=new THREE.BufferGeometry();wing.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0.1,-0.35,0.08,-0.04,0,0,-0.1, 0,0,0.1,0.35,0.08,-0.04,0,0,-0.1],3));
   const wm=new THREE.MeshBasicMaterial({color:0xF4F4F4,side:THREE.DoubleSide});
   D.gulls=[];for(let i=0;i<5;i++){const m=new THREE.Mesh(wing,wm);m.visible=false;g.add(m);D.gulls.push(m);}
+  /* des amis sur la plage, de chaque côté : ils dansent sur le temps, tapent dans les mains avec la série */
+  {const R=rand(33),palms=[[-4.5,-6],[-7.5,1],[5,-7],[8,2.5],[-9,-9]],spots=[];
+   for(let k=0;spots.length<18&&k<200;k++){const sd=R()<0.5?-1:1,x=sd*(3.4+R()*4.4),z=-2.5-R()*7.5;
+     if(palms.some(([px,pz])=>Math.hypot(px-x,pz-z)<0.9)||spots.some(q=>Math.hypot(q.x-x,q.z-z)<0.75))continue;spots.push({x,z});}
+   D.crowd=makeCrowd(g,spots,R,{y0:0,kids:0.2,
+     shirts:[0xFFFFFF,0xF4A261,0xE76F51,0x2A9D8F,0xE9C46A,0xF0A6CA,0x6D9DC5,0xFFD166,0x06D6A0,0xEF476F],
+     pants:[0xF4E1C1,0x2A9D8F,0x264653,0xE07A5F,0x6D9DC5,0xC9B79C,0x3D5A80]});}
   D.day=new THREE.Color(0x5FAEEA);D.dusk=new THREE.Color(0xF2845A);D.grey=new THREE.Color(0x6E7680);
   D.seaDay=new THREE.Color(0x2D6A8A);D.seaDusk=new THREE.Color(0x6A4A6E);
   return D;
@@ -242,6 +267,7 @@ function updatePlage(D,K,t,scene){
   D.foam.forEach((f,i)=>{const ph=(s*0.18+i/3)%1;f.position.set(0,0.02,-13+ph*4.2);f.material.opacity=Math.sin(ph*Math.PI)*(0.06+0.14*K.gauge);});
   const fly=K.streak>=12,n=Math.min(D.gulls.length,Math.floor(K.streak/8));
   D.gulls.forEach((m,i)=>{m.visible=fly&&i<n;if(!m.visible)return;const w=s*0.35+i*1.26,r=6+i;m.position.set(Math.cos(w)*r,6+i*0.5,-16+Math.sin(w)*r*0.6);m.rotation.set(0,-w,0.4*Math.sin(s*6+i));});
+  updateCrowd(D.crowd,K,s);
 }
 
 /* Les animaux de la forêt, en low poly : chaque animal est une seule géométrie colorée (un appel de dessin).
@@ -397,6 +423,10 @@ function buildEspace(g){
   D.shoot=[];
   for(let i=0;i<3;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.06,6),add(new THREE.MeshBasicMaterial({color:0xffffff,opacity:0,fog:false})));g.add(m);D.shoot.push({m,t:-1});}
   D.lastLvl=0;
+  /* des astronautes qui flottent autour de la plateforme et dansent en apesanteur (casque, visière dorée) */
+  {const R=rand(77),spots=[[-4.2,-5.5],[4.6,-6.5],[-6.5,-10],[7,-11],[-1.8,-13],[2.6,-15]].map(([x,z])=>({x,z}));
+   D.crowd=makeCrowd(g,spots,R,{y0:0.6,float:0.7,kids:0,helmet:true,shirts:[0xF2F2F2,0xE6E8EC],pants:[0xE6E8EC,0xD8DBE2],gloves:0xC9CED8,skins:[0xFFDBAC,0xE0AC69,0x8D5524]});
+   for(const m of [D.crowd.torso,D.crowd.legs,D.crowd.arm,D.crowd.hand])m.material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.6,metalness:0.1});}
   D.bg=new THREE.Color(0x020308);D.bgHi=new THREE.Color(0x0B0F2A);
   return D;
 }
@@ -414,14 +444,15 @@ function updateEspace(D,K,t,scene){
     f.m.position.copy(f.from).addScaledVector(f.dir,f.t*22);f.m.lookAt(tmpV.copy(f.m.position).add(f.dir));
     f.m.material.opacity=Math.max(0,1-f.t/1.2);if(f.t>1.2){f.t=-1;f.m.material.opacity=0;}
   }
+  updateCrowd(D.crowd,K,s);
 }
 
 /* nom affiché, petite phrase, brouillard (proche, loin), construction et animation */
 export const SALLES={
   louange:{name:'Louange',say:'Une église claire, l\'assemblée devant toi : elle bouge sur le temps, tape dans ses mains, lève les mains.',fog:[14,38],build:buildLouange,update:updateLouange},
-  plage:{name:'Plage',say:'Le soleil se couche au fil du chant, les vagues suivent ta jauge.',fog:[14,38],build:buildPlage,update:updatePlage},
+  plage:{name:'Plage',say:'Le soleil se couche au fil du chant, les vagues suivent ta jauge, tes amis dansent sur le sable.',fog:[14,38],build:buildPlage,update:updatePlage},
   foret:{name:'Forêt',say:'Une clairière la nuit : les animaux dansent sur le temps, les lucioles arrivent à chaque série.',fog:[6,30],build:buildForet,update:updateForet},
-  espace:{name:'Espace',say:'Parmi les étoiles : une étoile filante tous les 8 coups justes.',fog:[30,39],build:buildEspace,update:updateEspace}
+  espace:{name:'Espace',say:'Parmi les étoiles : des astronautes dansent en apesanteur, une étoile filante tous les 8 coups justes.',fog:[30,39],build:buildEspace,update:updateEspace}
 };
 
 /* ---------------- Chapelle : des touches discrètes en plus ----------------
