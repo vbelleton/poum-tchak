@@ -6022,7 +6022,7 @@ const TS_EXOS=[
 function tsBarOf(c,t){let i=0;while(i+1<c.bars.length&&c.bars[i+1]<=t+1e-6)i++;return i;}
 /* l'exercice de tempo du jour : un par jour, à tour de rôle (ou celui que vise le point faible) */
 function tsToday(){const id=tsTarget();if(id)return TS_EXOS.find(e=>e.id===id);return TS_EXOS[Math.floor(Date.now()/864e5)%TS_EXOS.length];}
-function tsTarget(){return null;}
+function tsTarget(){const f=anFocus();return f?f.ids[Math.floor(Date.now()/864e5)%f.ids.length]:null;}
 /* après la partie : la dérive, la relance ou la retombée des fills, en mots simples */
 function tsAnalyse(e){
   const c=gm.chart;if(!c||!e||!e.tempo)return null;
@@ -6060,6 +6060,8 @@ TS_EXOS.forEach(e=>{PG_DEF[e.id]=[e.label,75,120];});
 function pgOf(id,name,start,goal){
   const d=PG_DEF[id]||[name||id,start||70,goal||110];
   if(!pgS[id]){pgS[id]={name:d[0],start:d[1],bpm:d[1],goal:d[2],wins:0,hist:[]};if(id==='ss:mains14')pgS[id].n=4;}
+  /* exercices de tempo : l'objectif devient le tempo de ton dernier culte */
+  const ct=/^t\d$/.test(id)&&anTempo();if(ct&&ct>pgS[id].start)pgS[id].goal=ct;
   return pgS[id];
 }
 const pgTxt=g=>g.bpm+' BPM'+(g.n?' · jusqu\'à '+g.n+' coups':'')+' · objectif '+g.goal+' · '+g.wins+'/'+PG_WINS+' réussites';
@@ -6078,6 +6080,105 @@ function pgEnd(id,p,ts){
   pgSave();try{prRender();}catch(e){}
   return (ts&&ts.msg?ts.msg+'  ·  ':'')+t;
 }
+/* ---------- Mon culte : les résultats de l'outil d'analyse de l'ordinateur ----------
+   On ne refait pas l'analyse : on lit ce que l'outil écrit dans le dossier « … - bilan batterie » :
+   poum-tchak.json (chiffres clés + exercices conseillés), rapport.md (chaque plage : tempo début → fin, dérive ;
+   chaque passage doux : relance avant → après) et, si on veut tout l'historique, outil/historique.csv.
+   Tout est rangé par enregistrement (fichier) dans poumtchak.analyse, donc dans la sauvegarde. */
+const AN_KEY='poumtchak.analyse';
+let anS={runs:[]};
+try{const o=JSON.parse(localStorage.getItem(AN_KEY)||'null');
+  if(o&&Array.isArray(o.runs))anS={runs:o.runs.filter(r=>r&&r.fichier)};
+  else if(o&&Array.isArray(o.exercices))anS={runs:[{fichier:o.fichier||'analyse',date:o.date||'',r:{},ex:o.exercices}]};}catch(e){}
+function anSave(){try{if(anS.runs.length)localStorage.setItem(AN_KEY,JSON.stringify(anS));else localStorage.removeItem(AN_KEY);}catch(e){}}
+const anNum=v=>v===''||v==null||isNaN(+v)?null:+v;
+/* la date de l'enregistrement : R_20261129…, « Culte 0811_2026 … », sinon la date de l'analyse */
+function anRecDate(f,fallback){
+  let m=String(f).match(/(20\d\d)(\d\d)(\d\d)/);if(m)return m[1]+'-'+m[2]+'-'+m[3];
+  m=String(f).match(/(\d\d)(\d\d)_(20\d\d)/);if(m)return m[3]+'-'+m[2]+'-'+m[1];
+  return fallback||'';
+}
+function anRun(f){const k=String(f||'').trim().slice(0,140);let r=anS.runs.find(x=>x.fichier===k);if(!r){r={fichier:k,date:'',r:{},ex:[],plages:[],rel:[]};anS.runs.push(r);}return r;}
+const AN_FIELDS=['minutes_batterie','nb_plages','tempo_moyen','derive_moyenne','plages_qui_derivent','regularite_ms','sauts_par_10min','nb_relances','relance_moyenne','regularite_doux_ms','remplissages_par_min','backbeat_pct'];
+function anParse(name,txt){
+  const t=String(txt);
+  if(/^\s*\{/.test(t)){
+    const o=JSON.parse(t);if(!o||o.format!=='analyse-batterie/poum-tchak')return 0;
+    const r=anRun(o.fichier||name);r.date=anRecDate(r.fichier,String(o.date||'').slice(0,10));
+    AN_FIELDS.forEach(k=>{const v=anNum(o.resume&&o.resume[k]);if(v!=null)r.r[k]=v;});
+    r.ex=(Array.isArray(o.exercices)?o.exercices:[]).slice(0,8).map(e=>({id:String(e.id||'').slice(0,40),exercice:String(e.exercice||'').slice(0,80),bpm:anNum(e.bpm),
+      pourquoi:String(e.pourquoi||'').slice(0,300),mesure:e.cible&&String(e.cible.mesure||'').slice(0,40)||''}));
+    return 1;
+  }
+  if(/date_analyse\s*,\s*fichier/.test(t)){
+    const L=t.trim().split(/\r?\n/),H=L[0].split(',').map(x=>x.trim());let n=0;
+    L.slice(1).forEach(line=>{const c=line.split(',');if(c.length<4)return;const o={};H.forEach((h,i)=>{o[h]=c[i];});
+      const r=anRun(o.fichier);r.date=anRecDate(r.fichier,o.date_analyse);AN_FIELDS.forEach(k=>{const v=anNum(o[k]);if(v!=null&&r.r[k]==null)r.r[k]=v;});n++;});
+    return n;
+  }
+  if(/Tempo début → fin/.test(t)){
+    const m=t.match(/^#\s*Chiffres détaillés\s*:\s*(.+)$/m),r=anRun(m?m[1]:name);r.date=r.date||anRecDate(r.fichier,'');
+    r.plages=[];t.replace(/^\|\s*(\d+)\s*\|\s*([^|]+?)\s*\|\s*(\d+)\s*→\s*(\d+)\s*\|\s*([+-]?[\d.]+)\s*%\s*\|\s*([\d.]+)\s*ms\s*\|\s*([^|]+?)\s*\|/gm,(_,n,h,a,b,d,g,v)=>{r.plages.push({n:+n,h,a:+a,b:+b,dr:+d,reg:+g,v});return _;});
+    r.rel=[];t.replace(/Plage (\d+), ([^,]+), relance (\d+) → (\d+) BPM \(([+-]?[\d.]+) %\)/g,(_,n,h,a,b,pc)=>{r.rel.push({n:+n,h,a:+a,b:+b,pc:+pc});return _;});
+    return r.plages.length?1:0;
+  }
+  return 0;
+}
+async function anImport(files){
+  let n=0,bad=0;
+  for(const f of files){try{const k=anParse(f.name,await f.text());if(k)n++;else bad++;}catch(e){bad++;}}
+  anS.runs.sort((a,b)=>String(a.date).localeCompare(String(b.date)));anSave();anRender();
+  $('#anFileMsg').textContent=n?'Analyse importée ✓ ('+anS.runs.length+' enregistrement'+(anS.runs.length>1?'s':'')+'). Regarde l\'accueil.'+(bad?' '+bad+' fichier(s) ignoré(s).':''):'Ces fichiers ne viennent pas de l\'outil d\'analyse (il faut poum-tchak.json, rapport.md ou historique.csv).';
+}
+const anLast=()=>{const L=anS.runs.filter(r=>r.r&&Object.keys(r.r).length||r.plages&&r.plages.length);return L[L.length-1]||null;};
+function anTempo(){const r=anLast();if(!r)return 0;const t=r.r.tempo_moyen||(r.plages&&r.plages.length?r.plages.reduce((a,p)=>a+p.a,0)/r.plages.length:0);return t?Math.round(t/5)*5:0;}
+const anJour=iso=>{const t=Date.parse(iso);return isNaN(t)?'':new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});};
+/* le point faible du dernier culte, et les exercices de tempo qui le travaillent */
+function anFocus(){
+  const r=anLast();if(!r)return null;const R=r.r||{},P=r.plages||[],RL=r.rel||[];
+  const worst=P.slice().sort((a,b)=>Math.abs(b.dr)-Math.abs(a.dr))[0];
+  const der=Math.max(R.derive_moyenne||0,worst?Math.abs(worst.dr):0);
+  const badRel=RL.filter(x=>Math.abs(x.pc)>=3),relW=RL.slice().sort((a,b)=>Math.abs(b.pc)-Math.abs(a.pc))[0];
+  const ex=m=>(r.ex||[]).find(e=>e.mesure===m);
+  const L=[
+    {k:'derive',s:der/4,ids:['t1','t5','t4'],why:(ex('derive_moyenne')||{}).pourquoi||(worst?'un chant passe de '+worst.a+' à '+worst.b+' BPM ('+(worst.dr>0?'+':'')+worst.dr+' %).':'le tempo dérive de '+der+' %.')},
+    {k:'relance',s:Math.max((R.relance_moyenne||0)/2.5,badRel.length/3),ids:['t2'],why:(ex('relance_moyenne')||{}).pourquoi||(relW?'après un passage doux, relance '+relW.a+' → '+relW.b+' BPM ('+(relW.pc>0?'+':'')+relW.pc+' %).':'tes relances après les passages doux bougent.')},
+    {k:'doux',s:R.regularite_doux_ms&&R.regularite_ms?R.regularite_doux_ms/(R.regularite_ms*1.3):0,ids:['t3'],why:(ex('regularite_doux_ms')||{}).pourquoi||'le jeu doux est moins serré que le jeu fort.'},
+    {k:'sauts',s:(R.sauts_par_10min||0)/18,ids:['t4','t5'],why:'des sauts de tempo ('+(R.sauts_par_10min||0)+' pour 10 min).'}
+  ].sort((a,b)=>b.s-a.s);
+  return L[0].s>=1?{...L[0],date:r.date}:null;
+}
+/* la tendance : une ligne par semaine (lundi), la plus récente en haut */
+function anWeeks(){
+  const W=new Map();
+  anS.runs.forEach(r=>{const t=Date.parse(r.date);if(isNaN(t))return;const d=new Date(t);d.setDate(d.getDate()-((d.getDay()+6)%7));const k=serDay(d);
+    if(!W.has(k))W.set(k,[]);W.get(k).push(r);});
+  const avg=(L,f)=>{const v=L.map(f).filter(x=>x!=null&&!isNaN(x));return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*10)/10:null;};
+  return [...W.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,L])=>({k,n:L.length,
+    tempo:avg(L,r=>r.r.tempo_moyen),der:avg(L,r=>r.r.derive_moyenne!=null?r.r.derive_moyenne:r.plages&&r.plages.length?avg(r.plages,p=>Math.abs(p.dr)):null),
+    rel:avg(L,r=>r.r.relance_moyenne!=null?r.r.relance_moyenne:r.rel&&r.rel.length?avg(r.rel,x=>Math.abs(x.pc)):null),reg:avg(L,r=>r.r.regularite_ms)}));
+}
+function anRender(){
+  const card=$('#anCard');if(!card)return;
+  const r=anLast();card.hidden=!r;if(!r)return;
+  $('#anS').textContent='Dernier enregistrement : '+(anJour(r.date)||r.fichier)+(r.r.tempo_moyen?' · tempo moyen '+r.r.tempo_moyen+' BPM':'');
+  const f=anFocus();
+  $('#anFocus').textContent=f?'À travailler : '+(f.k==='derive'?'garder le tempo jusqu\'à la fin du chant':f.k==='relance'?'les relances après un passage doux':f.k==='doux'?'la précision en jouant doux':'les sauts de tempo')+' — '+f.why+' La séance du casque te propose « '+TS_EXOS.find(e=>e.id===f.ids[0]).label+' ».':'Pas de point faible net : la séance fait tourner tous les exercices de tempo. 👍';
+  const W=anWeeks().slice(0,8),host=$('#anWeeks');host.textContent='';
+  if(W.length){
+    const fl=(v,p,low,u)=>v==null?'—':v+u+(p==null?'':v>p+0.2?(low?' <span class="an-up">↑</span>':' ↑'):v<p-0.2?(low?' <span class="an-ok">↓</span>':' ↓'):' =');
+    host.innerHTML='<table class="an-weeks"><tr><th>Semaine</th><th>Tempo</th><th>Accélération</th><th>Relances</th></tr>'+W.map((w,i)=>{const p=W[i+1]||{};
+      return '<tr><td>'+anJour(w.k)+'</td><td>'+(w.tempo!=null?Math.round(w.tempo):'—')+'</td><td>'+fl(w.der,p.der,1,' %')+'</td><td>'+fl(w.rel,p.rel,1,' %')+'</td></tr>';}).join('')+'</table>'
+      +'<p class="hint">Accélération : de combien le tempo monte entre le début et la fin d\'un chant. Relances : de combien il bouge quand on repart après un passage doux. Plus petit = mieux. Tempo en BPM.</p>';
+  }
+  const ul=$('#anPlages');ul.textContent='';
+  (r.plages||[]).forEach(p=>{const rl=(r.rel||[]).filter(x=>x.n===p.n);
+    ul.appendChild(el('li',null,'Chant '+p.n+' ('+p.h+') : '+p.a+' → '+p.b+' BPM ('+(p.dr>0?'+':'')+p.dr+' %, '+p.v+')'+(rl.length?' · relances : '+rl.map(x=>x.a+' → '+x.b).join(', '):'')));});
+  if(!(r.plages||[]).length)ul.appendChild(el('li',null,'Importe aussi rapport.md pour voir chaque chant (tempo début → fin, relances).'));
+}
+$('#anLoad').addEventListener('click',()=>$('#anFile').click());
+$('#anFile').addEventListener('change',e=>{const L=[...(e.target.files||[])];e.target.value='';if(L.length)anImport(L);});
+$('#anDel').addEventListener('click',()=>{anS={runs:[]};anSave();anRender();$('#anFileMsg').textContent='Analyse retirée.';});
 /* un chant : d'abord à 80 % de son tempo, +5 BPM à chaque palier, jusqu'au tempo normal */
 function pgSong(s){const b=Math.round(s.bpm||90);return pgOf('ch:'+s.id,s.title,Math.round(b*0.8/5)*5,b);}
 const gcd=(x,y)=>y?gcd(y,x%y):x;
@@ -7895,7 +7996,7 @@ function ssVrSong(){
 /* ce que dit chaque étape (tempo, objectif, réussites) */
 function ssVrDesc(k){
   if(k==='parcours'){const st=pcStep(pc.cur);return pcTitle(st)+'. '+(st.tip||'');}
-  if(k==='tempo'){const e=tsToday();return e.label+'. '+e.tip+' '+pgTxt(pgOf(e.id))+'.';}
+  if(k==='tempo'){const e=tsToday(),f=anFocus(),why=f&&f.ids.includes(e.id)?'Choisi d\'après ton culte : '+f.why+' ':'';return why+e.label+'. '+e.tip+' '+pgTxt(pgOf(e.id))+'.';}
   if(k==='chant'){const sg=ssVrSong();return sg?SS_VR_T.chant[2]+' Aujourd\'hui : '+sg.title+' · '+pgTxt(pgSong(sg))+'.':'Pas encore de chant importé : à la place, le rythme du jour en couloirs.';}
   const id={mains:'ss:mains',mains14:'ss:mains14',duos:'ss:duos',indep:'ss:indep'}[k];
   return SS_VR_T[k][2]+(id?' '+pgTxt(pgOf(id))+'.':'');
@@ -7957,7 +8058,7 @@ function ssVrFinish(v){
   if(!ss.paid){serAdd(20);ss.paid=true;v.xp=20;}
   ssSave();pcChime('ok');
 }
-pcRender();prRender();
+pcRender();prRender();anRender();
 if(navigator.webdriver)window.__pc={ok:(id,bpm,cr)=>{pcRestoreGm();pcSucceed(pcStep(id||pc.active),bpm,cr);},game:(stars,p)=>pcGameDone(pcStep(pc.active),stars,p,false),gm:()=>({game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,on:gm.on,tol:gm.tol}),steps:()=>PC_STEPS.map(x=>({id:x.id,ch:x.ch,type:x.type,lvl:x.lvl,bpm:x.bpm})),skip:()=>pc.skip,lv:()=>pc.lv,active:()=>pc.active,xp:()=>ser.xp};
 
 /* ---------- Dictionnaire éditable ---------- */

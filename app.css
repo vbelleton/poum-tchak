@@ -1359,3 +1359,13 @@ body[data-tab="indep"] .ic[data-th="g"]{box-shadow:0 0 0 3px var(--c-poum)}
 body[data-tab="indep"] .ic[data-th="d"]{box-shadow:0 0 0 3px var(--c-tchak)}
 .in-pad.on{background:var(--c);color:#fff}
 .pr-log{margin:4px 0 0;padding-left:18px;font-size:.9em;line-height:1.5}
+.an-card{display:flex;flex-direction:column;gap:10px;margin-bottom:12px;padding:16px}
+.an-card .an-h{display:flex;flex-direction:column;gap:2px}
+.an-card .an-h b{font:800 19px/1.2 var(--f-display)}
+.an-card .an-h span{font-size:14px;opacity:.85}
+.an-focus{margin:0;font-weight:600}
+.an-weeks{width:100%;border-collapse:collapse;font-size:14px}
+.an-weeks th,.an-weeks td{padding:4px 6px;text-align:left;border-top:1px solid var(--line)}
+.an-weeks th{font-weight:700;opacity:.8}
+.an-up{color:#c0392b}.an-ok{color:#1e8e4e}
+.an-list{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.5}
