@@ -6077,6 +6077,11 @@ function pgEnd(id,p,ts){
       else t='Objectif de '+g.goal+' BPM atteint 🎉';
     }else t='Réussi à '+g.bpm+' BPM : '+g.wins+'/'+PG_WINS+' pour passer au niveau suivant.';
   }else t=p+' % à '+g.bpm+' BPM : il faut '+PG_OK+' % ('+g.wins+'/'+PG_WINS+').';
+  /* aussi dans les séances de Mes progrès (poumtchak.progres) : l'outil d'analyse de l'ordinateur les relit dans la
+     sauvegarde ; « an » = l'exercice conseillé par l'analyse que ce passage travaille (même mesure visée) */
+  try{const M={t1:'derive_moyenne',t4:'derive_moyenne',t5:'derive_moyenne',t2:'relance_moyenne',t3:'regularite_doux_ms'}[id],r=M&&anLast(),e=r&&(r.ex||[]).find(x=>x.mesure===M);
+    pr.s.push({d:Date.now(),g:'vr',ex:id,nom:g.name,bpm:g.bpm,pct:p,...(e&&e.id?{an:e.id}:{}),...(ts&&ts.ms!=null?{ms:ts.ms}:{}),...(ts&&ts.rel!=null?{rel:ts.rel}:{}),...(ts&&ts.one!=null?{one:ts.one}:{})});
+    if(pr.s.length>400)pr.s.shift();prSave();}catch(err){}
   pgSave();try{prRender();}catch(e){}
   return (ts&&ts.msg?ts.msg+'  ·  ':'')+t;
 }

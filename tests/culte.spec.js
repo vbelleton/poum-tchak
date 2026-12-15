@@ -53,3 +53,26 @@ test('importer l\'analyse du culte : tendance par semaine et exercice ciblé dan
   await rubrique(page, 'Accueil');
   await expect(page.locator('#anCard')).toBeHidden();
 });
+
+test('aperçu VR : un exercice de tempo joué part dans la sauvegarde, relié à l\'exercice conseillé par l\'analyse', async ({ page }) => {
+  test.setTimeout(60_000);
+  await rubrique(page, 'Réglages');
+  await page.locator('#anFile').setInputFiles([{ name: 'poum-tchak.json', mimeType: 'application/json', buffer: Buffer.from(json) }]);
+  await expect(page.locator('#anFileMsg')).toContainText('importée');
+  await page.evaluate(() => localStorage.setItem('poumtchak.vr.exo', JSON.stringify({ id: 't1', rep: 4 })));
+  await page.reload();
+  await rubrique(page, 'Jeux');
+  await page.goto('index.html?vr=apercu');
+  await rubrique(page, 'Jeux');
+  await page.locator('#gmVR').click();
+  const vr = () => page.evaluate(() => (window.__gm.vr() ? window.__gm.vr().debug() : {}));
+  await expect.poll(async () => (await vr()).placed).toBe(true);
+  await page.evaluate(() => window.__gm.vr().menuPress('explay'));
+  await expect.poll(() => page.evaluate(() => window.__gm.on()), { timeout: 15_000 }).toBe(true);
+  await page.evaluate(() => { Object.assign(window.__gm.sc(), { perfect: 30, good: 0, approx: 0, miss: 0, extra: 0 }); window.__gm.pls.end(); });
+  await expect.poll(async () => (await vr()).result && (await vr()).result.prog).toBeTruthy();
+  const s = await page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.progres')).s.filter((x) => x.g === 'vr'));
+  expect(s).toHaveLength(1);
+  expect(s[0]).toMatchObject({ ex: 't1', an: 'muettes-derive-1', bpm: 75 });
+  expect(typeof s[0].pct).toBe('number');
+});
