@@ -2137,7 +2137,9 @@ function padFlash(id){
 /* Un coup est retenu s'il est assez fort par rapport aux derniers : le haut-parleur du téléphone,
    plus faible que ta batterie, ne déclenche pas de fausses frappes. */
 function micHits(ids,t,strength){
-  if(!kvOpen||!kvMic||!live)return;
+  if(!live)return;
+  if(gmMic&&gm.on&&!kvMic){live.pk=Math.max(live.pk*0.97,strength);if(strength>=0.3*live.pk)gmMicHit(gmToGame(t-micLatency()));return;}
+  if(!kvOpen||!kvMic)return;
   live.pk=Math.max(live.pk*0.97,strength);
   if(strength<0.3*live.pk)return;
   if(cb.on){cbTap('mic',t-outLat()-inLat());return;}
@@ -5257,6 +5259,28 @@ document.addEventListener('keydown',e=>{
 $('#gmQuit').addEventListener('click',gmHalt);
 /* dans le casque, la page peut passer pour cachée : la partie continue */
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&gm.on&&!gm.vr)gmHalt('masquee');});
+/* Repli micro pour les jeux (surtout dans le casque) : sans batterie MIDI, le micro entend tes coups.
+   Il donne le moment du coup ; le pad est celui que la partie attend à ce moment-là (on juge le rythme).
+   Dès qu'une batterie MIDI est branchée, le micro se tait pour ne pas compter deux fois. */
+const GMIC_KEY='poumtchak.jeux.micro';
+let gmMic=false;try{gmMic=localStorage.getItem(GMIC_KEY)==='1';}catch(e){}
+async function gmMicSet(on){
+  try{localStorage.setItem(GMIC_KEY,on?'1':'0');}catch(e){}
+  if(on&&!state.live){await startLive();if(!state.live){gmMic=false;try{localStorage.setItem(GMIC_KEY,'0');}catch(e){}return false;}}
+  if(!on&&state.live&&!kvMic)stopLive();
+  gmMic=!!on;if(live)live.pk=0;return gmMic;
+}
+function gmMicHit(at){
+  if(!gm.on||gm.ended||gm.paused||(gm.midi&&midiInputs().length))return;
+  const win=gmWin();let best=null;
+  for(const n of gm.chart.notes){
+    if(n.t-at>win)break;
+    if(n.done||n.light||n.auto||Math.abs(at-n.t)>win)continue;
+    if(!best||Math.abs(at-n.t)<Math.abs(at-best.t))best=n;
+  }
+  gm.micN=(gm.micN||0)+1;
+  if(best)gmHit(best.lane,at,false);else gmHit(gm.chart.nLanes>>1,at,false);
+}
 function gmMidi(e){
   const [st,note,vel]=e.data;
   if((st&0xf0)!==0x90||!vel)return;
@@ -6325,6 +6349,7 @@ const vrApi={
     pc.active=null;pcSave();
   },
   /* la séance du jour dans le casque */
+  micOn:()=>gmMic&&!!state.live,micSet:on=>gmMicSet(on),midiOk:()=>!!(gm.midi&&midiInputs().length),midiTry:async()=>{if(!gm.midi)await midiAll(()=>{});return !!(gm.midi&&midiInputs().length);},
   ssVr:()=>ssVrData(),ssStart:d=>ssVrStart(d),ssGo:()=>ssVrGo(),ssEnd:r=>ssVrEnd(r),ssSkip:()=>ssVrSkip(),ssPick:j=>ssVrPick(j),ssReset:()=>{ssVrDay().keys=null;ssSave();},
   ssLeave(){const v=ss.vr;if(v)v.run=null;vrApi.pcLeave();},
   setVR(on){
@@ -6411,12 +6436,13 @@ $('#gmVR').addEventListener('click',async()=>{
   ensureAudio();
   try{
     /* le module est déjà là sur un casque : la session part dans le geste, sans attente */
+    if(gmMic&&!state.live&&!midiInputs().length)gmMicSet(true);
     const m=vrMod||await vrLoad();
     await m.enter(vrApi,{preview:vrPreview});
   }catch(e){say('Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.');}
 });
 /* Tests automatiques : lire la partie en cours. */
-if(navigator.webdriver)window.__gm={relais:()=>({role:rl.role,code:rl.code,linked:!!rl.conn||!!(rl.conns&&rl.conns.length),n:rl.n}),laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,balle:()=>({sx:gm.sx,vx:gm.vx,sx2:gm.sx2,vx2:gm.vx2}),notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
+if(navigator.webdriver)window.__gm={micHit:dt=>{const n=gm.chart.notes.find(x=>!x.done&&!x.auto&&!x.light&&x.t>gmNow());if(n)gmMicHit(n.t+(dt||0));return n?{lane:n.lane,t:n.t}:null;},relais:()=>({role:rl.role,code:rl.code,linked:!!rl.conn||!!(rl.conns&&rl.conns.length),n:rl.n}),laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,balle:()=>({sx:gm.sx,vx:gm.vx,sx2:gm.sx2,vx2:gm.vx2}),notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
   debut:()=>gm.from,chart:()=>gm.chart,taps:()=>gm.taps,clics:()=>gm.chart.beats.map(b=>({t:b.t,mute:!!b.mute})),sons:()=>gm.clipSrcs.length,crete:()=>{const d=gm.buffer?gm.buffer.getChannelData(0):[];let m=0;for(let i=0;i<d.length;i+=50)m=Math.max(m,Math.abs(d[i]));return m;},vitesse:()=>gm.rate,pops:()=>gm.pops,bloquerSon:(figé)=>{if(figé)ctx.resume=()=>Promise.resolve();return ctx.suspend();},charley:()=>gm.hh.map(n=>n.t),aides:()=>gmEPref(),impacts:()=>gm.chart.notes.filter(n=>n.dx!=null).map(n=>n.dx),padCharley:()=>gmHHPad(),hhSc:()=>gm.hhSc,chute:()=>!!gm.drop,vr:()=>vrMod,vrApi,
   pls:{start:id=>plsStart(id),fin:()=>gmFinish(false),end:()=>{gm.ended=true;gmFinish(false);},rh:()=>gm.rh,sel:()=>gm.plSel,render:()=>gmRender()}};
 /* ---------- Test du jour : ta forme, pour régler la séance ----------
@@ -7319,12 +7345,14 @@ const SER_KEY='poumtchak.serie';
 const ser={streak:0,last:'',xp:0,day:'',n:0,goal:2};
 try{Object.assign(ser,JSON.parse(localStorage.getItem(SER_KEY)||'{}'));}catch(e){}
 const serDay=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-function serStreak(){const t=serDay(),y=serDay(new Date(Date.now()-864e5));return ser.last===t||ser.last===y?ser.streak:0;}
+/* Série douce : un jour de repos entre deux jours joués ne la casse pas (on n'ajoute rien ce jour-là). */
+const serRecent=()=>[0,1,2].map(k=>serDay(new Date(Date.now()-k*864e5)));
+function serStreak(){return serRecent().includes(ser.last)?ser.streak:0;}
 function serToday(){return ser.day===serDay()?ser.n:0;}
 /* une activité réussie (leçon, partie) : des points, la série du jour, l'objectif */
 function serAdd(xp){
   const t=serDay();
-  if(ser.last!==t){ser.streak=ser.last===serDay(new Date(Date.now()-864e5))?ser.streak+1:1;ser.last=t;}
+  if(ser.last!==t){ser.streak=serRecent().includes(ser.last)?ser.streak+1:1;ser.last=t;}
   if(ser.day!==t){ser.day=t;ser.n=0;}
   ser.n++;ser.xp+=xp;
   try{localStorage.setItem(SER_KEY,JSON.stringify(ser));}catch(e){}
@@ -7337,7 +7365,7 @@ function serRender(){
     b.innerHTML='<div class="'+(st?'on':'')+'"><b>🔥 '+st+'</b><span>'+(st>1?'jours de suite':'jour de suite')+'</span></div>'
       +'<div><b>⭐ '+ser.xp+'</b><span>points</span></div>'
       +'<div><b>🎯 '+Math.min(n,g)+'/'+g+'</b><span>'+(n>=g?'objectif atteint !':'objectif du jour')+'</span><i style="--p:'+Math.min(100,Math.round(100*n/g))+'%"></i></div>';
-    if(st&&ser.last!==serDay())b.insertAdjacentHTML('beforeend','<div class="ser-warn" role="status">⏳ Ta série de '+st+' jour'+(st>1?'s':'')+' s\'arrête ce soir : joue une leçon ou une partie pour la garder !</div>');
+    if(st&&ser.last!==serDay())b.insertAdjacentHTML('beforeend','<div class="ser-warn" role="status">🌱 Ta série de '+st+' jour'+(st>1?'s':'')+' t\'attend : 5 minutes aujourd\'hui ou demain suffisent. Un jour de repos ne la casse pas.</div>');
     b.setAttribute('aria-label','Série : '+st+' jour'+(st>1?'s':'')+'. '+ser.xp+' points. Objectif du jour : '+Math.min(n,g)+' sur '+g+'.');
     b.setAttribute('role','group');
   });
@@ -7738,7 +7766,7 @@ function pcTradDone(st){
 /* La Séance du jour dans le casque : les étapes qui se jouent en VR (échauffement, leçon du parcours,
    lecture, écoute puis rejoue, jeu), l'une après l'autre sans enlever le casque.
    Les réglages sont empruntés comme pour le parcours ; le bonus du jour est le même que sur le téléphone. */
-const SS_VR={5:['mains','parcours','jeux'],10:['mains','parcours','lire','jeux'],20:['mains','parcours','lire','ecoute','jeux']};
+const SS_VR={5:['mains','parcours','jeux'],10:['mains','parcours','lire','jeux'],15:['mains','parcours','lire','ecoute','jeux']};
 const SS_VR_T={
   mains:['🖐','Échauffement','4 mesures pour réveiller les mains : la gauche sur le pad de gauche, la droite sur celui de droite, un coup sur chaque temps.'],
   parcours:['🚩','La leçon du jour',''],
@@ -7746,16 +7774,22 @@ const SS_VR_T={
   ecoute:['👂','Écoute puis rejoue','L\'Esprit joue le rythme du jour, puis c\'est à toi de le rejouer.'],
   jeux:['🎮','Jouer','Pour finir, le rythme du jour en couloirs. Garde tes cœurs jusqu\'au bout !']
 };
-function ssVrDay(){ssToday();if(!ss.vr||ss.vr.day!==ss.day)ss.vr={day:ss.day,dur:0,keys:null,done:[],i:0,run:null,last:null,fin:false,xp:0};return ss.vr;}
+/* une séance commencée et pas finie se reprend le lendemain là où on s'était arrêté (carried) */
+function ssVrDay(){ssToday();const o=ss.vr;
+  if(!o||o.day!==ss.day){
+    const keep=o&&o.keys&&!o.fin&&o.done&&o.done.some(Boolean)&&SS_VR[o.dur];
+    ss.vr=keep?{...o,day:ss.day,run:null,last:null,xp:0,carried:true}:{day:ss.day,dur:0,keys:null,done:[],i:0,run:null,last:null,fin:false,xp:0};
+  }
+  return ss.vr;}
 /* le jeu et la lecture suivent le chapitre en cours du parcours */
 function ssVrOf(type){const ch=pcStep(pc.cur).ch;for(let c=ch;c>=0;c--){const j=PC_STEPS.find(x=>x.ch===c&&x.type===type);if(j)return j;}return PC_STEPS.find(x=>x.type===type);}
 function ssVrData(){
   const v=ssVrDay(),st=pcStep(pc.cur);
-  return {dur:v.dur,fin:v.fin,i:v.i,last:v.last,xp:v.xp||0,streak:serStreak(),paid:!!ss.paid,
+  return {dur:v.dur,fin:v.fin,i:v.i,last:v.last,xp:v.xp||0,streak:serStreak(),paid:!!ss.paid,def:SS_VR[ss.vrDur]?ss.vrDur:10,carried:!!v.carried,started:!!(v.keys&&v.done.some(Boolean)),
     plans:Object.keys(SS_VR).map(d=>({d:+d,n:SS_VR[d].length,t:SS_VR[d].map(k=>SS_VR_T[k][1]).join(', ')})),
     keys:(v.keys||[]).map((k,j)=>({k,ico:SS_VR_T[k][0],t:SS_VR_T[k][1],d:k==='parcours'?pcTitle(st)+'. '+(st.tip||''):SS_VR_T[k][2],done:v.done[j]||false}))};
 }
-function ssVrStart(dur){const v=ssVrDay();v.dur=SS_VR[dur]?dur:5;v.keys=SS_VR[v.dur].slice();v.done=v.keys.map(()=>false);v.i=0;v.fin=false;v.last=null;v.xp=0;ssSave();return ssVrData();}
+function ssVrStart(dur){const v=ssVrDay();v.dur=SS_VR[dur]?dur:10;ss.vrDur=v.dur;v.carried=false;v.keys=SS_VR[v.dur].slice();v.done=v.keys.map(()=>false);v.i=0;v.fin=false;v.last=null;v.xp=0;ssSave();return ssVrData();}
 function ssVrPick(j){const v=ssVrDay();if(v.keys&&j>=0&&j<v.keys.length){v.i=j;v.fin=false;v.last=null;ssSave();}return ssVrData();}
 /* prépare l'étape en cours ; renvoie ce que le casque doit lancer (mains, exo ou jeu) */
 function ssVrGo(){
@@ -8312,7 +8346,7 @@ function flushGroup(){
   const ids=(vec&&calOn())?classify(vec,bands):bands.map(k=>BAND_IDS[k]).filter((x,i,a)=>a.indexOf(x)===i);
   ids.forEach(id=>{if(L.evD[id])L.evD[id].push(g.h0);});
   flash(ids);
-  if(kvMic)micHits(ids,L.tH[g.h0%RING],Math.max(g.f[0],g.f[1],g.f[2]));
+  if(kvMic||gmMic)micHits(ids,L.tH[g.h0%RING],Math.max(g.f[0],g.f[1],g.f[2]));
 }
 function liveProcess(e){
   const L=live;if(!L||!L.on)return;

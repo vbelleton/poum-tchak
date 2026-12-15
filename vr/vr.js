@@ -851,6 +851,9 @@ export async function enter(api,{preview=false,autostart=null}={}){
   api.setVR(true);
   /* lancé depuis le parcours : la leçon démarre dès que la batterie est placée */
   S.auto=autostart;
+  /* l'accueil du casque : la séance du jour en un geste (sauf déjà finie aujourd'hui) */
+  if(!autostart&&api.ssVr&&(()=>{try{return localStorage.getItem('poumtchak.vr.accueil')!=='menu';}catch(e){return true;}})()){
+    const d=api.ssVr();if(!d.fin){S.sub='seance';S.ssD=d;S.focus=d.keys.length?'ssgo':'ssd:'+d.def;S.home=true;}}
   /* Tchaki, la mascotte du parcours, dessinée dans le menu */
   if(api.tchaki){const im=new Image();im.onload=()=>{if(S&&S.menu)S.menu.key=null;};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(api.tchaki.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ').replace('width="44" height="44"','width="256" height="256"'));S.tchaki=im;}
   renderer.setAnimationLoop(loop);
@@ -1759,7 +1762,7 @@ function loop(t,frame){
   if(S&&S.session&&gm.on&&!S.paused&&S.session.visibilityState&&S.session.visibilityState!=='visible')pause(true);
   if(!S)return;  /* les coups d'abord, puis les notes ratées */
   if(gm.on)api.step();          /* le jeu avance au rythme du casque */
-  if(S.auto&&S.placed&&!S.busy&&!gm.on){const a=S.auto;S.auto=null;start(a==='mains'?true:a==='exo'?'exo':false);}
+  if(S.auto&&S.placed&&!S.busy&&!gm.on&&!S.anchorAsk){const a=S.auto;S.auto=null;start(a==='mains'?true:a==='exo'?'exo':false);}
   if(S.wasOn&&!gm.on)finished();
   S.wasOn=gm.on;
   draw(t);
@@ -1975,7 +1978,7 @@ const qFold=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]
 const KICKS={gachette:'Gâchette',auto:'Automatique',tete:'Hoche la tête'};
 const KICK_HINT={gachette:'Gâchette d\'une main (ou la pédale MIDI)',auto:'La grosse caisse joue toute seule : tu la vois arriver, sans pénalité si tu ne la joues pas',tete:'Un petit coup de tête vers le bas = grosse caisse'};
 function menuMode(){const gm=S.api.gm;return gm.on?(S.paused?'pause':null):S.mini?'mini':S.sub||'main';}
-function subBack(){if(S.sub==='seance'){S.sub=false;S.result=null;S.api.ssLeave&&S.api.ssLeave();S.focus='ssmenu';return;}if(S.sub==='parcours'||S.sub==='pcend'){S.sub=false;S.pcE=null;S.result=null;S.api.pcLeave&&S.api.pcLeave();S.focus='pcmenu';return;}if(S.sub==='vraie'){const cal=S.cal2;S.cal2=null;S.sub='kit';S.focus='vraiemenu';S.msg='';if(cal&&Object.keys(cal).length){applyLayout();replace();}return;}if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='ecrit'?'ecritmenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
+function subBack(){if(S.sub==='seance'){S.sub=false;S.result=null;S.api.ssLeave&&S.api.ssLeave();S.focus='ssmenu';return;}if(S.sub==='parcours'||S.sub==='pcend'){S.sub=false;S.pcE=null;S.result=null;S.api.pcLeave&&S.api.pcLeave();S.focus='pcmenu';return;}if(S.sub==='vraie'){const cal=S.cal2;S.cal2=null;const fr=S.vraieFrom;S.vraieFrom=null;S.sub=fr||'kit';S.focus=fr?'kitgo':'vraiemenu';if(fr)ssData();S.msg='';if(cal&&Object.keys(cal).length){applyLayout();replace();}return;}if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='ecrit'?'ecritmenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
 function menuItems(mode){
   const {api}=S,it=[];
   if(mode==='mini'){it.push({id:'open',x:MW/2-16,y:MH-14,w:32,h:10,txt:'☰ Menu',big:true});return it;}
@@ -2124,7 +2127,8 @@ function menuItems(mode){
     if(loadVraie()){row(58,'Jouer sur');seg(58,'vuse',{oui:'Ma vraie batterie',non:'Batterie virtuelle'},realOn()?'oui':'non');
       row(66,'Recaler');it.push({id:'vanc',x:30,y:66,w:MW-35,h:H,txt:S.anchorAsk?'En attente : caisse claire, puis tom basse…':'Deux coups : caisse claire, puis tom basse',on:!!S.anchorAsk});}
     row(74,'Voir ma pièce');seg(74,'ar',ARS,loadPick(AR_KEY,ARS,'non'));
-    it.push({id:'back',x:30,y:84,w:MW-60,h:9,txt:'‹ Retour',big:true});
+    if(!api.midiOk()){row(82,'Sans MIDI');seg(82,'vmic',{oui:'🎤 Micro',non:'Manettes'},api.micOn()?'oui':'non');}
+    it.push({id:'back',x:30,y:api.midiOk()?84:90,w:MW-60,h:9,txt:'‹ Retour',big:true});
     return it;
   }
   if(mode==='place'){
@@ -2203,7 +2207,7 @@ function menuItems(mode){
     it.push({id:'explain',x:x0+w+1.5,y:88,w,h:8,txt:pn?'Explique':'L\'Esprit explique',dim:!ce,big:ce&&!!S.result&&!S.result.quit});
   }
   if(api.pcPath)it.push({id:'pcmenu',x:5,y:76,w:23,h:10,txt:'🚩 Parcours',on:true});
-  if(api.ssVr)it.push({id:'ssmenu',x:5,y:88,w:23,h:8,txt:'☀️ Séance',on:true});
+  if(api.ssVr){const d=api.ssVr();it.push({id:'ssmenu',x:5,y:88,w:23,h:8,txt:d.keys.length&&!d.fin?'☀️ Reprendre':'☀️ Séance',on:true});}
   it.push({id:'mini',x:MW-49,y:76,w:21,h:10,txt:'Masquer'});
   it.push({id:'quit',x:MW-27,y:76,w:21,h:10,txt:'Quitter'});
   return it;
@@ -2244,13 +2248,15 @@ function ssItems(){
   const d=S.ssD||ssData(),it=[];
   it.push({t:'img',x:8,y:18,w:20,h:20});
   if(!d.keys.length){
-    it.push({t:'say',x:32,y:19,w:86,h:10,txt:'Combien de temps aujourd\'hui ?'});
-    it.push({t:'tip',x:32,y:31,w:86,h:8,txt:'Quelques étapes à la suite, sans enlever le casque.'});
+    it.push({t:'say',x:32,y:19,w:86,h:10,txt:d.streak?'🔥 '+d.streak+' jour'+(d.streak>1?'s':'')+' de suite. On joue combien ?':'Content de te voir ! On joue combien ?'});
+    it.push({t:'tip',x:32,y:31,w:86,h:8,txt:'Un bouton et c\'est parti. Même 5 minutes, ça compte.'});
     d.plans.forEach((pl,k)=>{
-      it.push({id:'ssd:'+pl.d,x:8,y:42+k*13,w:30,h:11,txt:pl.d+' min',big:k===0,on:k===0});
-      it.push({t:'tip',x:41,y:43+k*13,w:78,h:10,txt:pl.n+' étapes : '+pl.t+'.'});
+      const big=pl.d===d.def;
+      it.push({id:'ssd:'+pl.d,x:8,y:41+k*12,w:30,h:10,txt:pl.d+' min'+(big?' ›':''),big,on:big});
+      it.push({t:'tip',x:41,y:42+k*12,w:78,h:9,txt:pl.n+' étapes : '+pl.t+'.'});
     });
-    it.push({id:'back',x:84,y:84,w:35,h:9,txt:'‹ Retour'});
+    kitRow(it,78);
+    it.push({id:'back',x:84,y:88,w:35,h:8,txt:S.home?'Jouer librement ›':'‹ Retour'});
     return it;
   }
   if(d.fin){
@@ -2260,7 +2266,7 @@ function ssItems(){
   }else{
     const L=d.last;
     if(L)it.push({t:'say',x:32,y:19,w:86,h:10,txt:ssLastTxt(L)});
-    else it.push({t:'say',x:32,y:19,w:86,h:10,txt:'Étape '+(d.i+1)+' sur '+d.keys.length});
+    else it.push({t:'say',x:32,y:19,w:86,h:10,txt:(d.started?'On reprend là où tu t\'étais arrêté · ':'')+'Étape '+(d.i+1)+' sur '+d.keys.length+' · '+d.dur+' min'});
   }
   d.keys.forEach((x,j)=>{
     const mk=x.done===true?'✓ ':x.done==='skip'?'↷ ':'';
@@ -2269,15 +2275,27 @@ function ssItems(){
   if(!d.fin){
     const c=d.keys[d.i];
     it.push({t:'tip',x:64,y:42,w:55,h:28,txt:c.ico+' '+c.t+' : '+c.d});
-    it.push({id:'ssgo',x:64,y:72,w:34,h:11,txt:S.busy?'Chargement…':d.last&&!d.last.ok&&d.last.k===c.k?'Reprendre ›':'C\'est parti ›',big:true});
+    it.push({id:'ssgo',x:64,y:72,w:34,h:11,txt:S.busy?'Chargement…':(d.last&&!d.last.ok&&d.last.k===c.k)||(d.started&&!d.last)?'Reprendre ›':'C\'est parti ›',big:true});
     it.push({id:'ssskip',x:100,y:72,w:19,h:11,txt:'Passer'});
   }else it.push({id:'ssagain',x:64,y:72,w:55,h:11,txt:'Une autre séance'});
-  it.push({id:'back',x:84,y:86,w:35,h:8,txt:'‹ Retour'});
+  kitRow(it,86,true);
+  it.push({id:'back',x:84,y:86,w:35,h:8,txt:S.home?'Jouer librement ›':'‹ Retour'});
   return it;
+}
+/* la ligne « ma batterie » de la séance : MIDI branché ? sinon micro ; et le calage sur les vrais pads */
+function kitRow(it,y,short){
+  const a=S.api,m=a.midiOk&&a.midiOk(),mic=!m&&a.micOn&&a.micOn();
+  if(!short)it.push({t:'tip',x:8,y,w:40,h:8,txt:m?'🥁 Batterie MIDI ✓':mic?'🎤 Le micro écoute':'Pas de batterie MIDI',c:m?'#7BE3A6':'#97A1B2'});
+  const x0=short?8:49,w=short?24:22;
+  if(!m)it.push({id:'midigo',x:x0,y,w,h:8,txt:'🥁 Brancher'},{id:'micgo',x:x0+w+1.5,y,w:short?24:19,h:8,txt:'🎤 Micro'+(mic?' ✓':''),on:mic});
+  else it.push({id:'kitgo',x:x0,y,w:short?50:35,h:8,txt:(realOn()?'✓ ':'')+'Caler sur ma batterie ›',on:realOn()});
 }
 function ssLaunch(){
   const k=S.api.ssGo();if(!k){S.msg='Cette étape se joue sur le téléphone.';return;}
-  S.sub=false;S.msg='';S.pcE=null;start(k==='mains'?true:k==='exo'?'exo':false);
+  S.sub=false;S.msg='';S.pcE=null;S.home=false;
+  /* tout juste entré : la batterie se pose d'abord (et se recale sur la vraie), la séance part toute seule ensuite */
+  if(!S.placed||S.anchorAsk){S.auto=k;return;}
+  start(k==='mains'?true:k==='exo'?'exo':false);
 }
 function pcEndItems(){
   const e=S.pcE,it=[];if(!e)return it;
@@ -2540,12 +2558,16 @@ function menuDo0(id){
     if(id==='plnext'?api.plGo():api.plBack()){const n=api.plNow();S.msg=n?'Chant '+(n.i+1)+'/'+n.n+' : '+n.title+' · touche Jouer pour le lancer':'';}
     return;
   }
-  if(id==='ssmenu'){S.sub='seance';ssData();S.focus=S.ssD.keys.length?'ssgo':'ssd:5';S.msg='';S.result=null;return;}
-  if(String(id).startsWith('ssd:')){S.ssD=api.ssStart(+id.slice(4));S.focus='ssgo';return;}
+  if(id==='ssmenu'){S.sub='seance';ssData();S.focus=S.ssD.keys.length&&!S.ssD.fin?'ssgo':'ssd:'+S.ssD.def;S.msg='';S.result=null;return;}
+  if(id==='kitgo'){S.vraieFrom='seance';realStart();return;}
+  if(id==='midigo'){S.msg='Recherche de la batterie…';api.midiTry().then(ok=>{S.msg=ok?'Batterie MIDI branchée ✓':'Pas de batterie trouvée : branche le câble USB (ou le relais du PC) puis réessaie.';});return;}
+  if(id==='micgo'||id==='vmic:oui'||id==='vmic:non'){const on=id==='micgo'?!api.micOn():id==='vmic:oui';S.msg=on?'Allumage du micro…':'';
+    api.micSet(on).then(ok=>{S.msg=on?(ok?'🎤 Micro allumé : il entend tes coups et juge ton rythme.':'Micro refusé : autorise-le dans le navigateur (hors du casque) puis réessaie.'):'Micro éteint.';});return;}
+  if(String(id).startsWith('ssd:')){S.ssD=api.ssStart(+id.slice(4));S.focus='ssgo';ssLaunch();return;}
   if(String(id).startsWith('ssj:')){S.ssD=api.ssPick(+id.slice(4));S.msg='';return;}
   if(id==='ssgo'){ssLaunch();return;}
   if(id==='ssskip'){S.ssD=api.ssSkip();S.focus=S.ssD.fin?'ssagain':'ssgo';return;}
-  if(id==='ssagain'){api.ssReset();ssData();S.focus='ssd:5';return;}
+  if(id==='ssagain'){api.ssReset();ssData();S.focus='ssd:'+S.ssD.def;return;}
   if(id==='pcmenu'){S.sub='parcours';S.pcCh=null;pcData();S.focus='pcgo';S.msg='';S.result=null;return;}
   if(id==='pcch-'||id==='pcch+'){const n=S.pcD.ch.length;S.pcCh=Math.max(0,Math.min(n-1,S.pcCh+(id==='pcch+'?1:-1)));S.pcSel=null;return;}
   if(String(id).startsWith('pcs:')){S.pcSel=id.slice(4);S.msg='';return;}
