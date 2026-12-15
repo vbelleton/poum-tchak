@@ -137,6 +137,12 @@
       <div class="ss-dur" id="ssCardDur" role="group" aria-label="Combien de temps as-tu ?"><button type="button" data-d="5">5 min</button><button type="button" data-d="10">10 min</button><button type="button" data-d="20">20 min</button></div>
       <button type="button" class="btn ss-go" id="ssCardGo">Commencer la séance</button>
     </div>
+    <section class="card an-card" id="anCard" data-zone="Mon culte" aria-labelledby="anT" hidden>
+      <div class="an-h"><b id="anT">Mon culte</b><span id="anS"></span></div>
+      <p class="an-focus" id="anFocus"></p>
+      <div id="anWeeks"></div>
+      <details class="an-more"><summary>Chants du dernier culte</summary><ul class="an-list" id="anPlages"></ul></details>
+    </section>
     <button type="button" class="ac-cont" id="acCont" data-zone="Continuer ma leçon"><span class="ac-k">Continuer ma leçon</span><b id="acContT"></b><span class="ac-s" id="acContS"></span></button>
     <section class="ac-midi" id="acMidi" aria-labelledby="acMidiT" data-zone="Ma batterie électronique">
       <b id="acMidiT">Tu as une batterie électronique ?</b>
@@ -635,6 +641,10 @@
     <div class="row"><button type="button" class="btn" id="bkSave">Sauvegarder dans un fichier</button><button type="button" class="btn ghost" id="bkLoad">Restaurer un fichier</button><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
     <div class="row" id="bkAsk" hidden><button type="button" class="btn" id="bkYes">Oui, remplacer mes données</button><button type="button" class="btn ghost" id="bkNo">Annuler</button></div>
     <p class="hint" id="bkMsg" role="status" aria-live="polite"></p>
+    <h3 class="rg-h">Mon analyse du culte</h3>
+    <p class="hint">L'outil d'analyse de l'ordinateur range ses résultats dans le dossier « bilan batterie » de chaque enregistrement. Choisis <b>poum-tchak.json</b> et <b>rapport.md</b> (et, si tu veux tout l'historique, <b>historique.csv</b> du dossier « outil »). Plusieurs fichiers à la fois, c'est possible. L'accueil montre alors ta tendance semaine par semaine, et la séance choisit l'exercice de tempo selon ton point faible.</p>
+    <div class="row"><button type="button" class="btn" id="anLoad">Importer mon analyse</button><button type="button" class="btn ghost" id="anDel">La retirer</button><input type="file" id="anFile" accept=".json,.md,.csv,.txt,application/json,text/markdown,text/csv,text/plain" multiple hidden></div>
+    <p class="hint" id="anFileMsg" role="status" aria-live="polite"></p>
     <h3 class="rg-h">Message de bienvenue</h3>
     <div class="row"><button type="button" class="btn ghost" id="rgHello">Le revoir sur l'accueil</button></div>
   </section>
