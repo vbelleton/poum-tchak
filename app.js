@@ -3977,6 +3977,15 @@ function prRender(){
   const PL=Array.isArray(pr.place)?pr.place:[];
   h+='<h3>Ta forme</h3><div class="card pr-hist">'+(PL.length?'<p class="pr-k">Test du jour · '+PL.length+(PL.length>1?' tests':' test')+'</p>'+(PL.length>1?prSpark(PL.slice(-10).map(x=>x.bpm),{fmt:v=>v+' BPM'}):'<p class="pr-score"><b>'+PL[0].bpm+'</b> BPM en croches</p>'):'<p class="pr-hint">Pas encore de test. Il mesure en 30 secondes jusqu\'où tu suis le tempo aujourd\'hui.</p>')+
     '<div class="row" style="margin-top:8px"><button type="button" class="btn ghost" id="prPlace">'+(PL.length?'Refaire le test':'Faire le test du jour')+'</button></div></div>';
+  /* tempos : départ, aujourd'hui, objectif, réussites, et l'historique des derniers passages */
+  const PGL=Object.entries(pgS).filter(([,g])=>g&&Array.isArray(g.hist)&&g.hist.length),E=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  if(PGL.length){
+    h+='<h3>Tes tempos</h3><div class="card pr-hist" id="prTempo">'+PGL.map(([id,g])=>'<p class="pr-k">'+E(g.name)+'</p><p class="pr-hint">Départ '+g.start+' BPM → maintenant <b>'+g.bpm+' BPM</b>'+(g.n?' (jusqu\'à '+g.n+' coups)':'')+' · objectif '+g.goal+' BPM · '+g.wins+'/'+PG_WINS+' réussites à '+PG_OK+' %</p>'
+      +(g.hist.length>1?prSpark(g.hist.slice(-10).map(x=>x.bpm),{fmt:v=>v+' BPM'}):'')).join('');
+    const all=PGL.flatMap(([,g])=>g.hist.map(x=>({...x,name:g.name}))).sort((a,b)=>b.d-a.d).slice(0,8);
+    h+='<p class="pr-k">Derniers passages</p><ul class="pr-log">'+all.map(x=>'<li>'+new Date(x.d).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' · '+E(x.name)+' · '+x.bpm+' BPM · '+x.p+' %'
+      +(x.ms!=null?' · '+(x.ms<0?'en avance de '+(-x.ms):'en retard de '+x.ms)+' ms à la fin':'')+(x.rel!=null?' · relance '+(x.rel>0?'+':'')+x.rel+' ms':'')+(x.one!=null?' · retombée '+(x.one>0?'+':'')+x.one+' ms':'')+'</li>').join('')+'</ul></div>';
+  }
   h+='<h3>Tes séances</h3>';
   if(vals.length)h+='<div class="card pr-hist"><p class="pr-k">Précision des '+vals.length+' dernières séances</p>'+prSpark(vals,{min:0,max:100,fmt:v=>v+' %'})+
     '<p class="pr-hint">'+pr.s.length+(pr.s.length>1?' séances':' séance')+' en tout, dont '+week+' cette semaine.</p></div>';
@@ -4800,7 +4809,7 @@ function gmStart(song,buffer,opt={}){
     for(let i=0;i*60/gm.bpm<c.barDur-1e-6;i++)gm.count.push({t:from+i*60/gm.bpm-c.barDur,accent:i===0});
     gm.sched=gm.count.concat(c.beats.filter(b=>b.t>=from-0.001));
   }
-  gm.c0=gm.t0;gm.g0=0;gm.rate=1;gm.slowRate=1;gm.minRate=1;gm.recent=[];gm.ffOn=false;gm.ffUi='';
+  gm.c0=gm.t0;gm.g0=0;gm.rate=gm.slowRate=gm.minRate=gm.song&&gm.fixRate||1;gm.recent=[];gm.ffOn=false;gm.ffUi='';
   if(!gm.startCtx||gm.startCtx<ctx.currentTime)gm.startCtx=ctx.currentTime+0.2;
   $('#gmSkip').hidden=true;$('#gmFast').hidden=true;
   gm.on=true;
@@ -5919,9 +5928,9 @@ function vrMainsChart(cfg){
   let b=0;
   /* 0 = « 1 → 4 » : cette main fait 1, 2, 3 puis 4 coups, un nombre par temps (leçons du parcours) */
   for(const [l0,r0] of duos){
-    segs.push({t:b*barDur,l:l0===0?'1 → 4':l0,r:r0===0?'1 → 4':r0});
+    segs.push({t:b*barDur,l:l0===0?'1 → '+(cfg.upto||4):l0,r:r0===0?'1 → '+(cfg.upto||4):r0});
     for(let k=0;k<per;k++,b++)for(let i=0;i<4;i++){
-      const tb=b*barDur+i*beat,l=l0===0?i+1:l0,r=r0===0?i+1:r0;
+      const up=cfg.upto||4,cnt=(b*4+i)%up+1,tb=b*barDur+i*beat,l=l0===0?(cfg.upto?cnt:i+1):l0,r=r0===0?(cfg.upto?cnt:i+1):r0;
       beats.push({t:tb,accent:i===0});
       for(let j=0;j<l;j++)notes.push({t:tb+j*beat/l,lane:1,id:'tchak',vel:j===0?3:2});
       for(let j=0;j<r;j++)notes.push({t:tb+j*beat/r,lane:4,id:'toum',vel:j===0?3:2});
@@ -5986,6 +5995,91 @@ function exoSaved(){
   }catch(e){return [];}
 }
 /* Indépendance (casque) : la boucle de pads de chaque main, un pad par temps, jouées en même temps (réglées dans la page Indépendance) */
+/* ---------- Tempo stable pour la louange ----------
+   Les pièges du dimanche : accélérer en fin de chant, presser (ou traîner) la relance après un passage doux,
+   accélérer en montant le volume, perdre le tempo quand le clic se tait, rater le 1 après un fill.
+   Chaque exercice a une longueur fixe ; le clic se tait sur certaines mesures (clk) ; à la fin, tsAnalyse
+   mesure la dérive (BPM gagnés ou perdus), la relance ou la retombée des fills. */
+const tsV=(spec,lv)=>Object.fromEntries(Object.entries(spec).map(([id,a])=>[id,a.map(x=>[x,lv])]));
+const TS_R=X44(ROCK),TS_C=X44({...ROCK,psch:[0]}),TS_LOUD=X44(tsV({...ROCK,psch:[0]},3)),TS_SOFT=X44(tsV({poum:[0],tss:[0,4,8,12]},1));
+const TS_F1=X44({poum:[0,8],tchak:[4,12],tss:[0,2,4,6,8,10],tim:[13],doum:[14],toum:[15]});
+const TS_F2=X44({poum:[0],tchak:[4,8,9],tss:[0,2,4,6],tim:[10,11],doum:[12,13],toum:[14,15]});
+const tsRep=(g,n)=>new Array(n).fill(g);
+const TS_EXOS=[
+  {id:'t1',label:'Tenir jusqu\'au bout',kind:'derive',bars:[TS_C,...tsRep(TS_R,7),...tsRep(TS_R,4),TS_LOUD,...tsRep(X44(tsV(ROCK,3)),3)],clk:b=>b>=8&&b!==12,
+   tip:'La fin du chant : ça monte, le clic se tait. Garde le même tempo jusqu\'au bout.'},
+  {id:'t2',label:'Relance après passage doux',kind:'relance',bars:[TS_C,...tsRep(TS_R,3),...tsRep(TS_SOFT,4),TS_LOUD,...tsRep(TS_R,3)],soft:[4,8],
+   tip:'4 mesures douces (charley et un poum), puis la relance : ni pressée, ni en retard.'},
+  {id:'t3',label:'Crescendo sans accélérer',kind:'derive',bars:[...tsRep(X44(tsV(ROCK,1)),2),...tsRep(TS_R,2),TS_LOUD,X44(tsV(ROCK,3)),...tsRep(TS_R,2),...tsRep(X44(tsV(ROCK,1)),2)],
+   tip:'Doux, moyen, fort, puis on redescend. Le volume change, le tempo non.'},
+  {id:'t4',label:'Clic 1 mesure sur 2',kind:'derive',bars:[TS_C,...tsRep(TS_R,11)],clk:b=>b>=2&&b%2===1,tip:'Le clic joue une mesure, se tait la suivante. Tiens le tempo tout seul.'},
+  {id:'t5',label:'Clic 1 mesure sur 4',kind:'derive',bars:[TS_C,...tsRep(TS_R,15)],clk:b=>b>=4&&b%4!==0,tip:'Le clic ne revient qu\'une mesure sur 4 : es-tu encore avec lui ?'},
+  {id:'t6',label:'Fill d\'1 temps, pile sur le 1',kind:'fill',bars:[...[0,1,2,3].flatMap(()=>[TS_C,TS_R,TS_R,TS_F1]),TS_C],
+   tip:'3 mesures de rythme, un fill sur le 4e temps (tim, doum, toum), et la cymbale pile sur le 1.'},
+  {id:'t7',label:'Fill de 2 temps, pile sur le 1',kind:'fill',bars:[...[0,1,2,3].flatMap(()=>[TS_C,TS_R,TS_R,TS_F2]),TS_C],
+   tip:'Le fill dure les temps 3 et 4, puis cymbale et grosse caisse ensemble sur le 1.'}
+].map(e=>({meter:'44',swing:false,fixed:true,tempo:true,rep:1,...e}));
+function tsBarOf(c,t){let i=0;while(i+1<c.bars.length&&c.bars[i+1]<=t+1e-6)i++;return i;}
+/* l'exercice de tempo du jour : un par jour, à tour de rôle (ou celui que vise le point faible) */
+function tsToday(){const id=tsTarget();if(id)return TS_EXOS.find(e=>e.id===id);return TS_EXOS[Math.floor(Date.now()/864e5)%TS_EXOS.length];}
+function tsTarget(){return null;}
+/* après la partie : la dérive, la relance ou la retombée des fills, en mots simples */
+function tsAnalyse(e){
+  const c=gm.chart;if(!c||!e||!e.tempo)return null;
+  const byBar={};c.notes.forEach(n=>{if(n.at==null)return;const b=tsBarOf(c,n.t);(byBar[b]=byBar[b]||[]).push(n.at-n.t);});
+  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,bars=Object.keys(byBar).map(Number).filter(b=>byBar[b].length>=2);
+  if(bars.length<4)return {kind:e.kind,msg:'Pas assez de coups pour juger le tempo.'};
+  const pts=bars.map(b=>[b,mean(byBar[b])]),mx=mean(pts.map(p=>p[0])),my=mean(pts.map(p=>p[1]));
+  let sxy=0,sxx=0;pts.forEach(([x,y])=>{sxy+=(x-mx)*(y-my);sxx+=(x-mx)*(x-mx);});
+  const slope=sxx?sxy/sxx:0,bd=c.barDur,end=Math.round(gm.bpm*bd/(bd+slope)*10)/10,drift=Math.round((end-gm.bpm)*10)/10;
+  const out={kind:e.kind,bpm:gm.bpm,end,drift};
+  if(e.kind==='relance'){
+    const s0=e.soft[0],s1=e.soft[1],soft=pts.filter(p=>p[0]>=s0&&p[0]<s1).map(p=>p[1]),rel=pts.filter(p=>p[0]>=s1&&p[0]<s1+2).map(p=>p[1]);
+    if(soft.length&&rel.length){const d=Math.round((mean(rel)-mean(soft))*1000);out.rel=d;
+      out.msg=d<-25?'Relance pressée : '+(-d)+' ms en avance. Attends le 1.':d>25?'Relance qui traîne : '+d+' ms en retard. Ose repartir.':'Relance propre ✓ ('+(d>0?'+':'')+d+' ms)';return out;}
+  }
+  if(e.kind==='fill'){
+    const ones=c.notes.filter(n=>n.at!=null&&n.id==='psch').map(n=>Math.round((n.at-n.t)*1000)).slice(1);
+    if(ones.length){const m=Math.round(mean(ones));out.one=m;
+      out.msg=Math.abs(m)<=40?'Tes fills retombent pile sur le 1 ✓':m<0?'Après le fill, tu arrives '+(-m)+' ms trop tôt sur le 1 : le fill presse.':'Après le fill, tu arrives '+m+' ms en retard sur le 1.';return out;}
+  }
+  /* le début contre la fin : de combien on est en avance (ou en retard) sur la grille, en ms */
+  const k3=Math.max(1,Math.floor(pts.length/3)),d=Math.round((mean(pts.slice(-k3).map(p=>p[1]))-mean(pts.slice(0,k3).map(p=>p[1])))*1000);out.ms=d;
+  out.msg=Math.abs(d)<30?'Tempo tenu ✓ (écart '+(d>0?'+':'')+d+' ms du début à la fin)':d<0?'Tu as poussé : à la fin tu arrives '+(-d)+' ms en avance (≈ '+gm.bpm+' → '+end+' BPM). Pense « posé ».':'Tu as traîné : à la fin tu arrives '+d+' ms en retard (≈ '+gm.bpm+' → '+end+' BPM).';
+  return out;
+}
+/* ---------- Progression visible ----------
+   Chaque exercice suivi a un tempo de départ, un tempo actuel et un objectif. 3 réussites à 85 % ou plus
+   au même tempo = niveau suivant (+5 BPM ; pour Mains 1 → N, un coup de plus une fois l'objectif atteint).
+   L'historique garde chaque passage (date, tempo, %), pour les graphes de Mes progrès. */
+const PG_KEY='poumtchak.prog',PG_OK=85,PG_WINS=3,PG_STEP=5;
+let pgS={};try{const o=JSON.parse(localStorage.getItem(PG_KEY)||'{}');if(o&&typeof o==='object')pgS=o;}catch(e){}
+function pgSave(){try{localStorage.setItem(PG_KEY,JSON.stringify(pgS));}catch(e){}}
+const PG_DEF={'ss:mains':['Échauffement des mains',70,110],'ss:mains14':['Mains 1 → N',60,100],'ss:duos':['16 duos',60,96],'ss:indep':['Indépendance 3 contre 4',60,96]};
+TS_EXOS.forEach(e=>{PG_DEF[e.id]=[e.label,75,120];});
+function pgOf(id,name,start,goal){
+  const d=PG_DEF[id]||[name||id,start||70,goal||110];
+  if(!pgS[id]){pgS[id]={name:d[0],start:d[1],bpm:d[1],goal:d[2],wins:0,hist:[]};if(id==='ss:mains14')pgS[id].n=4;}
+  return pgS[id];
+}
+const pgTxt=g=>g.bpm+' BPM'+(g.n?' · jusqu\'à '+g.n+' coups':'')+' · objectif '+g.goal+' · '+g.wins+'/'+PG_WINS+' réussites';
+function pgEnd(id,p,ts){
+  const g=pgS[id];if(!g)return '';
+  g.hist.push({d:Date.now(),bpm:g.bpm,p,...(ts&&ts.drift!=null?{dr:ts.drift}:{}),...(ts&&ts.ms!=null?{ms:ts.ms}:{}),...(ts&&ts.rel!=null?{rel:ts.rel}:{}),...(ts&&ts.one!=null?{one:ts.one}:{})});
+  if(g.hist.length>80)g.hist.shift();
+  let t;
+  if(p>=PG_OK){g.wins++;
+    if(g.wins>=PG_WINS){g.wins=0;
+      if(g.bpm<g.goal){g.bpm=Math.min(g.goal,g.bpm+PG_STEP);t='3 réussites : niveau suivant, '+g.bpm+' BPM !';}
+      else if(g.n&&g.n<6){g.n++;g.bpm=g.start;t='Objectif atteint : maintenant jusqu\'à '+g.n+' coups, on repart à '+g.bpm+' BPM.';}
+      else t='Objectif de '+g.goal+' BPM atteint 🎉';
+    }else t='Réussi à '+g.bpm+' BPM : '+g.wins+'/'+PG_WINS+' pour passer au niveau suivant.';
+  }else t=p+' % à '+g.bpm+' BPM : il faut '+PG_OK+' % ('+g.wins+'/'+PG_WINS+').';
+  pgSave();try{prRender();}catch(e){}
+  return (ts&&ts.msg?ts.msg+'  ·  ':'')+t;
+}
+/* un chant : d'abord à 80 % de son tempo, +5 BPM à chaque palier, jusqu'au tempo normal */
+function pgSong(s){const b=Math.round(s.bpm||90);return pgOf('ch:'+s.id,s.title,Math.round(b*0.8/5)*5,b);}
 const gcd=(x,y)=>y?gcd(y,x%y):x;
 function indepExo(){
   const g=ind.a.g,d=ind.a.d,n=g.length*d.length/gcd(g.length,d.length),len=n*4/gcd(n,4),nb=len/4,bars=[];
@@ -5996,7 +6090,7 @@ function indepExo(){
 }
 function exoList(){
   const L=VR_EXOS.slice();
-  L.splice(L.findIndex(x=>x.id==='r1'),0,indepExo());
+  L.splice(L.findIndex(x=>x.id==='r1'),0,indepExo(),...TS_EXOS);
   if(gmMyGroove())L.push({id:'mine',label:'Mon rythme',mine:true});
   exoSaved().forEach((e,i)=>L.push({id:'u'+i+':'+e.name,label:e.name,meter:e.meter,swing:!!e.swing,bars:e.bars}));
   return L;
@@ -6027,8 +6121,9 @@ function exoTokens(e){
   });
 }
 function vrExoChart(e){
-  const m=METERS[e.meter],n=e.bars.length*e.rep;
+  const m=METERS[e.meter],n=e.fixed?e.bars.length:e.bars.length*e.rep;
   const c=gmChart(e.bars,e.meter,gm.bpm,e.swing,'vr','difficile',n);
+  if(e.clk)c.beats.forEach(b=>{b.mute=!!e.clk(tsBarOf(c,b.t));});
   const tk=exoTokens(e),exo=[];
   for(let b=0;b<n;b++)tk[b%tk.length].forEach(x=>exo.push({t:c.bars[b]+stepOffset(x.s,m,gm.bpm,e.swing),w:x.w,bar:b}));
   return {...c,exo,read:!!e.read};
@@ -6204,9 +6299,11 @@ const vrApi={
   watchEnd(){const w=gm.watchEnd;gm.watchEnd=null;if(!w)return null;
     return w.kind==='regarder'?(w.done?'L\'Esprit a joué tout le chant. À toi, avec « Jouer » !':'L\'Esprit s\'est arrêté.'):(w.done?'L\'Esprit a fini ses explications. Rejoue le chant pour essayer !':'Explications arrêtées.');},
   launchMains:()=>{gm.watch=null;vrExo=null;vrMains={...vrMainsCfg};return vrLaunch();},
-  launchExo(){gm.watch=null;vrMains=null;if(vrExoPc&&pcVrSave){vrExo={...vrExoPc};return vrLaunch();}const e=exoFind(vrExoCfg.id);if(!e)return Promise.resolve('Choisis un exercice.');vrExo={...e,rep:vrExoCfg.rep};return vrLaunch();},
+  launchExo(){gm.watch=null;vrMains=null;if(vrExoPc&&pcVrSave){vrExo={...vrExoPc};return vrLaunch();}const e=exoFind(vrExoCfg.id);if(!e)return Promise.resolve('Choisis un exercice.');if(e.tempo){gm.bpm=pgOf(e.id).bpm;gm.pgId=e.id;}vrExo={...e,rep:vrExoCfg.rep};return vrLaunch();},
+  progEnd(p,fell,quit){const id=gm.pgId;gm.pgId=null;gm.fixRate=0;if(!id||quit)return '';const ts=vrExo&&vrExo.tempo?tsAnalyse(vrExo):null;return pgEnd(id,fell?0:p,ts);},
   exoOpts(){const L=exoList(),i=Math.max(0,L.findIndex(x=>x.id===vrExoCfg.id)),e=L[i]||null;
     return {id:e?e.id:'',rep:vrExoCfg.rep,label:e?e.label:'—',i,n:L.length,rand:!!(e&&e.rand),
+      prog:e&&e.tempo?e.tip+' '+pgTxt(pgOf(e.id)):'',
       lines:e?(e.ind?['Gauche : '+ind.a.g.map(id=>DRUMS.find(x=>x.id===id).short).join(', '),'Droite : '+ind.a.d.map(id=>DRUMS.find(x=>x.id===id).short).join(', ')]:exoTokens(e).map(b=>b.map(x=>x.w).join(' '))):[],
       ind:e&&e.ind?{g:ind.a.g.length,d:ind.a.d.length}:null};},
   setExo(k,v){
@@ -6351,7 +6448,7 @@ const vrApi={
   /* la séance du jour dans le casque */
   micOn:()=>gmMic&&!!state.live,micSet:on=>gmMicSet(on),midiOk:()=>!!(gm.midi&&midiInputs().length),midiTry:async()=>{if(!gm.midi)await midiAll(()=>{});return !!(gm.midi&&midiInputs().length);},
   ssVr:()=>ssVrData(),ssStart:d=>ssVrStart(d),ssGo:()=>ssVrGo(),ssEnd:r=>ssVrEnd(r),ssSkip:()=>ssVrSkip(),ssPick:j=>ssVrPick(j),ssReset:()=>{ssVrDay().keys=null;ssSave();},
-  ssLeave(){const v=ss.vr;if(v)v.run=null;vrApi.pcLeave();},
+  ssLeave(){const v=ss.vr;if(v)v.run=null;gm.pgId=null;gm.fixRate=0;vrApi.pcLeave();},
   setVR(on){
     if(!on&&vrRec)recStop();
     if(on){if(!gm.vr){gm.vrPrev=gm.game;gm.vr=true;}gm.game='vr';}
@@ -7766,18 +7863,47 @@ function pcTradDone(st){
 /* La Séance du jour dans le casque : les étapes qui se jouent en VR (échauffement, leçon du parcours,
    lecture, écoute puis rejoue, jeu), l'une après l'autre sans enlever le casque.
    Les réglages sont empruntés comme pour le parcours ; le bonus du jour est le même que sur le téléphone. */
-const SS_VR={5:['mains','parcours','jeux'],10:['mains','parcours','lire','jeux'],15:['mains','parcours','lire','ecoute','jeux']};
+/* 5 min : échauffement, tempo stable, un exercice qui tourne. 10 min : + la leçon du parcours et un chant.
+   15 min : + un 2e exercice qui tourne, et Drumstick Spin en bonus (5 min au plus). Les exercices qui tournent
+   changent chaque jour, pour garder tous tes exercices en rotation. */
+const SS_VR_D=[5,10,15],SS_ROT=['indep','duos','mains14','lire','rebond','ecoute'];
+function ssVrPlan(d){
+  const day=Math.floor(Date.now()/864e5),r=k=>SS_ROT[(day+k)%SS_ROT.length];
+  return d===5?['mains','tempo',r(0)]:d===10?['mains','tempo','parcours',r(0),'chant']:['mains','tempo','parcours',r(0),r(1),'chant','spin'];
+}
+const SS_VR={};SS_VR_D.forEach(d=>{Object.defineProperty(SS_VR,d,{enumerable:true,get:()=>ssVrPlan(d)});});
 const SS_VR_T={
   mains:['🖐','Échauffement','4 mesures pour réveiller les mains : la gauche sur le pad de gauche, la droite sur celui de droite, un coup sur chaque temps.'],
   parcours:['🚩','La leçon du jour',''],
   lire:['Aa','Lire les mots','Les mots du rythme s\'écrivent au-dessus de la batterie : lis-les et joue-les. Chaque consigne passe deux fois.'],
   ecoute:['👂','Écoute puis rejoue','L\'Esprit joue le rythme du jour, puis c\'est à toi de le rejouer.'],
-  jeux:['🎮','Jouer','Pour finir, le rythme du jour en couloirs. Garde tes cœurs jusqu\'au bout !']
+  jeux:['🎮','Jouer','Pour finir, le rythme du jour en couloirs. Garde tes cœurs jusqu\'au bout !'],
+  tempo:['⏱','Tempo stable',''],
+  indep:['≠','Indépendance','La boucle de pads de gauche contre celle de droite (réglées dans la page Indépendance).'],
+  duos:['🖐','16 duos','Les 16 duos des deux mains à la suite : 1 contre 1, 1 contre 2… jusqu\'à 4 contre 4.'],
+  mains14:['✋','Mains 1 → N','Un coup par temps, puis 2, 3, 4… sur chaque pad. Propre avant d\'être rapide.'],
+  rebond:['⤴','Rebonds','Laisse la baguette rebondir : main ouverte, puis les doigts. Pose les manettes (mains nues). 3 minutes.'],
+  chant:['🎵','Un chant de louange','Un de tes chants, un peu plus lent. Il revient vers son tempo normal à chaque palier réussi.'],
+  spin:['🌀','Bonus : Drumstick Spin','Pour le plaisir, 5 minutes au plus. Pose les manettes (mains nues).']
 };
+/* le chant de la séance : un chant importé, celui joué il y a le plus longtemps */
+function ssVrSong(){
+  const L=gm.songs.filter(x=>x&&x.id);if(!L.length)return null;
+  const last=id=>{const g=pgS['ch:'+id];return g&&g.hist.length?g.hist[g.hist.length-1].d:0;};
+  return L.slice().sort((a,b)=>last(a.id)-last(b.id))[0];
+}
+/* ce que dit chaque étape (tempo, objectif, réussites) */
+function ssVrDesc(k){
+  if(k==='parcours'){const st=pcStep(pc.cur);return pcTitle(st)+'. '+(st.tip||'');}
+  if(k==='tempo'){const e=tsToday();return e.label+'. '+e.tip+' '+pgTxt(pgOf(e.id))+'.';}
+  if(k==='chant'){const sg=ssVrSong();return sg?SS_VR_T.chant[2]+' Aujourd\'hui : '+sg.title+' · '+pgTxt(pgSong(sg))+'.':'Pas encore de chant importé : à la place, le rythme du jour en couloirs.';}
+  const id={mains:'ss:mains',mains14:'ss:mains14',duos:'ss:duos',indep:'ss:indep'}[k];
+  return SS_VR_T[k][2]+(id?' '+pgTxt(pgOf(id))+'.':'');
+}
 /* une séance commencée et pas finie se reprend le lendemain là où on s'était arrêté (carried) */
 function ssVrDay(){ssToday();const o=ss.vr;
   if(!o||o.day!==ss.day){
-    const keep=o&&o.keys&&!o.fin&&o.done&&o.done.some(Boolean)&&SS_VR[o.dur];
+    const keep=o&&o.keys&&!o.fin&&o.done&&o.done.some(Boolean)&&SS_VR_D.includes(o.dur)&&o.keys.every(k=>SS_VR_T[k]);
     ss.vr=keep?{...o,day:ss.day,run:null,last:null,xp:0,carried:true}:{day:ss.day,dur:0,keys:null,done:[],i:0,run:null,last:null,fin:false,xp:0};
   }
   return ss.vr;}
@@ -7785,11 +7911,11 @@ function ssVrDay(){ssToday();const o=ss.vr;
 function ssVrOf(type){const ch=pcStep(pc.cur).ch;for(let c=ch;c>=0;c--){const j=PC_STEPS.find(x=>x.ch===c&&x.type===type);if(j)return j;}return PC_STEPS.find(x=>x.type===type);}
 function ssVrData(){
   const v=ssVrDay(),st=pcStep(pc.cur);
-  return {dur:v.dur,fin:v.fin,i:v.i,last:v.last,xp:v.xp||0,streak:serStreak(),paid:!!ss.paid,def:SS_VR[ss.vrDur]?ss.vrDur:10,carried:!!v.carried,started:!!(v.keys&&v.done.some(Boolean)),
-    plans:Object.keys(SS_VR).map(d=>({d:+d,n:SS_VR[d].length,t:SS_VR[d].map(k=>SS_VR_T[k][1]).join(', ')})),
-    keys:(v.keys||[]).map((k,j)=>({k,ico:SS_VR_T[k][0],t:SS_VR_T[k][1],d:k==='parcours'?pcTitle(st)+'. '+(st.tip||''):SS_VR_T[k][2],done:v.done[j]||false}))};
+  return {dur:v.dur,fin:v.fin,i:v.i,last:v.last,xp:v.xp||0,streak:serStreak(),paid:!!ss.paid,def:SS_VR_D.includes(ss.vrDur)?ss.vrDur:10,carried:!!v.carried,started:!!(v.keys&&v.done.some(Boolean)),
+    plans:SS_VR_D.map(d=>{const L=ssVrPlan(d);return {d,n:L.length,t:L.map(k=>SS_VR_T[k][1]).join(', ')};}),
+    keys:(v.keys||[]).map((k,j)=>({k,ico:SS_VR_T[k][0],t:SS_VR_T[k][1],d:ssVrDesc(k),done:v.done[j]||false}))};
 }
-function ssVrStart(dur){const v=ssVrDay();v.dur=SS_VR[dur]?dur:10;ss.vrDur=v.dur;v.carried=false;v.keys=SS_VR[v.dur].slice();v.done=v.keys.map(()=>false);v.i=0;v.fin=false;v.last=null;v.xp=0;ssSave();return ssVrData();}
+function ssVrStart(dur){const v=ssVrDay();v.dur=SS_VR_D.includes(dur)?dur:10;ss.vrDur=v.dur;v.carried=false;v.keys=ssVrPlan(v.dur);v.done=v.keys.map(()=>false);v.i=0;v.fin=false;v.last=null;v.xp=0;ssSave();return ssVrData();}
 function ssVrPick(j){const v=ssVrDay();if(v.keys&&j>=0&&j<v.keys.length){v.i=j;v.fin=false;v.last=null;ssSave();}return ssVrData();}
 /* prépare l'étape en cours ; renvoie ce que le casque doit lancer (mains, exo ou jeu) */
 function ssVrGo(){
@@ -7798,7 +7924,15 @@ function ssVrGo(){
   if(!pc.gmPrev)pc.gmPrev={game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,pl:gm.pl,tol:gm.tol};
   if(!pcVrSave)pcVrSave={echo:vrEcho,mains:{...vrMainsCfg}};
   pc.active=null;vrExoPc=null;vrEcho=false;gm.pl=null;gm.tol=pcTolFor();v.run=k;v.last=null;ssSave();
-  if(k==='mains'){gm.bpm=70;vrMainsCfg={l:1,r:1,chain:false,bars:4};return 'mains';}
+  gm.pgId=null;gm.fixRate=0;
+  const pgGo=id=>{const g=pgOf(id);gm.bpm=g.bpm;gm.pgId=id;return g;};
+  if(k==='mains'){pgGo('ss:mains');vrMainsCfg={l:1,r:1,chain:false,bars:4};return 'mains';}
+  if(k==='mains14'){const g=pgGo('ss:mains14');vrMainsCfg={l:0,r:0,chain:false,bars:4,upto:g.n||4};return 'mains';}
+  if(k==='duos'){pgGo('ss:duos');vrMainsCfg={l:1,r:1,chain:true,bars:1};return 'mains';}
+  if(k==='indep'){pgGo('ss:indep');vrExoPc={...indepExo(),rep:4};return 'exo';}
+  if(k==='tempo'){const e=tsToday();pgGo(e.id);vrExoPc={...e};return 'exo';}
+  if(k==='rebond'||k==='spin')return 'spin:'+k;
+  if(k==='chant'){const sg=ssVrSong();if(sg){const g=pgSong(sg);gm.pgId='ch:'+sg.id;gm.rh='chant:'+sg.id;gm.pl=null;gm.fixRate=Math.min(1,g.bpm/(sg.bpm||g.bpm));vrEcho=false;return 'jeu';}}
   if(k==='lire'){const lvl=(ssVrOf('trad')||{lvl:1}).lvl;gm.bpm=PC_TRAD_BPM[lvl]||70;vrExoPc=pcTradExo({id:'seance',need:2,lvl});return 'exo';}
   const j=ssVrOf('jeu')||{rh:'rock',lvl:1,bpm:80};gm.rh=j.rh;gm.lvl=j.lvl;gm.bpm=j.bpm;vrEcho=k==='ecoute';return 'jeu';
 }
@@ -7812,7 +7946,7 @@ function ssVrEnd(r){
   const k=v.run;v.run=null;r=r||{};
   const pe=k==='parcours'?vrApi.pcEnd():null;
   const ok=!r.quit;
-  v.last={k,t:SS_VR_T[k][1],ok,fell:!!r.fell,p:r.p||0,stars:pe?pe.stars:(r.stars||0),pcOk:pe?pe.ok:null,xp:pe?pe.xp:0};
+  v.last={k,t:SS_VR_T[k][1],ok,fell:!!r.fell,p:r.p||0,prog:r.prog||'',stars:pe?pe.stars:(r.stars||0),pcOk:pe?pe.ok:null,xp:pe?pe.xp:0};
   if(ok&&v.keys&&v.keys[v.i]===k){v.done[v.i]=true;ssVrNext(v);}
   ssSave();if(typeof ssRender==='function')ssRender();
   return ssVrData();

@@ -1755,7 +1755,7 @@ function loop(t,frame){
     /* pendant le mode, les boutons se lisent là : on tient à jour leur état pour qu'un B encore enfoncé
        au retour à la batterie ne quitte pas le casque */
     for(const st of S.sticks){const gp=st.src&&st.src.gamepad;if(gp)S.btnPrev.set(st,gp.buttons.map(b=>b.pressed));}
-    if(S.spin.update(t))stopSpin();
+    if(S.spin.update(t)||(S.spinSs&&performance.now()>S.spinSs))stopSpin();
   }
   else if(S.placed){sticks(t);if(frame){rays();buttons(t);if(S)headKick(t,frame);}if(S&&S.hold)holdTick(t);}
   /* casque retiré ou menu du système ouvert : pause */
@@ -1780,12 +1780,13 @@ function finished(){
   const pn=S.api.plNow&&S.api.plNow();if(pn&&pn.next)S.focus='plnext';
   S.autoNext=0;
   /* leçon du parcours : le bilan façon Duolingo, puis la suite sans enlever le casque */
-  const se=S.api.ssEnd&&S.api.ssEnd({p,stars:fell?0:S.api.stars(p),fell,quit:!fell&&!gm.ended});
+  const prog=S.api.progEnd?S.api.progEnd(p,fell,!fell&&!gm.ended):'';
+  const se=S.api.ssEnd&&S.api.ssEnd({p,stars:fell?0:S.api.stars(p),fell,quit:!fell&&!gm.ended,prog});
   const pe=se?null:S.api.pcEnd&&S.api.pcEnd();
   if(se){S.ssD=se;S.sub='seance';S.pcE=null;S.focus=se.fin?'ssagain':'ssgo';}
   else if(pe){S.pcE=pe;S.sub='pcend';const L=S.pcL||S.pcLast;pe.tip=pcTip(sc,L);pe.h=L&&!S.api.noFail()?L.h:null;S.focus=pe.sug.vr?'pcnext':'pcpath';}
   else if(S.api.pcActive&&S.api.pcActive()&&!gm.ended){S.sub='parcours';S.pcCh=null;S.pcSel=null;pcData();S.focus='pcgo';}
-  S.result={hands:S.api.hands?S.api.hands():null,p,stars:fell?0:S.api.stars(p),pts:sc.pts,fell,best:sc.best,n:sc.perfect+sc.good+sc.approx,miss:sc.miss,extra:sc.extra,quit:!fell&&!gm.ended};
+  S.result={prog,hands:S.api.hands?S.api.hands():null,p,stars:fell?0:S.api.stars(p),pts:sc.pts,fell,best:sc.best,n:sc.perfect+sc.good+sc.approx,miss:sc.miss,extra:sc.extra,quit:!fell&&!gm.ended};
   S.hist=S.result.quit||!S.api.history?null:S.api.history();
   /* playlist : le chant suivant part tout seul après quelques secondes (n'importe quel bouton du menu l'annule) */
   if(pn&&pn.next&&!pn.last&&!S.result.quit&&!S.result.fell)S.autoNext=performance.now()+AUTO_NEXT*1000;
@@ -2028,8 +2029,10 @@ function menuItems(mode){
     it.push({id:'ex-',x:30,y:20,w:8,h:H,txt:'◀'});
     it.push({t:'val',x:39.5,y:20,w:MW-56,h:H,txt:e.label+'  ('+(e.i+1)+'/'+e.n+')'});
     it.push({id:'ex+',x:MW-14,y:20,w:8,h:H,txt:'▶'});
+    /* exercice de tempo : la consigne et la progression (tempo, objectif, réussites) ; le tempo suit la progression */
+    if(e.prog){it.push({t:'tip',x:5,y:28,w:MW-10,h:20,txt:e.prog});row(51,'Tempo');it.push({t:'val',x:30,y:51,w:MW-35,h:H,txt:'Réglé par ta progression (3 réussites à 85 % = +5 BPM)'});}
     /* la consigne, en mots : une ligne par mesure (trois au plus) */
-    e.lines.slice(0,3).forEach((l,j)=>it.push({t:'say',x:5,y:28+j*6,w:MW-10,h:5.5,txt:(e.lines.length>1?(j+1)+'.  ':'')+l}));
+    else e.lines.slice(0,3).forEach((l,j)=>it.push({t:'say',x:5,y:28+j*6,w:MW-10,h:5.5,txt:(e.lines.length>1?(j+1)+'.  ':'')+l}));
     if(e.ind){
       const hw=(MW-14)/2;
       [['g','Gauche',5],['d','Droite',9+hw]].forEach(([t,lab,x])=>{
@@ -2037,9 +2040,9 @@ function menuItems(mode){
         it.push({t:'val',x:x+9.5,y:40,w:hw-19,h:H,txt:lab+' : '+e.ind[t]+' pads'});
         it.push({id:'i'+t+'+',x:x+hw-9,y:40,w:9,h:H,txt:'+'});});
     }
-    if(e.lines.length>3)it.push({t:'val',x:5,y:46,w:MW-10,h:4,txt:'… et '+(e.lines.length-3)+' mesure(s) de plus'});
-    row(51,'Tempo');pm(51,30,(MW-37)/2,'bpm',o.bpm+' BPM');
-    {const R={2:'2 fois',4:'4 fois',8:'8 fois'},x0=32+(MW-37)/2,w=((MW-37)/2)/3;Object.keys(R).forEach((k,j)=>it.push({id:'rep:'+k,x:x0+j*w,y:51,w:w-1,h:H,txt:R[k],on:k===String(e.rep)}));}
+    if(e.lines.length>3&&!e.prog)it.push({t:'val',x:5,y:46,w:MW-10,h:4,txt:'… et '+(e.lines.length-3)+' mesure(s) de plus'});
+    if(!e.prog){row(51,'Tempo');pm(51,30,(MW-37)/2,'bpm',o.bpm+' BPM');
+    const R={2:'2 fois',4:'4 fois',8:'8 fois'},x0=32+(MW-37)/2,w=((MW-37)/2)/3;Object.keys(R).forEach((k,j)=>it.push({id:'rep:'+k,x:x0+j*w,y:51,w:w-1,h:H,txt:R[k],on:k===String(e.rep)}));}
     if(e.rand)it.push({id:'exnew',x:5,y:63,w:23,h:10,txt:'Autre'});
     it.push({id:'explay',x:30,y:63,w:MW-60,h:10,txt:S.busy?'Chargement…':'Jouer l\'exercice',big:true});
     it.push({id:'back',x:MW-28,y:63,w:23,h:10,txt:'‹ Retour'});
@@ -2265,7 +2268,7 @@ function ssItems(){
     it.push({t:'tip',x:32,y:31,w:86,h:10,txt:'✓ '+n+'/'+d.keys.length+' étapes'+(d.streak?'   🔥 Série : '+d.streak+' jour'+(d.streak>1?'s':''):'')+(d.xp?'':(d.paid?'  · bonus du jour déjà gagné':''))+'. '+(n===d.keys.length?'Tout fait, bravo ! À demain.':'Belle séance, à demain !'),c:'#7BE3A6'});
   }else{
     const L=d.last;
-    if(L)it.push({t:'say',x:32,y:19,w:86,h:10,txt:ssLastTxt(L)});
+    if(L){it.push({t:'say',x:32,y:19,w:86,h:10,txt:ssLastTxt(L)});if(L.prog)it.push({t:'tip',x:32,y:30,w:86,h:10,txt:L.prog,c:'#7BE3A6'});}
     else it.push({t:'say',x:32,y:19,w:86,h:10,txt:(d.started?'On reprend là où tu t\'étais arrêté · ':'')+'Étape '+(d.i+1)+' sur '+d.keys.length+' · '+d.dur+' min'});
   }
   d.keys.forEach((x,j)=>{
@@ -2293,6 +2296,10 @@ function kitRow(it,y,short){
 function ssLaunch(){
   const k=S.api.ssGo();if(!k){S.msg='Cette étape se joue sur le téléphone.';return;}
   S.sub=false;S.msg='';S.pcE=null;S.home=false;
+  /* Rebonds (3 min) et Spin en bonus (5 min au plus) : le mode des mains nues, arrêté au bout du temps */
+  if(String(k).startsWith('spin:')){
+    if(!S.session){const se=S.api.ssEnd({p:0,quit:true});S.api.ssSkip();ssData();S.sub='seance';S.msg='Cette étape demande le casque (mains nues) : passée.';S.focus='ssgo';return;}
+    S.spinT0=performance.now();S.spinSs=performance.now()+(k==='spin:rebond'?3:5)*60e3;startSpin(k==='spin:rebond'?'rebond':'thumb');return;}
   /* tout juste entré : la batterie se pose d'abord (et se recale sur la vraie), la séance part toute seule ensuite */
   if(!S.placed||S.anchorAsk){S.auto=k;return;}
   start(k==='mains'?true:k==='exo'?'exo':false);
@@ -2412,7 +2419,7 @@ function drawMenu(mode){
     const H2=R&&R.hands?'  ·  Gauche '+R.hands.l+' %, droite '+R.hands.r+' %':'';
     if(mode==='mains')status=R&&!R.quit?{t:(R.fell?'Boum ! ':'★'.repeat(R.stars)+'☆'.repeat(3-R.stars)+'  ')+R.p+' %'+H2,c:'#F2BB4A'}:{t:'Pad de gauche : main gauche · pad de droite : main droite',c:'#97A1B2'};
     else if(mode==='ecrit')status=S.msg?{t:S.msg,c:'#F2BB4A'}:R&&!R.quit?{t:(R.fell?'Boum ! ':'★'.repeat(R.stars)+'☆'.repeat(3-R.stars)+'  ')+R.p+' % · '+R.pts+' points',c:'#F2BB4A'}:{t:'Tes suites : « Garder cette suite » dans Pratique › Écrit, sur la page',c:'#97A1B2'};
-    else if(mode==='exo')status=R&&!R.quit?{t:(R.fell?'Boum ! ':'★'.repeat(R.stars)+'☆'.repeat(3-R.stars)+'  ')+R.p+' % · '+R.pts+' points',c:'#F2BB4A'}:S.msg?{t:S.msg,c:'#F2BB4A'}:{t:'Un mot par coup, « . » = silence · tes exercices : rubrique Mots, sur la page',c:'#97A1B2'};
+    else if(mode==='exo')status=R&&!R.quit?{t:(R.fell?'Boum ! ':'★'.repeat(R.stars)+'☆'.repeat(3-R.stars)+'  ')+R.p+' % · '+R.pts+' points'+(R.prog?'  ·  '+R.prog:''),c:'#F2BB4A'}:S.msg?{t:S.msg,c:'#F2BB4A'}:{t:'Un mot par coup, « . » = silence · tes exercices : rubrique Mots, sur la page',c:'#97A1B2'};
     else if(mode==='kit')status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:S.cal==='mains'?'Stick enfoncé : la batterie se cale sous tes baguettes':'Frappe un pad pour entendre le son choisi',c:'#97A1B2'};
     else if(R&&!R.quit){const pn=api.plNow&&api.plNow();status={t:(R.fell?'Boum ! La jauge est vide · ':'★'.repeat(R.stars)+'☆'.repeat(3-R.stars)+'  ')+R.p+' % · '+R.pts+' points · série '+R.best+H2+(pn?pn.next?'  ·  Suivant › '+pn.next+(S.autoNext?' dans '+Math.max(0,Math.ceil((S.autoNext-performance.now())/1000))+' s (touche un bouton pour annuler)':''):'  ·  fin de la playlist':''),c:'#F2BB4A'};}
     else if(S.msg)status={t:S.msg,c:'#F2BB4A'};
@@ -2692,6 +2699,9 @@ function startSpin(trick){
 function stopSpin(){
   if(!S.spin)return;
   S.spin.dispose();S.spin=null;S.kit.visible=true;S.focus='play';refreshFists();
+  /* étape de la séance : elle compte dès qu'on a joué au moins une minute */
+  if(S.spinSs){const played=performance.now()-S.spinT0>=60e3;S.spinSs=null;
+    const se=S.api.ssEnd&&S.api.ssEnd({p:100,quit:!played});if(se){S.ssD=se;S.sub='seance';S.focus=se.fin?'ssagain':'ssgo';}}
   for(const st of S.sticks)if(st.holder)st.holder.visible=true;
   /* un bouton encore enfoncé au retour ne compte pas : il faut le relâcher d'abord */
   for(const st of S.sticks)S.btnPrev.set(st,new Array(16).fill(true));

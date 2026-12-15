@@ -17,26 +17,26 @@ test('aperçu VR : la séance du jour se joue étape par étape dans le casque',
   await shot('1-seance-duree');
   const xp0 = await page.evaluate(() => window.__pc.xp());
   // un seul geste : la durée choisie lance tout de suite l'échauffement (les mains, 4 mesures)
-  await page.evaluate(() => window.__gm.vr().menuPress('ssd:5'));
-  expect((await vr()).ss).toMatchObject({ dur: 5, i: 0, fin: false, done: [false, false, false] });
-  await expect.poll(() => page.evaluate(() => window.__gm.on()), { timeout: 15_000 }).toBe(true);
-  expect(await page.evaluate(() => window.__gm.vrApi.mainsNow && !!window.__gm.vrApi.mainsNow())).toBe(true);
-  await page.evaluate(() => { Object.assign(window.__gm.sc(), { perfect: 30, good: 0, approx: 0, miss: 0, extra: 0 }); window.__gm.pls.end(); });
-  await expect.poll(async () => (await vr()).sub).toBe('seance');
-  expect((await vr()).ss).toMatchObject({ i: 1, done: [true, false, false], last: 'mains' });
-  // 2. la leçon du parcours : elle compte dans le parcours
-  await page.evaluate(() => window.__gm.vr().menuPress('ssgo'));
-  await expect.poll(() => page.evaluate(() => window.__gm.on()), { timeout: 15_000 }).toBe(true);
-  expect(await page.evaluate(() => window.__gm.vrApi.title())).toMatch(/^Parcours/);
-  await page.evaluate(() => { Object.assign(window.__gm.sc(), { perfect: 30, good: 0, approx: 0, miss: 0, extra: 0 }); window.__gm.pls.end(); });
-  await expect.poll(async () => (await vr()).sub).toBe('seance');
-  expect((await vr()).ss).toMatchObject({ i: 2, done: [true, true, false], last: 'parcours' });
-  await shot('3-seance-apres-lecon');
-  // 3. le jeu sur le rythme du jour, en couloirs
-  await page.evaluate(() => window.__gm.vr().menuPress('ssgo'));
-  await expect.poll(() => page.evaluate(() => window.__gm.on()), { timeout: 15_000 }).toBe(true);
-  expect(await page.evaluate(() => window.__pc.gm())).toMatchObject({ game: 'vr' });
-  await page.evaluate(() => { Object.assign(window.__gm.sc(), { perfect: 30, good: 0, approx: 0, miss: 0, extra: 0 }); window.__gm.pls.end(); });
+  await page.evaluate(() => window.__gm.vr().menuPress('ssd:10'));
+  const ss0 = (await vr()).ss;
+  expect(ss0).toMatchObject({ dur: 10, i: 0, fin: false });
+  expect(ss0.done).toHaveLength(5);
+  await shot('2-seance-etapes');
+  const keys = await page.evaluate(() => window.__gm.vrApi.ssVr().keys.map((x) => x.k));
+  expect(keys.slice(0, 3)).toEqual(['mains', 'tempo', 'parcours']);
+  expect(keys[4]).toBe('chant');
+  const bien = () => page.evaluate(() => { Object.assign(window.__gm.sc(), { perfect: 30, good: 0, approx: 0, miss: 0, extra: 0 }); window.__gm.pls.end(); });
+  for (let j = 0; j < keys.length; j++) {
+    if (j > 0) await page.evaluate(() => window.__gm.vr().menuPress('ssgo'));
+    if (keys[j] === 'rebond' || keys[j] === 'spin') { await expect.poll(async () => (await vr()).ss.i).not.toBe(j); continue; }
+    await expect.poll(() => page.evaluate(() => window.__gm.on()), { timeout: 15_000 }).toBe(true);
+    if (keys[j] === 'parcours') expect(await page.evaluate(() => window.__gm.vrApi.title())).toMatch(/^Parcours/);
+    if (keys[j] === 'tempo') expect(await page.evaluate(() => !!window.__gm.vrApi.exoNow())).toBe(true);
+    await bien();
+    await expect.poll(async () => (await vr()).sub).toBe('seance');
+    if (j === 0) expect(await page.evaluate(() => window.__gm.vrApi.ssVr().last.prog)).toMatch(/1\/3/);
+    if (j === 2) await shot('3-seance-apres-lecon');
+  }
   await expect.poll(async () => (await vr()).ss && (await vr()).ss.fin).toBe(true);
   await shot('4-seance-finie');
   expect(await page.evaluate(() => window.__pc.xp())).toBeGreaterThanOrEqual(xp0 + 20);
@@ -55,9 +55,9 @@ test('aperçu VR : passer une étape, puis la séance reprend où on en était',
   const vr = () => page.evaluate(() => (window.__gm.vr() ? window.__gm.vr().debug() : {}));
   await expect.poll(async () => (await vr()).placed).toBe(true);
   await page.evaluate(() => { const v = window.__gm.vr(); window.__gm.vrApi.ssStart(10); v.menuPress('ssmenu'); v.menuPress('ssskip'); });
-  expect((await vr()).ss).toMatchObject({ dur: 10, i: 1, done: ['skip', false, false, false] });
-  // l'étape de lecture : les mots au-dessus de la batterie
-  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('ssj:2'); v.menuPress('ssgo'); });
+  expect((await vr()).ss).toMatchObject({ dur: 10, i: 1, done: ['skip', false, false, false, false] });
+  // l'étape de tempo stable : un exercice à mots au-dessus de la batterie
+  await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('ssj:1'); v.menuPress('ssgo'); });
   await expect.poll(() => page.evaluate(() => window.__gm.on()), { timeout: 15_000 }).toBe(true);
   expect(await page.evaluate(() => !!window.__gm.vrApi.exoNow())).toBe(true);
   // quitter l'étape en cours : elle n'est pas cochée
@@ -66,7 +66,7 @@ test('aperçu VR : passer une étape, puis la séance reprend où on en était',
   await page.locator('#gmVR').click();
   await expect.poll(async () => (await vr()).placed).toBe(true);
   await page.evaluate(() => window.__gm.vr().menuPress('ssmenu'));
-  expect((await vr()).ss).toMatchObject({ dur: 10, i: 2, done: ['skip', false, false, false] });
+  expect((await vr()).ss).toMatchObject({ dur: 10, i: 1, done: ['skip', false, false, false, false] });
 });
 
 test('aperçu VR : le casque s\'ouvre sur la séance, durées en un geste, batterie, reprise le lendemain', async ({ page }) => {
@@ -85,7 +85,7 @@ test('aperçu VR : le casque s\'ouvre sur la séance, durées en un geste, batte
   await page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem('poumtchak.seance'));
     const y = new Date(Date.now() - 864e5), d = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0');
-    s.day = d; s.vr = { day: d, dur: 10, keys: ['mains', 'parcours', 'lire', 'jeux'], done: [true, true, false, false], i: 2, fin: false };
+    s.day = d; s.vr = { day: d, dur: 10, keys: ['mains', 'tempo', 'parcours', 'lire', 'chant'], done: [true, true, false, false, false], i: 2, fin: false };
     localStorage.setItem('poumtchak.seance', JSON.stringify(s));
   });
   await page.reload();
@@ -93,7 +93,7 @@ test('aperçu VR : le casque s\'ouvre sur la séance, durées en un geste, batte
   await page.locator('#gmVR').click();
   await expect.poll(async () => (await vr()).placed).toBe(true);
   expect((await vr()).sub).toBe('seance');
-  expect((await vr()).ss).toMatchObject({ dur: 10, i: 2, done: [true, true, false, false] });
+  expect((await vr()).ss).toMatchObject({ dur: 10, i: 2, done: [true, true, false, false, false] });
   expect((await vr()).focus).toBe('ssgo');
 });
 

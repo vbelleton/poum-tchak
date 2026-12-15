@@ -1358,3 +1358,4 @@ body[data-tab="indep"] .dock{display:none}
 body[data-tab="indep"] .ic[data-th="g"]{box-shadow:0 0 0 3px var(--c-poum)}
 body[data-tab="indep"] .ic[data-th="d"]{box-shadow:0 0 0 3px var(--c-tchak)}
 .in-pad.on{background:var(--c);color:#fff}
+.pr-log{margin:4px 0 0;padding-left:18px;font-size:.9em;line-height:1.5}
