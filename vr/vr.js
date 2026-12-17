@@ -1220,13 +1220,14 @@ function applyReal(){
   for(const p of S.pads){
     const P=p.P,q=R[P.id];
     P.r=P.br;p.g.scale.setScalar(1);p.lane.scale.x=1;padTurn(p,null);
-    if(q&&!P.kick){P.x=SX0+q[0];P.y=q[1]-h;P.z=SZ0+q[2];}
+    if(q&&!P.kick){P.x=SX0+q[0];P.y=q[1]-h;P.z=SZ0+q[2];if(q.length>=4){P.r=q[3];const k=P.r/P.br;p.g.scale.setScalar(k);p.lane.scale.x=k;}}
     else{P.x=P.bx;P.y=P.by;P.z=P.bz;}
   }
 }
-/* Où est le bout du doigt qui frappe : on garde les 300 dernières ms de chaque index suivi (et des manettes,
-   à défaut). Le doigt qui frappe est celui qui vient de descendre le plus ; on prend son point le plus bas. */
-const TIP_MS=300;
+/* Où est le bout du doigt qui frappe : on garde les 700 dernières ms de chaque index suivi (et des manettes, à défaut).
+   Un coup = un point bas précédé d'une descente d'au moins 3 cm. Le coup MIDI qui arrive est le plus récent de ces coups,
+   et chaque coup ne sert qu'une fois : deux toms tapés à la suite ne reçoivent jamais le même point. */
+const TIP_MS=700;
 function tipTrack(){
   const now=performance.now(),H=S.tipH||(S.tipH=new Map());
   const add=(k,v)=>{let L=H.get(k);if(!L)H.set(k,L=[]);L.push({t:now,x:v.x,y:v.y,z:v.z});};
@@ -1238,27 +1239,56 @@ function tipTrack(){
   for(const [k,L] of H){while(L.length&&now-L[0].t>TIP_MS)L.shift();if(!L.length)H.delete(k);}
 }
 function tipPoint(){
+  S.tipWhy='';
   if(!S.tipH)return null;
-  let best=null,bd=-1;
+  const now=performance.now();let best=null;
   for(const [k,L] of S.tipH){
-    if(!L.length)continue;
-    let lo=L[0],hi=L[0].y;for(const q of L){if(q.y<lo.y)lo=q;if(q.y>hi)hi=q.y;}
-    const drop=hi-lo.y+(k[0]==='h'||k==='sim'?0.02:0); /* à égalité, le doigt passe avant la manette */
-    if(drop>bd){bd=drop;best=lo;}
+    const hand=k[0]==='h'||k==='sim';
+    for(let i=L.length-1;i>=0;i--){
+      const q=L[i];
+      if(q.t<=(S.tipUsed||0))break;
+      if((i>0&&L[i-1].y<q.y)||(i<L.length-1&&L[i+1].y<q.y))continue;
+      let hi=q.y;for(let j=i-1;j>=0&&q.t-L[j].t<=300;j--)hi=Math.max(hi,L[j].y);
+      if(hi-q.y<0.03)continue;
+      const sc=q.t+(hand?60:0);
+      if(!best||sc>best.sc)best={sc,q};
+      break;
+    }
   }
-  return best?new THREE.Vector3(best.x,best.y,best.z):null;
+  if(best){S.tipUsed=best.q.t;S.tipUsedAt=now;return new THREE.Vector3(best.q.x,best.q.y,best.q.z);}
+  /* pas de descente nette : la main qui a le plus bougé ces 300 dernières ms, là où elle est, sauf juste après un coup */
+  if(now-(S.tipUsedAt||0)<350){S.tipWhy='Lève un peu la main avant chaque coup';return null;}
+  let far=null,fd=0.02;
+  for(const [k,L] of S.tipH){
+    let len=0,prev=null;
+    for(const q of L){if(now-q.t>300)continue;if(prev)len+=Math.hypot(q.x-prev.x,q.y-prev.y,q.z-prev.z);prev=q;}
+    if(prev&&len>fd){fd=len;far=prev;}
+  }
+  if(far){S.tipUsed=far.t;S.tipUsedAt=now;return new THREE.Vector3(far.x,far.y,far.z);}
+  return null;
 }
 function realStart(){
   S.cal2={};S.sub='vraie';S.focus='vfin';S.msg='';S.menuMoved=true;
 }
 function realTap(id,p){
-  const pad=S.pads.find(x=>x.P.id===id);if(!pad||pad.P.kick)return;
-  const c=S.cal2[id]||(S.cal2[id]={x:0,y:0,z:0,n:0});
-  c.x+=p.x;c.y+=p.y-PAD_TOP;c.z+=p.z;c.n++;
+  const pad=S.pads.find(x=>x.P.id===id);if(!pad||pad.P.kick)return false;
+  const C=S.cal2,py=p.y-PAD_TOP;
+  /* deux pads ne se posent pas l'un sur l'autre : un coup à moins de 7 cm d'un autre pad est un doigt mal placé */
+  for(const o of Object.keys(C)){
+    if(o===id)continue;
+    const m=C[o],d=Math.hypot(p.x-m.x/m.n,p.z-m.z/m.n);
+    if(d<0.07){S.msg=S.api.word(id)+' : trop près du '+S.api.word(o)+' ('+Math.round(d*100)+' cm). Lève la main, puis retape bien ce pad.';return false;}
+  }
+  let c=C[id];
+  /* un coup très loin des précédents du même pad : c'est le bon qui remplace, pas une moyenne */
+  if(c&&Math.hypot(p.x-c.x/c.n,p.z-c.z/c.n)>0.12)c=C[id]=null;
+  c=C[id]||(C[id]={x:0,y:0,z:0,n:0});
+  c.x+=p.x;c.y+=py;c.z+=p.z;c.n++;
   /* le pad virtuel saute tout de suite à sa vraie place (moyenne des coups) */
   _w.set(c.x/c.n,c.y/c.n,c.z/c.n);S.kit.updateMatrixWorld(true);S.kit.worldToLocal(_w);
   const P=pad.P;P.x=_w.x;P.z=_w.z;P.y=_w.y-S.padH;padTurn(pad,null);padPose(pad);
-  S.msg=S.api.word(id)+' : '+(c.n>1?c.n+' coups, place moyenne':'posé')+(S.cal2.tchak&&S.cal2.toum?' · tu peux terminer':'');
+  S.msg=S.api.word(id)+' : '+(c.n>1?c.n+' coups, place moyenne':'posé')+(C.tchak&&C.toum?' · tu peux terminer':'');
+  return true;
 }
 function realFinish(){
   const C=S.cal2||{},mean=c=>new THREE.Vector3(c.x/c.n,c.y/c.n,c.z/c.n);
@@ -1267,6 +1297,13 @@ function realFinish(){
   for(const id of Object.keys(C)){
     const w=mean(C[id]),dx=w.x-sn.x,dz=w.z-sn.z;
     R[id]=[dx*c-dz*s,w.y-S.floorY,dx*s+dz*c].map(v=>Math.round(v*1000)/1000);
+  }
+  /* des pads qui ne se chevauchent pas : chaque rayon au plus 46 % de la distance au voisin le plus proche */
+  const ids=Object.keys(R);
+  for(const id of ids){
+    const P=S.pads.find(x=>x.P.id===id).P;let d=Infinity;
+    for(const o of ids)if(o!==id)d=Math.min(d,Math.hypot(R[id][0]-R[o][0],R[id][2]-R[o][2]));
+    R[id].push(Math.round(Math.max(0.04,Math.min(P.br,d*0.46))*1000)/1000);
   }
   S.vraie={on:true,R,A};S.anchor=A;S.anchorAsk=false;S.cal2=null;saveVraie();
   applyLayout();replace();for(const st of S.sticks)st.prev=null;
@@ -1292,7 +1329,7 @@ export function midiPad(id,vel){
     if(pad){pad.hitT=performance.now();check(pad);}
     if(S.sub==='vraie'){
       if(rid==='poum')return true;
-      if(!p){S.msg='Je ne vois pas ta main : pose les manettes et tape du bout de l\'index';return true;}
+      if(!p){S.msg=S.tipWhy||'Je ne vois pas ta main : pose les manettes et tape du bout de l\'index';return true;}
       realTap(rid,p);return true;
     }
     /* recalage : caisse claire, puis tom basse */

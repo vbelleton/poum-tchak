@@ -115,3 +115,41 @@ test('casque : les menus se pilotent à la batterie (vraie batterie MIDI)', asyn
   expect((await vrDbg(page)).checked).toContain(1);
   expect(avant).toBeTruthy();
 });
+
+test('casque : deux pads ne se superposent pas, et les rayons suivent l\'écart', async ({ page }) => {
+  test.setTimeout(60_000);
+  await entrer(page);
+  await press(page, 'kitmenu');
+  await press(page, 'vraiemenu');
+  const msg = async () => (await vrDbg(page)).msg;
+  expect(await tape(page, 'tchak', 0.10, 0.72, -0.55)).toBe(true);
+  // un tom tapé à 3 cm de la caisse claire : refusé, rien n'est posé
+  expect(await tape(page, 'doum', 0.13, 0.72, -0.55)).toBe(true);
+  expect(await msg()).toContain('trop près');
+  expect((await vrDbg(page)).cal2).toEqual(['tchak']);
+  // le bon coup, ailleurs
+  expect(await tape(page, 'doum', 0.12, 0.80, -0.78)).toBe(true);
+  expect(await tape(page, 'tim', 0.05, 0.85, -0.86)).toBe(true);
+  expect(await tape(page, 'toum', 0.55, 0.68, -0.62)).toBe(true);
+  // un coup très loin du premier sur le même pad : il remplace, il ne fait pas la moyenne
+  expect(await tape(page, 'toum', 0.60, 0.68, -0.30)).toBe(true);
+  const d0 = await vrDbg(page);
+  proche(d0.padsWorld[LANE.toum], dessus([0.60, 0.68, -0.30]));
+  expect(await tape(page, 'toum', 0.55, 0.68, -0.62)).toBe(true);
+  // un seul mouvement de la main : le premier coup pose un pad, le second ne repose pas le même point
+  await page.evaluate(() => { const v = window.__gm.vr(); v.simTip(0.3, 0.9, -0.5); v.midiPad('tss', 90); v.midiPad('ding', 90); v.simTipClear(); });
+  expect((await vrDbg(page)).cal2.sort()).toEqual(['doum', 'tchak', 'tim', 'toum', 'tss']);
+  expect(await msg()).toContain('Lève');
+  await press(page, 'vfin');
+  const d = await vrDbg(page);
+  // aucun pad tapé ne touche un autre
+  const ids = ['tchak', 'doum', 'tim', 'toum'], lane = { ...LANE, doum: 3 };
+  for (const a of ids) for (const b of ids) {
+    if (a >= b) continue;
+    const A = d.padsWorld[lane[a]], B = d.padsWorld[lane[b]];
+    expect(Math.hypot(A[0] - B[0], A[2] - B[2])).toBeGreaterThanOrEqual(d.padR[lane[a]] + d.padR[lane[b]] - 1e-3);
+  }
+  // le tom aigu, tout près du tom médium (10,6 cm), est plus petit que son rayon d'origine
+  expect(d.padR[6]).toBeLessThan(0.07);
+  expect(d.padR[6]).toBeGreaterThanOrEqual(0.04);
+});
