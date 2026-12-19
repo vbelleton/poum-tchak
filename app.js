@@ -483,12 +483,14 @@ function sanitizeGrooves(arr){
 }
 /* Jeux : la partition d'une partie, tirée d'un rythme. Ce que le joueur frappe ne sort que s'il le
    frappe ; le reste (accompagnement) et le clic sont joués par l'appli. */
-/* Couloirs : 4 couloirs (écran, deux pouces), ou un couloir par fût (vraie batterie). Les trois premiers
-   restent grosse caisse, caisse claire, charley : les niveaux « peu » et « moyen » s'appuient dessus. */
+/* Couloirs : 4 couloirs (écran, deux pouces), ou un couloir par fût (vraie batterie).
+   4 couloirs : les trois premiers sont grosse caisse, caisse claire, charley, et les niveaux « peu » et « moyen » s'appuient dessus.
+   Un par fût : de gauche à droite comme assis derrière la batterie (crash, charley, caisse claire, grosse caisse,
+   trois toms, ride), et le niveau n'allège que la quantité de notes : chaque couloir garde les siennes. */
 const GM_C4=[{ids:['poum']},{ids:['tchak']},{ids:['tss','tchaa','ding']},{ids:['tim','doum','toum','psch','pchi']}];
-const GM_C8=[{ids:['poum']},{ids:['tchak']},{ids:['tss','tchaa']},{ids:['tim']},{ids:['doum']},{ids:['toum']},{ids:['psch','pchi']},{ids:['ding']}];
+const GM_C8=[{ids:['psch','pchi']},{ids:['tss','tchaa']},{ids:['tchak']},{ids:['poum']},{ids:['tim']},{ids:['doum']},{ids:['toum']},{ids:['ding']}];
 const GM_LANES_MODES={auto:'Auto',quatre:'4 couloirs',tous:'Un par fût'};
-const GM_LANES_HINT={auto:'Un couloir par fût quand ta batterie électronique est branchée, sinon 4 couloirs.',quatre:'Grosse caisse, caisse claire, charley et cymbales, toms et crash.',tous:'8 couloirs, comme ta batterie : grosse caisse, caisse claire, charley, 3 toms, crash, ride. Au clavier : S D F G H J K L.'};
+const GM_LANES_HINT={auto:'Un couloir par fût quand ta batterie électronique est branchée, sinon 4 couloirs.',quatre:'Grosse caisse, caisse claire, charley et cymbales, toms et crash.',tous:'8 couloirs, rangés comme ta batterie vue de derrière : crash, charley, caisse claire, grosse caisse, 3 toms, ride. Chaque couloir a des notes à tous les niveaux. Au clavier : S D F G H J K L.'};
 /* pendant une partie, on garde le nombre de couloirs du départ (une batterie branchée en cours de route ne change rien) */
 function gmWide(){
   let g=null;try{g=gm;}catch(e){}
@@ -511,8 +513,8 @@ const GM_LV_TXT={facile:'peu de notes',moyen:'notes moyennes',difficile:'beaucou
 function gmKeeps(game,lvl,lane,step,m){
   const sub=lvl==='facile'?m.perBeat:lvl==='moyen'?Math.max(1,m.perBeat/2):1;
   if(step%sub)return false;
-  if(game==='couloirs'&&lvl==='facile'&&lane>1)return false;
-  if(game==='couloirs'&&lvl==='moyen'&&lane>2)return false;
+  if(game==='couloirs'&&!gmWide()&&lvl==='facile'&&lane>1)return false;
+  if(game==='couloirs'&&!gmWide()&&lvl==='moyen'&&lane>2)return false;
   /* casque : tous les pads gardent des notes à tous les niveaux ; le niveau n'allège que la quantité (temps / croches / tout) */
   return true;
 }
@@ -736,9 +738,9 @@ function gmEchoChart(src,lvl,total,keepClick,withSong,len,keepLanes){
 function gmLoopChart(song,lvl,bar,len){
   const bars=gmSongBars(song),nb=bars.length-1,i=Math.max(0,Math.min(nb-1,bar)),j=Math.min(nb,i+len),A=bars[i],B=bars[j],L=B-A;
   let src=gmSongChart(song,'couloirs',lvl).notes.filter(n=>n.t>=A-0.03&&n.t<B-0.03);
-  if(!gm.midi)src=gmTwoThumbs(src,null,song);
+  if(!gm.midi&&!gmWide())src=gmTwoThumbs(src,null,song);
   const beatSrc=[];for(let b=i;b<j;b++)for(let k=0;k<4;k++)beatSrc.push({t:bars[b]+(bars[b+1]-bars[b])*k/4,accent:k===0});
-  return {kind:'loop',notes:[],backing:[],beats:[],src,beatSrc,A,B,L,barDur:L/(j-i),dur:Infinity,nLanes:4,start:A,bars:[],barFrom:i,barTo:j};
+  return {kind:'loop',notes:[],backing:[],beats:[],src,beatSrc,A,B,L,barDur:L/(j-i),dur:Infinity,nLanes:GM_LANES.couloirs.length,start:A,bars:[],barFrom:i,barTo:j};
 }
 /* Décalage (toujours dans le même sens : un problème de calage) et régularité (qui varie d'un coup à
    l'autre : un problème de précision). Les deux se disent, pour savoir où chercher. */
@@ -1801,10 +1803,24 @@ $('#kvSetBtn').addEventListener('click',()=>{
   p.hidden=!open;$('#kvSetBtn').setAttribute('aria-expanded',String(open));
 });
 function showOff(){$('#offVal').textContent=(state.kvl.off>0?'+':'')+state.kvl.off+' ms';}
-function setOff(v){state.kvl.off=Math.max(-200,Math.min(400,Math.round(v)));showOff();save();if(typeof gmOffShow==='function')gmOffShow();}
-function gmOffShow(){const v=$('#gmOffVal');if(v)v.textContent=(state.kvl.off>0?'+':'')+state.kvl.off+' ms';}
-$('#gmOffDown').addEventListener('click',()=>setOff(state.kvl.off-10));
-$('#gmOffUp').addEventListener('click',()=>setOff(state.kvl.off+10));
+function setOff(v){state.kvl.off=Math.max(-200,Math.min(400,Math.round(v)));showOff();save();offShowAll();}
+/* Dans les jeux, avec la batterie branchée, les coups sont jugés avec le retard de la batterie (midiOff) :
+   le réglage − / + et la correction du bilan doivent donc changer celui-là, pas celui de l'écran. */
+const gmOffKey=()=>{try{return gm.midi&&midiInputs().length?'midiOff':'off';}catch(e){return 'off';}};
+function setMidiOff(v){state.kvl.midiOff=Math.max(-200,Math.min(500,Math.round(v)));save();offShowAll();}
+function gmOffSet(v){if(gmOffKey()==='midiOff')setMidiOff(v);else setOff(v);}
+const gmOffCur=()=>state.kvl[gmOffKey()]||0;
+const msTxt=v=>(v>0?'+':'')+v+' ms';
+function gmOffShow(){const v=$('#gmOffVal');if(v)v.textContent=msTxt(gmOffCur());}
+function offShowAll(){
+  gmOffShow();
+  const m=$('#rtMidi'),s=$('#rtScreen');
+  if(m){m.value=state.kvl.midiOff||0;$('#rtMidiVal').textContent=msTxt(state.kvl.midiOff||0);}
+  if(s){s.value=state.kvl.off||0;$('#rtScreenVal').textContent=msTxt(state.kvl.off||0);}
+  if(typeof rt!=='undefined'&&rt)rtDraw();
+}
+$('#gmOffDown').addEventListener('click',()=>gmOffSet(gmOffCur()-10));
+$('#gmOffUp').addEventListener('click',()=>gmOffSet(gmOffCur()+10));
 $('#gmOffCal').addEventListener('click',()=>cbOpen('screen',null));
 gmOffShow();
 $('#offDown').addEventListener('click',()=>setOff(state.kvl.off-10));
@@ -2200,7 +2216,7 @@ function midiMsg(e){
   if(!state.playing)midiTempo(t);
   judge(id,t-midiLatency());
 }
-function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);}
+function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);}
 /* le relais de la batterie (voir plus bas, « Relais de la batterie ») : déclaré ici, avant tout usage */
 const RL_SHARE='poumtchak.relais.partage',RL_CODE='poumtchak.relais.code',RL_PRE='poumtchak-relais-';
 const rl={role:null,peer:null,conn:null,code:'',input:{name:'Batterie de l\'ordinateur (relais)',onmidimessage:null},retry:0,n:0};
@@ -4782,7 +4798,7 @@ function gmTwoThumbs(notes,backing,song){
   if(gone.length&&backing&&!song){gone.forEach(n=>backing.push({t:n.t,id:n.id,vel:n.vel}));backing.sort((a,b)=>a.t-b.t);}
   return keep;
 }
-const gmThumbs=()=>gm.game==='couloirs'&&!gm.midi;
+const gmThumbs=()=>gm.game==='couloirs'&&!gm.midi&&!gmWide();
 function gmStart(song,buffer,opt={}){
   stop();stopSong();mnStop();
   const say=t=>{$(opt.loop?'#lpMsg':'#gmMsg').textContent=t;};
@@ -5438,7 +5454,7 @@ function gmDrawLanes(cx,now){
     const id=lanes[i].ids[0],x=(i+0.5)*lw;
     cx.fillStyle=gm.col[id]||'#fff';cx.font='800 '+Math.min(17,lw*0.19)+'px "Bricolage Grotesque",system-ui,sans-serif';
     cx.fillText(gmW(id),x,hitY+(H-hitY)*0.42);
-    if(matchMedia('(hover:hover)').matches){cx.fillStyle='#97A1B2';cx.font='500 12px "IBM Plex Mono",monospace';cx.fillText('DFJK'[i],x,hitY+(H-hitY)*0.68);}
+    if(matchMedia('(hover:hover)').matches){cx.fillStyle='#97A1B2';cx.font='500 12px "IBM Plex Mono",monospace';cx.fillText((n===8?'SDFGHJKL':'DFJK')[i],x,hitY+(H-hitY)*0.68);}
   }
   gmDrawPops(cx,now,i=>(i+0.5)*lw,hitY-44,lw);
   gmDrawCount(cx,now);
@@ -5917,10 +5933,10 @@ function gmFinish(fell){
     (offs.length>=8?' '+gmTiming(offs)+'.':'')+gmLaneTip(sc)+
     (slowed?' Ralenti jusqu\'à '+Math.round(gm.minRate*100)+' % : record à part.':'')+(gm.hhSc&&gm.hhSc.n?' Charley : '+Math.round(100*gm.hhSc.ok/(gm.hhSc.n+gm.hhSc.x))+' % de coups justes.':'')+(gm.ckFrom?' Partie reprise à la '+gm.ckFrom+'.':'')+lvMsg+'</p></div>';
   h+='<div class="row pr-btns">'+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(plP?'<button type="button" class="btn ghost" id="gmResPrev">Chant précédent : '+plsEsc(plsTitle(plP))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button></div>';
-  const fixMs=offs.length>=8&&!gm.midi&&Math.abs(med)>=30&&Math.abs(med)<=200?Math.round(med/5)*5:0;
+  const fixMs=offs.length>=8&&Math.abs(med)>=30&&Math.abs(med)<=200?Math.round(med/5)*5:0;
   if(fixMs)h=h.replace('<div class="row pr-btns">','<div class="row pr-btns"><button type="button" class="btn" id="gmResFix">Corriger le décalage ('+(fixMs<0?'−':'+')+Math.abs(fixMs)+' ms)</button>');
   sheetOpen(h);
-  if(fixMs)$('#gmResFix').addEventListener('click',()=>{setOff(state.kvl.off+fixMs);gmOffShow();$('#gmResFix').textContent='Décalage corrigé : rejoue pour voir';$('#gmResFix').disabled=true;});
+  if(fixMs)$('#gmResFix').addEventListener('click',()=>{gmOffSet(gmOffCur()+fixMs);$('#gmResFix').textContent='Décalage corrigé : rejoue pour voir';$('#gmResFix').disabled=true;});
   if(!fell)gmConfetti(before&&sc.pts>before?Math.max(stars,2):stars);
   if(!fell&&stars>=2)gmCheer(stars>=3?2:1);
   if(!fell&&n)serAdd(5+5*stars);
@@ -6866,7 +6882,7 @@ function cbMidi(e){
 const cbMed=a=>{const b=a.slice().sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2;};
 function cbSet(src,ms){
   if(src==='screen')setOff(ms);
-  else{state.kvl[src==='midi'?'midiOff':'micOff']=Math.max(-200,Math.min(500,Math.round(ms)));save();}
+  else{state.kvl[src==='midi'?'midiOff':'micOff']=Math.max(-200,Math.min(500,Math.round(ms)));save();offShowAll();}
 }
 /* Les 5 derniers calages comptent, par entrée, tant que le son sort au même endroit : changer
    d'écouteurs change le délai, et les anciennes mesures ne valent plus. */
@@ -6941,6 +6957,73 @@ window.__cb=()=>({on:cb.on,clicks:cb.clicks.slice(),now:ctx?ctx.currentTime-outL
 $('#offCal').addEventListener('click',()=>cbOpen(kvSrc(),null));
 $('#mnCal').addEventListener('click',()=>{if(mn.on)mnStop();cbOpen(mnSrc(),null);});
 $('#rgCal').addEventListener('click',()=>{if(mn.on)mnStop();cbOpen(midiInputs().length?'midi':'screen',null);});
+/* Réglage fin du retard : deux curseurs (batterie, écran) et un essai sur des clics.
+   Chaque coup est gardé brut ; le curseur ne fait que le redécaler, donc les points bougent en direct. */
+const RT_BPM=80,RT_N=24;
+var rt={on:false,t0:0,clicks:[],hits:[],raf:0,end:0};
+function rtStop(){rt.on=false;cancelAnimationFrame(rt.raf);$('#rtGo').textContent='Essayer';}
+function rtStart(){
+  if(!ensureAudio())return;
+  if(cb.on||gm.on)return;
+  rt.on=true;rt.hits=[];rt.clicks=[];
+  const iv=60/RT_BPM;rt.t0=ctx.currentTime+0.4;
+  for(let k=0;k<RT_N;k++){const t=rt.t0+k*iv;rt.clicks.push(t);clickSound(t,k%4===0);}
+  rt.end=rt.clicks[RT_N-1]+0.5;
+  $('#rtTry').hidden=false;$('#rtGo').textContent='Arrêter';
+  $('#rtDo').textContent=(midiInputs().length&&gm.midi?'Frappe sur ta batterie':'Tape sur le rond ou la barre d\'espace')+' en même temps que chaque clic.';
+  rtDraw();
+  const tick=()=>{if(!rt.on)return;if(ctx.currentTime>rt.end){rtStop();rtDraw(true);return;}rt.raf=requestAnimationFrame(tick);};
+  rt.raf=requestAnimationFrame(tick);
+}
+function rtAdd(src,raw){
+  if(!rt.on)return;
+  let bd=1e9;rt.clicks.forEach(t=>{const d=raw-t;if(Math.abs(d)<Math.abs(bd))bd=d;});
+  if(Math.abs(bd)>0.45)return;
+  rt.hits.push({src,raw});rt.hits=rt.hits.slice(-16);rtDraw();
+}
+/* l'écart d'un coup avec le clic le plus proche, une fois le réglage actuel appliqué (ms) */
+function rtDev(h){
+  const off=(h.src==='midi'?state.kvl.midiOff:state.kvl.off)||0,at=h.raw-off/1000;
+  let bd=1e9;rt.clicks.forEach(t=>{const d=at-t;if(Math.abs(d)<Math.abs(bd))bd=d;});
+  return bd*1000;
+}
+function rtDraw(done){
+  const g=$('#rtG');if(!g)return;
+  g.querySelectorAll('b').forEach(b=>b.remove());
+  const ds=rt.hits.map(rtDev);
+  ds.forEach(d=>{const b=document.createElement('b');b.className='rt-p';b.style.left=(50+Math.max(-48,Math.min(48,d/4)))+'%';g.appendChild(b);});
+  const r=$('#rtRes');if(!r)return;
+  if(ds.length<4){r.textContent=done?'Pas assez de coups : appuie sur « Essayer » et frappe avec les clics.':'';return;}
+  const m=Math.round(cbMed(ds)),src=rt.hits[rt.hits.length-1].src,which=src==='midi'?'« Avec ma batterie branchée »':'« À l\'écran ou au clavier »';
+  r.textContent=Math.abs(m)<=15?'Tes coups tombent au milieu (écart '+msTxt(m)+') : c\'est bien réglé.':
+    m>0?'Tes coups sont comptés en retard de '+m+' ms : pousse le curseur '+which+' vers la droite (+'+m+' ms environ).':
+    'Tes coups sont comptés en avance de '+(-m)+' ms : pousse le curseur '+which+' vers la gauche ('+m+' ms environ).';
+}
+function rtMidi(e){
+  const [st,note,vel]=e.data;
+  if((st&0xf0)!==0x90||!vel||!GM_DRUM[note])return;
+  let t=ctx.currentTime;
+  try{const o=ctx.getOutputTimestamp&&ctx.getOutputTimestamp();if(o&&o.performanceTime)t=o.contextTime+(e.timeStamp-o.performanceTime)/1000;else t=ctx.currentTime-(performance.now()-e.timeStamp)/1000;}catch(err){}
+  rtAdd('midi',t-outLat());
+}
+function rtScreenTap(e){
+  if(!rt.on||!ctx)return;
+  const lag=e&&e.timeStamp>0?performance.now()-e.timeStamp:0;
+  const tap=$('#rtTap');tap.classList.add('hit');setTimeout(()=>tap.classList.remove('hit'),90);
+  rtAdd('screen',ctx.currentTime-(lag>=0&&lag<150?lag/1000:0)-outLat());
+}
+$('#rtGo').addEventListener('click',()=>{if(rt.on)rtStop();else rtStart();});
+$('#rtTap').addEventListener('pointerdown',e=>{e.preventDefault();rtScreenTap(e);});
+$('#rtTap').addEventListener('click',e=>{if(e.detail===0)rtScreenTap(e);});
+document.addEventListener('keydown',e=>{
+  if(!rt.on||e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key===' '||e.key==='Enter'){if(e.target&&e.target.closest&&e.target.closest('#rtGo'))return;e.preventDefault();e.stopImmediatePropagation();rtScreenTap(e);}
+},true);
+$('#rtMidi').addEventListener('input',e=>setMidiOff(+e.target.value));
+$('#rtScreen').addEventListener('input',e=>setOff(+e.target.value));
+offShowAll();
+window.__rt=()=>({on:rt.on,clicks:rt.clicks.slice(),hits:rt.hits.length,devs:rt.hits.map(rtDev)});
+window.__rtAdd=(src,raw)=>rtAdd(src,raw);
 $('#play').addEventListener('click',()=>{
   if(kvOpen&&state.kvl.mode==='ecrit'){$('#ecGo').click();return;}
   if(state.tab==='mains'){if(mn.on)mnStop();else withCalib(mnSrc(),mnPlay);return;}
