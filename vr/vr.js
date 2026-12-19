@@ -774,6 +774,9 @@ function popTexture(txt,kind,sub){
   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;popTex.set(key,tex);return tex;
 }
 
+/* le casque propose-t-il la réalité mixte ? (demandé une fois, au chargement du module) */
+let AR_OK=false;
+try{if(typeof navigator!=='undefined'&&navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported('immersive-ar').then(v=>{AR_OK=!!v;},()=>{});}catch(e){}
 export function supported(){return !!(navigator.xr&&navigator.xr.isSessionSupported);}
 export function active(){return !!S;}
 
@@ -784,9 +787,15 @@ export async function enter(api,{preview=false,autostart=null}={}){
   /* la demande de session doit partir tout de suite, dans le geste de l'utilisateur */
   /* « Voir ma pièce » (Ma vraie batterie) : session de réalité mixte si le casque la propose, sinon VR */
   const xo={optionalFeatures:['local-floor','bounded-floor','hand-tracking']},wantAR=!preview&&loadPick(AR_KEY,ARS,'non')==='oui';
-  let session=null,ar=false;
-  if(wantAR){try{session=await navigator.xr.requestSession('immersive-ar',xo);ar=true;}catch(e){session=null;}}
-  if(!preview&&!session)session=await navigator.xr.requestSession('immersive-vr',xo);
+  let session=null,ar=false,arFail=false;
+  /* l'AR n'est tentée que si le casque l'annonce (vérifié au chargement) : un essai raté peut faire
+     refuser la demande VR qui suit (« session configuration is not supported » sur certains navigateurs) */
+  if(wantAR&&AR_OK){try{session=await navigator.xr.requestSession('immersive-ar',xo);ar=true;}catch(e){session=null;arFail=true;}}
+  if(wantAR&&!ar){arFail=true;try{localStorage.setItem(AR_KEY,'non');}catch(e){}}
+  if(!preview&&!session){
+    try{session=await navigator.xr.requestSession('immersive-vr',xo);}
+    catch(e){if(arFail)throw new Error('« Voir ma pièce » n\'est pas possible ici, je l\'ai coupé : appuie encore sur « Jouer en VR »');throw e;}
+  }
   const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
   renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
   renderer.setClearColor(BG,1);
