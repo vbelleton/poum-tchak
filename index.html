@@ -212,7 +212,7 @@
           <input type="file" id="gmFile" multiple hidden aria-label="Fichiers de chants">
         </div>
       </div>
-      <div><span class="lab" id="lab-gmPl">Playlists</span><p class="hint" id="gmPlHint" style="margin:0 0 6px"></p><div class="pick gm-ch" id="gmPl" role="group" aria-labelledby="lab-gmPl"></div>
+      <div><span class="lab" id="lab-gmPl">Playlists</span><p class="hint" id="gmPlHint" style="margin:0 0 6px"></p><div class="pick gm-ch" id="gmPl" role="group" aria-labelledby="lab-gmPl"></div><div class="gm-plsongs" id="gmPlSongs" role="group" aria-label="Chants de la playlist : touche celui à jouer" hidden></div>
         <div class="row" style="margin-top:8px">
           <button type="button" class="btn" id="gmPlGo" hidden>Jouer la playlist</button>
           <button type="button" class="btn ghost" id="gmPlEdit" hidden>Modifier</button>
@@ -231,8 +231,9 @@
       <div id="gmELenRow"><span class="lab" id="lab-gmELen">Longueur du motif</span><div class="seg" id="gmELen" role="group" aria-labelledby="lab-gmELen"></div><p class="hint" style="margin:6px 0 0">Le nombre de mesures à écouter puis rejouer, à chaque manche.</p></div>
       <div id="gmEPRow"><div class="gm-opts" id="gmEPBox" style="margin:0"></div><p class="hint" style="margin:6px 0 0" id="gmEPHint"></p></div>
       <div id="gmClickRow"><span class="lab" id="lab-gmClick">Métronome</span><div class="seg" id="gmClick" role="group" aria-labelledby="lab-gmClick"></div><p class="hint" id="gmClickHint" style="margin:6px 0 0"></p></div>
-      <div><button type="button" class="tog" id="gmSlowBtn" aria-pressed="false">Ralentir quand ça coince</button><p class="hint" style="margin:6px 0 0">Si tu rates plusieurs coups, la partie ralentit par paliers, jusqu'à 70 %, puis revient quand tu suis. Sur un chant, le son descend un peu avec la vitesse. Les points comptent à part pour les records.</p></div>
+      <div><button type="button" class="tog" id="gmSlowBtn" aria-pressed="false">Ralentir quand ça coince</button><p class="hint" style="margin:6px 0 0">Si tu rates plusieurs coups, la partie ralentit par paliers, jusqu'à 70 %, puis revient quand tu suis. Sur un chant, le son descend un peu avec la vitesse. Les points comptent à part pour les records.</p><div class="gm-thin-set"><span class="lab" id="lab-gmSlowS" data-help="Vite : ralentit dès quelques coups ratés. Tard : attend plus de coups ratés avant de ralentir, et revient plus vite à la vitesse normale.">Quand ralentir</span><div class="pick" id="gmSlowS" role="group" aria-labelledby="lab-gmSlowS"></div></div></div>
       <div><span class="lab" id="lab-gmWords" data-help="Ce qui est écrit sur les notes qui tombent et sur les pads : les onomatopées (poum, tchak…) ou les noms des fûts (grosse caisse, caisse claire…). Cachés, il ne reste que les couleurs.">Mots sur les notes et les pads</span><div class="seg" id="gmWords" role="group" aria-labelledby="lab-gmWords"><button type="button" data-v="oui">Onomatopées</button><button type="button" data-v="noms">Noms des fûts</button><button type="button" data-v="non">Cachés</button></div></div>
+      <div><span class="lab" id="lab-gmKitMap" data-help="Une batterie vue de ton siège. Sur le côté : grande, les prochains fûts à frapper s'allument (écran large). Sous les couloirs : petite, sous chaque couloir, avec son fût allumé.">Batterie à l'écran</span><div class="seg" id="gmKitMap" role="group" aria-labelledby="lab-gmKitMap"><button type="button" data-v="cote">Sur le côté</button><button type="button" data-v="couloir">Sous les couloirs</button><button type="button" data-v="non">Cachée</button></div></div>
       <div><span class="lab" id="lab-gmPopAt" data-help="Où s'écrivent Parfait, Bien, Raté… : au-dessus du pad frappé, toujours au même endroit en haut, ou nulle part.">Verdicts (Parfait, Raté…)</span><div class="seg" id="gmPopAt" role="group" aria-labelledby="lab-gmPopAt"><button type="button" data-v="pads">Sur les pads</button><button type="button" data-v="haut">En haut</button><button type="button" data-v="cache">Cachés</button></div></div>
       <div><span class="lab" id="lab-gmAmbi" data-help="Un public qui réagit : il applaudit tes séries et soupire quand ça rate plusieurs fois de suite. Ça ne change ni la vitesse ni les notes.">Ambiance</span><div class="seg" id="gmAmbi" role="group" aria-labelledby="lab-gmAmbi"><button type="button" data-v="rien">Rien</button><button type="button" data-v="visuel">Visuelle</button><button type="button" data-v="sons">Visuelle + sons</button></div></div>
       <div><button type="button" class="tog" id="gmThinBtn" aria-pressed="false">Alléger les notes quand ça coince</button><p class="hint" style="margin:6px 0 0">Si tu rates plusieurs coups, les notes les plus serrées des mesures suivantes sont jouées pour toi (elles passent en transparent). Tous les pads restent là. Dès que tu suis, tout revient. Marche dans Couloirs.</p>
@@ -241,7 +242,7 @@
     </div>
     </details>
     <div class="gm-cta">
-      <div class="gm-plnav" id="gmPlNav" hidden><button type="button" class="btn ghost" id="gmPlPrev" aria-label="Chant précédent de la playlist">‹</button><p id="gmPlPos"></p><button type="button" class="btn ghost" id="gmPlNext" aria-label="Chant suivant de la playlist">›</button></div>
+      <div class="gm-plnav" id="gmPlNav" hidden><button type="button" class="btn ghost" id="gmPlPrev" aria-label="Chant précédent de la playlist">‹</button><p id="gmPlPos"></p><label class="gm-plpick"><select id="gmPlPick" aria-label="Choisir le chant de la playlist"></select></label><button type="button" class="btn ghost" id="gmPlNext" aria-label="Chant suivant de la playlist">›</button></div>
       <p class="gm-sum" id="gmSum"></p>
       <button type="button" class="btn gm-resume" id="gmResume" hidden></button>
       <button type="button" class="btn gm-go" id="gmGo">Jouer</button>
@@ -790,6 +791,7 @@
   <p class="gm-plpos" id="gmPlTop" hidden></p>
   <div class="gm-ambi" id="gmAmbiFx" aria-hidden="true"><b id="gmAmbiTxt"></b></div>
   <p class="sr" id="gmSay" role="status"></p>
+  <canvas id="gmKit" class="gm-kit" aria-hidden="true" hidden></canvas>
   <canvas id="gmCv" tabindex="0" role="application" aria-label="Zone de jeu : tape au moment où les notes arrivent"></canvas>
 </section>
 <div class="pr-res" id="mnRes" hidden role="dialog" aria-modal="true" aria-label="Résultat"></div>
