@@ -953,3 +953,27 @@ test.describe('Rebonds : deux balles', () => {
     await expect(page.locator('#mnRes')).toBeVisible({ timeout: 8000 });
   });
 });
+
+test.describe('Couloirs : un couloir par fût', () => {
+  test('« Un par fût » donne 8 couloirs, « 4 couloirs » en garde 4, Auto suit la batterie', async ({ page }) => {
+    await rubrique(page, 'Jeux');
+    await page.locator('#gmGames [data-v="couloirs"]').click();
+    await expect(page.locator('#gmLanesRow')).toBeVisible();
+    await page.locator('#gmLanes').getByRole('button', { name: 'Un par fût' }).click();
+    await page.locator('#gmLv').getByRole('button', { name: 'Beaucoup' }).click();
+    await page.locator('#gmGo').click();
+    await expect(page.locator('#gm')).toBeVisible();
+    expect(await page.evaluate(() => window.__gm.voies())).toBe(8);
+    await page.keyboard.press('Escape');
+    await page.locator('#gmLanes').getByRole('button', { name: '4 couloirs' }).click();
+    await page.locator('#gmGo').click();
+    expect(await page.evaluate(() => window.__gm.voies())).toBe(4);
+    await page.keyboard.press('Escape');
+    // Auto, sans batterie branchée : 4 couloirs, et le réglage est gardé
+    await page.locator('#gmLanes').getByRole('button', { name: 'Auto' }).click();
+    await expect(page.locator('#gmLanesHint')).toContainText('4 couloirs');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.jeux')).lanesMode)).toBe('auto');
+    await page.locator('#gmGames [data-v="rebonds"]').click();
+    await expect(page.locator('#gmLanesRow')).toBeHidden();
+  });
+});
