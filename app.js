@@ -2216,7 +2216,14 @@ function midiMsg(e){
   if(!state.playing)midiTempo(t);
   judge(id,t-midiLatency());
 }
-function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);}
+function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);else padMidi(e);}
+/* Ailleurs (Réglages, Parcours, Rythme…) : un coup sur la batterie allume le pad du haut et fait son son. */
+function padMidi(e){
+  const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
+  const id=GM_DRUM[nt];if(!id)return;
+  midiZone(nt);lightIcons([id]);
+  if(ensureAudio())voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
+}
 /* le relais de la batterie (voir plus bas, « Relais de la batterie ») : déclaré ici, avant tout usage */
 const RL_SHARE='poumtchak.relais.partage',RL_CODE='poumtchak.relais.code',RL_PRE='poumtchak-relais-';
 const rl={role:null,peer:null,conn:null,code:'',input:{name:'Batterie de l\'ordinateur (relais)',onmidimessage:null},retry:0,n:0};
@@ -4575,7 +4582,7 @@ const acHitT={};
 function acMidiHit(e){
   const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
   const id=GM_DRUM[nt];if(!id)return;
-  ensureAudio();midiZone(nt);voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
+  ensureAudio();midiZone(nt);lightIcons([id]);voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
   const c=acPadsEl.querySelector('[data-id="'+id+'"]');
   if(c){c.classList.add('hit');clearTimeout(acHitT[id]);acHitT[id]=setTimeout(()=>c.classList.remove('hit'),180);}
   $('#acMidiVel').style.width=Math.round(100*v/127)+'%';
@@ -7004,6 +7011,7 @@ function rtMidi(e){
   if((st&0xf0)!==0x90||!vel||!GM_DRUM[note])return;
   let t=ctx.currentTime;
   try{const o=ctx.getOutputTimestamp&&ctx.getOutputTimestamp();if(o&&o.performanceTime)t=o.contextTime+(e.timeStamp-o.performanceTime)/1000;else t=ctx.currentTime-(performance.now()-e.timeStamp)/1000;}catch(err){}
+  lightIcons([GM_DRUM[note]]);
   rtAdd('midi',t-outLat());
 }
 function rtScreenTap(e){
