@@ -1748,6 +1748,7 @@ function headKick(t,frame){
 async function start(mains){
   if(S.busy||S.api.gm.on)return;
   S.busy=true;S.msg='Chargement…';S.result=null;S.kind=mains||false;
+  S.anchorAsk=false;S.anc=null; /* on joue sans recaler : le dernier calage est gardé, jamais bloqué à attendre deux coups */
   if(S.ecFree){S.ecFree=false;S.mini=false;}
   if(S.api.ecFree)S.api.ecFree(false);
   try{S.msg=await (mains==='ecrit'?S.api.launchEc():mains==='watch'?S.api.launchWatch():mains==='explain'?S.api.launchExplain():mains==='exo'?S.api.launchExo():mains?S.api.launchMains():S.api.launch())||'';}catch(e){S.msg='Impossible de lancer la partie.';}
@@ -1799,7 +1800,7 @@ function loop(t,frame){
   if(S&&S.session&&gm.on&&!S.paused&&S.session.visibilityState&&S.session.visibilityState!=='visible')pause(true);
   if(!S)return;  /* les coups d'abord, puis les notes ratées */
   if(gm.on)api.step();          /* le jeu avance au rythme du casque */
-  if(S.auto&&S.placed&&!S.busy&&!gm.on&&!S.anchorAsk){const a=S.auto;S.auto=null;start(a==='mains'?true:a==='exo'?'exo':false);}
+  if(S.auto&&S.placed&&!S.busy&&!gm.on){const a=S.auto;S.auto=null;start(a==='mains'?true:a==='exo'?'exo':false);}
   if(S.wasOn&&!gm.on)finished();
   S.wasOn=gm.on;
   draw(t);
@@ -2165,7 +2166,7 @@ function menuItems(mode){
      it.push({id:'vnew',x:30,y:50,w:w-1.5,h:H,txt:'Recommencer'});
      it.push({id:'vfin',x:30+w,y:50,w:w-1.5,h:H,txt:'Terminer et garder',dim:!(C.tchak&&C.toum)});}
     if(loadVraie()){row(58,'Jouer sur');seg(58,'vuse',{oui:'Ma vraie batterie',non:'Batterie virtuelle'},realOn()?'oui':'non');
-      row(66,'Recaler');it.push({id:'vanc',x:30,y:66,w:MW-35,h:H,txt:S.anchorAsk?'En attente : caisse claire, puis tom basse…':'Deux coups : caisse claire, puis tom basse',on:!!S.anchorAsk});}
+      row(66,'Recaler');it.push({id:'vanc',x:30,y:66,w:MW-35,h:H,txt:S.anchorAsk?'En attente : caisse claire, puis tom basse… (toucher = garder le dernier calage)':'Deux coups : caisse claire, puis tom basse',on:!!S.anchorAsk});}
     row(74,'Voir ma pièce');seg(74,'ar',ARS,loadPick(AR_KEY,ARS,'non'));
     if(!api.midiOk()){row(82,'Sans MIDI');seg(82,'vmic',{oui:'🎤 Micro',non:'Manettes'},api.micOn()?'oui':'non');}
     it.push({id:'back',x:30,y:api.midiOk()?84:90,w:MW-60,h:9,txt:'‹ Retour',big:true});
@@ -2338,7 +2339,7 @@ function ssLaunch(){
     if(!S.session){const se=S.api.ssEnd({p:0,quit:true});S.api.ssSkip();ssData();S.sub='seance';S.msg='Cette étape demande le casque (mains nues) : passée.';S.focus='ssgo';return;}
     S.spinT0=performance.now();S.spinSs=performance.now()+(k==='spin:rebond'?3:5)*60e3;startSpin(k==='spin:rebond'?'rebond':'thumb');return;}
   /* tout juste entré : la batterie se pose d'abord (et se recale sur la vraie), la séance part toute seule ensuite */
-  if(!S.placed||S.anchorAsk){S.auto=k;return;}
+  if(!S.placed){S.auto=k;return;}
   start(k==='mains'?true:k==='exo'?'exo':false);
 }
 function pcEndItems(){
@@ -2460,7 +2461,7 @@ function drawMenu(mode){
     else if(mode==='kit')status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:S.cal==='mains'?'Stick enfoncé : la batterie se cale sous tes baguettes':'Frappe un pad pour entendre le son choisi',c:'#97A1B2'};
     else if(R&&!R.quit){const pn=api.plNow&&api.plNow();status={t:(R.fell?'Boum ! La jauge est vide · ':'★'.repeat(R.stars)+'☆'.repeat(3-R.stars)+'  ')+R.p+' % · '+R.pts+' points · série '+R.best+H2+(pn?pn.next?'  ·  Suivant › '+pn.next+(S.autoNext?' dans '+Math.max(0,Math.ceil((S.autoNext-performance.now())/1000))+' s (touche un bouton pour annuler)':''):'  ·  fin de la playlist':''),c:'#F2BB4A'};}
     else if(S.msg)status={t:S.msg,c:'#F2BB4A'};
-    else if(S.anchorAsk)status={t:'Ta vraie batterie : tape la caisse claire puis le tom basse du bout de l\'index pour la recaler',c:'#8FDDFF'};
+    else if(S.anchorAsk)status={t:'Ta vraie batterie : tape la caisse claire puis le tom basse pour la recaler, ou lance « Jouer » pour garder le dernier calage',c:'#8FDDFF'};
     else if(mode==='main'&&api.plNow&&api.plNow()){const pn=api.plNow();status={t:'Playlist '+pn.name+' · chant '+(pn.i+1)+'/'+pn.n+' : '+pn.title+(pn.next?'  ·  ensuite : '+pn.next:''),c:'#7BE3A6'};}
     else status={t:KICK_HINT[api.opts().kick]+(api.opts().hhFoot?' · gâchette gauche : charleston au pied':''),c:'#97A1B2'};
     foot=[
@@ -2651,7 +2652,7 @@ function menuDo0(id){
   if(id==='vraiemenu'){realStart();return;}
   if(id==='vnew'){const had=S.cal2&&Object.keys(S.cal2).length;S.cal2={};if(had){applyLayout();replace();}S.msg='On recommence : tape chaque pad';return;}
   if(id==='vfin'){realFinish();return;}
-  if(id==='vanc'){if(realOn())askAnchor();return;}
+  if(id==='vanc'){if(realOn()){if(S.anchorAsk){S.anchorAsk=false;S.anc=null;S.msg='Dernier calage gardé';}else askAnchor();}return;}
   if(id==='vuse:oui'||id==='vuse:non'){setReal(id==='vuse:oui');S.msg=realOn()?'Les notes tombent sur ta vraie batterie':'Retour à la batterie virtuelle';return;}
   if(id==='ar:oui'||id==='ar:non'){try{localStorage.setItem(AR_KEY,id.slice(3));}catch(e){}S.msg=id==='ar:oui'?(S.ar?'Tu vois déjà ta pièce':'Au prochain passage dans le casque, tu verras ta pièce'):'Au prochain passage : la salle virtuelle';return;}
   if(id==='placemenu'){S.sub='place';S.focus='back';S.menuMoved=true;return;}

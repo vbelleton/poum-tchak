@@ -153,3 +153,36 @@ test('casque : deux pads ne se superposent pas, et les rayons suivent l\'écart'
   expect(d.padR[6]).toBeLessThan(0.07);
   expect(d.padR[6]).toBeGreaterThanOrEqual(0.04);
 });
+
+test('casque : avec la vraie batterie, on peut lancer sans recaler (jamais bloqué)', async ({ page }) => {
+  test.setTimeout(60_000);
+  // un calage déjà gardé
+  await page.addInitScript(() => {
+    if (localStorage.getItem('poumtchak.vr.vraie')) return;
+    localStorage.setItem('poumtchak.vr.vraie', JSON.stringify({ on: true, A: { x: 0, z: -0.4, yaw: 0 },
+      R: { tchak: [0, 0.72, 0, 0.14], toum: [0.45, 0.68, -0.07, 0.15], tim: [-0.05, 0.85, -0.3, 0.1] } }));
+  });
+  await entrer(page);
+  let d = await vrDbg(page);
+  expect(d.vraie).toBe(true);
+  expect(d.anchorAsk).toBe(true);
+  // sans taper la caisse claire ni le tom basse : « Jouer » lance quand même
+  await press(page, 'play');
+  await expect.poll(async () => page.evaluate(() => window.__gm.on())).toBe(true);
+  d = await vrDbg(page);
+  expect(d.anchorAsk).toBe(false);
+});
+
+test('casque : toucher « Recaler » pendant l\'attente garde le dernier calage', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    if (localStorage.getItem('poumtchak.vr.vraie')) return;
+    localStorage.setItem('poumtchak.vr.vraie', JSON.stringify({ on: true, A: { x: 0, z: -0.4, yaw: 0 },
+      R: { tchak: [0, 0.72, 0, 0.14], toum: [0.45, 0.68, -0.07, 0.15] } }));
+  });
+  await entrer(page);
+  expect((await vrDbg(page)).anchorAsk).toBe(true);
+  await press(page, 'kitmenu'); await press(page, 'vraiemenu');
+  await press(page, 'vanc');
+  expect((await vrDbg(page)).anchorAsk).toBe(false);
+});
