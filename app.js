@@ -483,12 +483,14 @@ function sanitizeGrooves(arr){
 }
 /* Jeux : la partition d'une partie, tirée d'un rythme. Ce que le joueur frappe ne sort que s'il le
    frappe ; le reste (accompagnement) et le clic sont joués par l'appli. */
-/* Couloirs : 4 couloirs (écran, deux pouces), ou un couloir par fût (vraie batterie). Les trois premiers
-   restent grosse caisse, caisse claire, charley : les niveaux « peu » et « moyen » s'appuient dessus. */
+/* Couloirs : 4 couloirs (écran, deux pouces), ou un couloir par fût (vraie batterie).
+   4 couloirs : les trois premiers sont grosse caisse, caisse claire, charley, et les niveaux « peu » et « moyen » s'appuient dessus.
+   Un par fût : de gauche à droite comme assis derrière la batterie (crash, charley, caisse claire, grosse caisse,
+   trois toms, ride), et le niveau n'allège que la quantité de notes : chaque couloir garde les siennes. */
 const GM_C4=[{ids:['poum']},{ids:['tchak']},{ids:['tss','tchaa','ding']},{ids:['tim','doum','toum','psch','pchi']}];
-const GM_C8=[{ids:['poum']},{ids:['tchak']},{ids:['tss','tchaa']},{ids:['tim']},{ids:['doum']},{ids:['toum']},{ids:['psch','pchi']},{ids:['ding']}];
+const GM_C8=[{ids:['psch','pchi']},{ids:['tss','tchaa']},{ids:['tchak']},{ids:['poum']},{ids:['tim']},{ids:['doum']},{ids:['toum']},{ids:['ding']}];
 const GM_LANES_MODES={auto:'Auto',quatre:'4 couloirs',tous:'Un par fût'};
-const GM_LANES_HINT={auto:'Un couloir par fût quand ta batterie électronique est branchée, sinon 4 couloirs.',quatre:'Grosse caisse, caisse claire, charley et cymbales, toms et crash.',tous:'8 couloirs, comme ta batterie : grosse caisse, caisse claire, charley, 3 toms, crash, ride. Au clavier : S D F G H J K L.'};
+const GM_LANES_HINT={auto:'Un couloir par fût quand ta batterie électronique est branchée, sinon 4 couloirs.',quatre:'Grosse caisse, caisse claire, charley et cymbales, toms et crash.',tous:'8 couloirs, rangés comme ta batterie vue de derrière : crash, charley, caisse claire, grosse caisse, 3 toms, ride. Chaque couloir a des notes à tous les niveaux. Au clavier : S D F G H J K L.'};
 /* pendant une partie, on garde le nombre de couloirs du départ (une batterie branchée en cours de route ne change rien) */
 function gmWide(){
   let g=null;try{g=gm;}catch(e){}
@@ -511,8 +513,8 @@ const GM_LV_TXT={facile:'peu de notes',moyen:'notes moyennes',difficile:'beaucou
 function gmKeeps(game,lvl,lane,step,m){
   const sub=lvl==='facile'?m.perBeat:lvl==='moyen'?Math.max(1,m.perBeat/2):1;
   if(step%sub)return false;
-  if(game==='couloirs'&&lvl==='facile'&&lane>1)return false;
-  if(game==='couloirs'&&lvl==='moyen'&&lane>2)return false;
+  if(game==='couloirs'&&!gmWide()&&lvl==='facile'&&lane>1)return false;
+  if(game==='couloirs'&&!gmWide()&&lvl==='moyen'&&lane>2)return false;
   /* casque : tous les pads gardent des notes à tous les niveaux ; le niveau n'allège que la quantité (temps / croches / tout) */
   return true;
 }
@@ -736,9 +738,9 @@ function gmEchoChart(src,lvl,total,keepClick,withSong,len,keepLanes){
 function gmLoopChart(song,lvl,bar,len){
   const bars=gmSongBars(song),nb=bars.length-1,i=Math.max(0,Math.min(nb-1,bar)),j=Math.min(nb,i+len),A=bars[i],B=bars[j],L=B-A;
   let src=gmSongChart(song,'couloirs',lvl).notes.filter(n=>n.t>=A-0.03&&n.t<B-0.03);
-  if(!gm.midi)src=gmTwoThumbs(src,null,song);
+  if(!gm.midi&&!gmWide())src=gmTwoThumbs(src,null,song);
   const beatSrc=[];for(let b=i;b<j;b++)for(let k=0;k<4;k++)beatSrc.push({t:bars[b]+(bars[b+1]-bars[b])*k/4,accent:k===0});
-  return {kind:'loop',notes:[],backing:[],beats:[],src,beatSrc,A,B,L,barDur:L/(j-i),dur:Infinity,nLanes:4,start:A,bars:[],barFrom:i,barTo:j};
+  return {kind:'loop',notes:[],backing:[],beats:[],src,beatSrc,A,B,L,barDur:L/(j-i),dur:Infinity,nLanes:GM_LANES.couloirs.length,start:A,bars:[],barFrom:i,barTo:j};
 }
 /* Décalage (toujours dans le même sens : un problème de calage) et régularité (qui varie d'un coup à
    l'autre : un problème de précision). Les deux se disent, pour savoir où chercher. */
@@ -4782,7 +4784,7 @@ function gmTwoThumbs(notes,backing,song){
   if(gone.length&&backing&&!song){gone.forEach(n=>backing.push({t:n.t,id:n.id,vel:n.vel}));backing.sort((a,b)=>a.t-b.t);}
   return keep;
 }
-const gmThumbs=()=>gm.game==='couloirs'&&!gm.midi;
+const gmThumbs=()=>gm.game==='couloirs'&&!gm.midi&&!gmWide();
 function gmStart(song,buffer,opt={}){
   stop();stopSong();mnStop();
   const say=t=>{$(opt.loop?'#lpMsg':'#gmMsg').textContent=t;};
@@ -5438,7 +5440,7 @@ function gmDrawLanes(cx,now){
     const id=lanes[i].ids[0],x=(i+0.5)*lw;
     cx.fillStyle=gm.col[id]||'#fff';cx.font='800 '+Math.min(17,lw*0.19)+'px "Bricolage Grotesque",system-ui,sans-serif';
     cx.fillText(gmW(id),x,hitY+(H-hitY)*0.42);
-    if(matchMedia('(hover:hover)').matches){cx.fillStyle='#97A1B2';cx.font='500 12px "IBM Plex Mono",monospace';cx.fillText('DFJK'[i],x,hitY+(H-hitY)*0.68);}
+    if(matchMedia('(hover:hover)').matches){cx.fillStyle='#97A1B2';cx.font='500 12px "IBM Plex Mono",monospace';cx.fillText((n===8?'SDFGHJKL':'DFJK')[i],x,hitY+(H-hitY)*0.68);}
   }
   gmDrawPops(cx,now,i=>(i+0.5)*lw,hitY-44,lw);
   gmDrawCount(cx,now);
