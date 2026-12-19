@@ -6919,6 +6919,7 @@ document.addEventListener('keydown',e=>{
 window.__cb=()=>({on:cb.on,clicks:cb.clicks.slice(),now:ctx?ctx.currentTime-outLat():0});
 $('#offCal').addEventListener('click',()=>cbOpen(kvSrc(),null));
 $('#mnCal').addEventListener('click',()=>{if(mn.on)mnStop();cbOpen(mnSrc(),null);});
+$('#rgCal').addEventListener('click',()=>{if(mn.on)mnStop();cbOpen(midiInputs().length?'midi':'screen',null);});
 $('#play').addEventListener('click',()=>{
   if(kvOpen&&state.kvl.mode==='ecrit'){$('#ecGo').click();return;}
   if(state.tab==='mains'){if(mn.on)mnStop();else withCalib(mnSrc(),mnPlay);return;}
@@ -9016,22 +9017,32 @@ if(SAMPLED[state.sound]){
    a un titre dans les pages (étiquettes, boutons, plis), indexé à l'ouverture. */
 const FS_NORM=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/œ/g,'oe').replace(/[^a-z0-9]+/g,' ').trim();
 /* t : titre affiché, k : autres mots qui mènent ici, go : '#id', 'tab:page' ou '?texte' (titre h3/pli/étiquette qui commence par ce texte) */
+const FS_STOP=new Set('le la les l un une des de du d au aux a et ou en dans sur pour par avec sans je j me m mon ma mes ton ta tes son sa ses comment ou quoi quel quelle est c ca ce cette faire fait trouver trouve veux voudrais peux puis on y il elle se s qui que qu ne pas plus'.split(' '));
+const FS_STEM=w=>w.length<5?w:w.replace(/(ations?|ements?|ages?|eurs?|euses?|ions?|ees?|ers?|ez|es|e|s)$/,'');
+function FS_ONE(a,b){
+  if(a===b)return true;if(Math.abs(a.length-b.length)>1)return false;
+  let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;
+  return a.slice(i+1)===b.slice(i+1)||a.slice(i)===b.slice(i+1)||a.slice(i+1)===b.slice(i);
+}
 const FS_LIST=[
   {t:'Importer des chants',k:'ajouter mes chants chanson musique morceau fichier zip mp3 poumtchak telecharger charger nouveau chant louange',go:'#gmImp'},
   {t:'Créer une playlist',k:'nouvelle playlist liste enchainer plusieurs chants a la suite programme setlist',go:'#gmPlNew'},
   {t:'Jouer une playlist',k:'playlists mes listes enchainer chant suivant',go:'#lab-gmPl'},
-  {t:'Mes chants',k:'chants importes choisir un chant supprimer retirer chanson',go:'#lab-gmCh'},
+  {t:'Mes chants',k:'chants importes choisir un chant supprimer retirer chanson partition partitions louange culte',go:'#lab-gmCh'},
   {t:'Chants libres, prêts à jouer',k:'chanson gratuite musique sans importer',go:'#gmFree'},
   {t:'Choisir un jeu',k:'couloirs rebonds orbite ecoute puis rejoue changer de jeu partie',go:'#gmGames'},
   {t:'Choisir la musique ou le rythme',k:'rythmes rock musique changer ma partie',go:'#gmMusic'},
   {t:'Vitesse du jeu',k:'tempo bpm ralentir accelerer plus lent plus vite',go:'#lab-gmBpm'},
   {t:'Difficulté : nombre de notes',k:'facile difficile niveau moins de notes',go:'#lab-gmLv'},
   {t:'Droit à l\'erreur',k:'sans echec tolerance perdre jauge erreurs',go:'#lab-gmTol'},
-  {t:'Métronome',k:'clic tic tac battement',go:'#lab-gmClick'},
-  {t:'Jouer en VR',k:'casque quest meta realite virtuelle 3d',go:'#gmVR'},
-  {t:'Ma batterie électronique',k:'midi usb cable alesis nitro brancher e drum electronique',go:'#rgMidi'},
-  {t:'Régler le retard du son',k:'latence decalage bluetooth retard calage synchro en retard en avance',go:'#mnCal'},
-  {t:'Son de la batterie',k:'sons kit synthe rock jazz electro timbre',go:'?Son de la batterie'},
+  {t:'Métronome',k:'clic tic tac battement metronome tempo',go:'#lab-gmClick'},
+  {t:'Jouer en VR',k:'casque quest meta realite virtuelle 3d vr voir ma piece passthrough',go:'#gmVR'},
+  {t:'Ma batterie électronique',k:'midi usb cable alesis nitro brancher e drum electronique vraie batterie pedale grosse caisse charley pads module ordinateur',go:'#rgMidi'},
+  {t:'Régler le retard du son',k:'latence decalage bluetooth retard calage caler synchro synchroniser en retard en avance casque ecouteurs son decale',go:'#rgCal'},
+  {t:'Calage du son pendant le jeu',k:'latence decalage retard caler synchro bluetooth plus tot plus tard',go:'#lab-gmOff'},
+  {t:'Partager ma batterie (casque VR)',k:'relais quest batterie sur l ordinateur code 6 chiffres partager midi autre appareil',go:'#rlShare'},
+  {t:'Mon analyse du culte',k:'analyse culte enregistrement rapport bilan importer json',go:'#anLoad'},
+  {t:'Son de la batterie',k:'sons kit synthe rock jazz electro timbre volume bruit pads grosse caisse caisse claire charley toms cymbale',go:'?Son de la batterie'},
   {t:'Mode simple',k:'simplifier moins de boutons facile interface',go:'#rgSimple'},
   {t:'Sauvegarder ma progression',k:'sauvegarde restaurer exporter fichier changer de telephone backup',go:'#bkSave'},
   {t:'Message de bienvenue',k:'accueil tuto revoir aide debut',go:'#rgHello'},
@@ -9097,24 +9108,33 @@ function fsIndex(){
     let t=el.tagName==='SUMMARY'?fsSumLabel(el):el.textContent.replace(/\s+/g,' ').trim();
     if(el.closest('.ac-tile'))el=el.closest('.ac-tile');
     if(t.length<4||t.length>70||/^[^a-zA-ZÀ-ÿ]/.test(t))return;
-    const p=el.closest('.panel');add(t,el.getAttribute('data-help')||'',el,el,p.id.slice(2),0);
+    /* mots-clés : la bulle d'aide, sinon le petit texte d'explication juste après le titre */
+    let k=el.getAttribute('data-help')||'';
+    if(!k&&(el.tagName==='H3'||el.classList.contains('lab'))){const n=el.nextElementSibling;if(n&&n.classList.contains('hint'))k=n.textContent;}
+    const p=el.closest('.panel');add(t,k,el,el,p.id.slice(2),0);
   });
   return out;
 }
 let fsAll=[];
 function fsSearch(q){
-  const ws=FS_NORM(q).split(' ').filter(Boolean);if(!ws.length)return [];
+  /* les petits mots d'une question (« comment je règle le son ») ne comptent pas */
+  const all=FS_NORM(q).split(' ').filter(Boolean);
+  const ws=all.filter(w=>!FS_STOP.has(w));if(!ws.length)return [];
+  const need=Math.ceil(ws.filter(w=>w.length>=3).length*0.6);
   const res=[];
   fsAll.forEach(x=>{
-    const tw=x.n.split(' '),kw=x.nk.split(' ');let s=0;
+    const tw=x.n.split(' '),kw=x.nk.split(' ');let s=0,hit=0;
     for(const w of ws){
       const short=w.length<3;
-      const inT=tw.some(v=>short?v===w:v.startsWith(w)),inK=kw.some(v=>short?v===w:v.startsWith(w));
-      /* une faute de frappe (une lettre en trop ou en moins) au milieu d'un mot assez long */
-      const near=!inT&&!inK&&w.length>=5&&[...tw,...kw].some(v=>v.length>=5&&(v.startsWith(w.slice(0,-1))||w.startsWith(v.slice(0,4))&&Math.abs(v.length-w.length)<=1));
-      if(inT)s+=3;else if(inK)s+=2;else if(near)s+=1;else if(!short)return;
+      /* même début, ou même famille de mots (caler / calage, calibrer / calibration) */
+      const sw=FS_STEM(w),m=v=>short?v===w:(v.startsWith(w)||sw.length>=3&&FS_STEM(v)===sw);
+      const inT=tw.some(m),inK=kw.some(m);
+      /* une seule faute de frappe (lettre en trop, en moins ou changée) dans un mot assez long */
+      const near=!inT&&!inK&&w.length>=5&&[...tw,...kw].some(v=>v.length>=5&&FS_ONE(v,w));
+      if(inT)s+=3;else if(inK)s+=2;else if(near)s+=1;else continue;
+      if(!short)hit++;
     }
-    if(!s)return;
+    if(!s||hit<need)return;
     if(x.n.startsWith(ws[0]))s+=1;
     res.push({x,s:s+x.prio});
   });
