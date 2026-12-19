@@ -561,6 +561,11 @@ function gmUnzip(buf){
     if(dv.getUint32(p,true)!==0x02014b50)throw new Error('Archive .zip abîmée.');
     const method=dv.getUint16(p+10,true),size=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
     const name=new TextDecoder().decode(new Uint8Array(buf,p+46,nl));
+    /* playlist.json (facultatif) : {"name":"…","items":["id du chant",…]} = une playlist créée à l'import */
+    if(/(^|\/)playlist\.json$/i.test(name)&&!/(^|\/)\._/.test(name)&&method===0&&size<65536){
+      const start=off+30+dv.getUint16(off+26,true)+dv.getUint16(off+28,true);
+      try{const j=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,start,size)));if(j&&Array.isArray(j.items))out.playlist=j;}catch(e){}
+    }
     if(/\.poumtchak$/i.test(name)&&!/(^|\/)\._/.test(name)){
       if(method!==0)throw new Error('Archive recompressée : utilise celle créée par l\'export.');
       const start=off+30+dv.getUint16(off+26,true)+dv.getUint16(off+28,true);
@@ -4149,13 +4154,14 @@ async function gmLoadSongs(){
 }
 async function gmImport(files){
   const say=t=>{$('#gmMsg').textContent=t;$('#lpMsg').textContent=t;};
-  let n=0,bad='';
+  let n=0,bad='';const pls=[];
   for(const file of files){
     try{
       say('Import de '+file.name+'…');
       const buf=await file.arrayBuffer();
       const head=new Uint8Array(buf,0,Math.min(2,buf.byteLength));
       const items=head[0]===0x50&&head[1]===0x4b?gmUnzip(buf):[{name:file.name,buf}];
+      if(items.playlist)pls.push(items.playlist);
       for(const it of items){
         try{
           const song=gmParseSong(it.buf);
@@ -4167,8 +4173,22 @@ async function gmImport(files){
     }catch(e){bad+=(bad?' · ':'')+file.name+' : '+e.message;}
   }
   if(n&&navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-  await gmLoadSongs();gmSave();
-  say((n?n+(n>1?' chants importés, gardés sur cet appareil.':' chant importé, gardé sur cet appareil.'):'')+(bad?' Non importés : '+bad:'')+' Tu as maintenant '+gm.songs.length+' chant'+(gm.songs.length>1?'s':'')+'.');
+  await gmLoadSongs();
+  const plMade=pls.map(gmPlImport).filter(Boolean);
+  if(plMade.length)gmRender();
+  gmSave();
+  say((n?n+(n>1?' chants importés, gardés sur cet appareil.':' chant importé, gardé sur cet appareil.'):'')+(bad?' Non importés : '+bad:'')+' Tu as maintenant '+gm.songs.length+' chant'+(gm.songs.length>1?'s':'')+'.'+plMade.map(t=>' Playlist « '+t+' » prête.').join(''));
+}
+/* Une playlist livrée dans l'archive : même nom = on la remplace (nouvelle version du culte), sinon on la crée. */
+function gmPlImport(j){
+  const name=String(j.name||'Playlist').trim().slice(0,60)||'Playlist';
+  const items=j.items.filter(x=>typeof x==='string').map(x=>x.indexOf('chant:')===0?x:'chant:'+x).slice(0,200);
+  if(!items.length)return '';
+  let pl=gmPls.find(p=>p.name===name);
+  if(pl)pl.items=items;else{pl=plsNew();pl.name=name;pl.items=items;}
+  plsSave();gm.plSel=pl.id;gm.pl=null;
+  const L=plsItems(pl);if(L.length)gm.rh=L[0];
+  return name;
 }
 const gmSteers=()=>gm.game==='rebonds'&&gm.ctl!=='frappe';
 /* Deux balles : une deuxième balle arrive après quelques tuiles, les tuiles se partagent une sur deux. Un doigt par balle
