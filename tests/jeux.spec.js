@@ -86,6 +86,37 @@ test.describe('Chants importés', () => {
     await expect(page.locator('#gmCh .chip')).toHaveCount(2);
   });
 
+  test('un zip avec playlist.json crée la playlist dans l\'ordre, puis la remplace', async ({ page }) => {
+    await rubrique(page, 'Jeux');
+    const un = fichierChant('Un').buffer;
+    const deux = Buffer.from(un.toString('latin1').replace('"id":"essai"', '"id":"essa2"').replace('"title":"Un"', '"title":"Du"'), 'latin1');
+    const zip = (pl) => {
+      const entrees = [['a.poumtchak', un], ['b.poumtchak', deux], ['playlist.json', Buffer.from(JSON.stringify(pl))]];
+      const locaux = [], centre = [];
+      let pos = 0;
+      for (const [nom, data] of entrees) {
+        const n = Buffer.from(nom);
+        const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(n.length, 26);
+        l.writeUInt32LE(data.length, 18); l.writeUInt32LE(data.length, 22);
+        const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(pos, 42);
+        locaux.push(l, n, data); centre.push(c, n);
+        pos += 30 + n.length + data.length;
+      }
+      const cd = Buffer.concat(centre);
+      const fin = Buffer.alloc(22); fin.writeUInt32LE(0x06054b50, 0); fin.writeUInt16LE(3, 8); fin.writeUInt16LE(3, 10); fin.writeUInt32LE(cd.length, 12); fin.writeUInt32LE(pos, 16);
+      return { name: 'culte.zip', mimeType: 'application/zip', buffer: Buffer.concat([...locaux, cd, fin]) };
+    };
+    await page.locator('#gmFile').setInputFiles(zip({ name: 'Culte 20 décembre', items: ['essa2', 'essai'] }));
+    await expect(page.locator('#gmMsg')).toContainText('Playlist « Culte 20 décembre » prête');
+    await expect(page.locator('#gmPl .chip')).toHaveText(['Culte 20 décembre · 2 chants']);
+    const items = () => page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.playlists')).map((p) => [p.name, p.items]));
+    expect(await items()).toEqual([['Culte 20 décembre', ['chant:essa2', 'chant:essai']]]);
+    // même nom : la playlist est remplacée, pas doublée
+    await page.locator('#gmFile').setInputFiles(zip({ name: 'Culte 20 décembre', items: ['essai'] }));
+    await expect(page.locator('#gmMsg')).toContainText('prête');
+    expect(await items()).toEqual([['Culte 20 décembre', ['chant:essai']]]);
+  });
+
   test('un fichier qui n\'est pas un chant est refusé', async ({ page }) => {
     await rubrique(page, 'Jeux');
     await page.locator('#gmFile').setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('pas un chant du tout') });
