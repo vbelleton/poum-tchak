@@ -5373,6 +5373,8 @@ function gmMidi(e){
   const [st,note,vel]=e.data;
   if((st&0xf0)!==0x90||!vel)return;
   const id=GM_DRUM[note];if(!id)return;
+  /* la pédale du charley (44) envoie un « coup » à chaque mouvement du pied : en partie, il ne compte pas comme un coup en trop */
+  if(note===44&&!gm.hh.length)return;
   let t=ctx.currentTime;
   try{const o=ctx.getOutputTimestamp&&ctx.getOutputTimestamp();if(o&&o.performanceTime)t=o.contextTime+(e.timeStamp-o.performanceTime)/1000;else t=ctx.currentTime-(performance.now()-e.timeStamp)/1000;}catch(err){}
   if(gm.hh.length&&(id==='tss'||id==='tchaa')){gmHHHit(gmToGame(t-midiLatency()));return;}
