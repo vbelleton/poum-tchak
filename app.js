@@ -6659,9 +6659,12 @@ $('#gmVR').addEventListener('click',async()=>{
   ensureAudio();
   try{
     /* le module est déjà là sur un casque : la session part dans le geste, sans attente */
-    if(gmMic&&!state.live&&!midiInputs().length)gmMicSet(true);
+    /* le micro (si pas de batterie) démarre APRÈS la demande de session : une demande d'autorisation
+       du micro pendant celle de la VR la fait échouer dans le navigateur du casque */
     const m=vrMod||await vrLoad();
+    const micAfter=gmMic&&!state.live&&!midiInputs().length;
     await m.enter(vrApi,{preview:vrPreview});
+    if(micAfter)gmMicSet(true);
   }catch(e){say('Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.');}
 });
 /* Tests automatiques : lire la partie en cours. */
