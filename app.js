@@ -4364,7 +4364,7 @@ function gmRender(){
   const lv=$('#gmLv');lv.textContent='';
   Object.entries(GM_LEVELS).forEach(([id,label])=>{const b=el('button',null,label);b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(gm.lvl===id));lv.appendChild(b);});
   $('#gmBpm').textContent=gm.bpm+' BPM';
-  [['#gmSlowS',GM_SLOW_SENS,'slowSens',t=>t.l],['#gmThinS',GM_THIN_SENS,'thinSens',t=>t.l],['#gmThinM',GM_THIN_MAX,'thinMax',t=>t]].forEach(([q,M,k,lab])=>{const w=$(q);w.textContent='';Object.entries(M).forEach(([id,t])=>{const b=el('button',null,lab(t));b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(String(gm[k])===id));w.appendChild(b);});});
+  [['#gmSlowS',GM_SLOW_SENS,'slowSens',t=>t.l],['#gmThinS',GM_THIN_SENS,'thinSens',t=>t.l],['#gmThinM',GM_THIN_MAX,'thinMax',t=>t]].forEach(([q,M,k,lab])=>{const w=$(q);w.textContent='';Object.entries(M).forEach(([id,t])=>{const b=el('button','chip',lab(t));b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(String(gm[k])===id));w.appendChild(b);});});
   const tl=$('#gmTol');tl.textContent='';
   Object.entries(GM_TOL).forEach(([id,t])=>{const b=el('button',null,t.label);b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(gm.tol===id));tl.appendChild(b);});
   $('#gmTolHint').textContent=GM_TOL_HINT[gm.tol];
