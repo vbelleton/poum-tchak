@@ -28,3 +28,14 @@ test('Playlist : choisir directement un chant, puis précédent / suivant et lis
   await expect(page.locator('#gmPlPos')).toContainText('Chant 3 sur 3');
   await expect(page.locator('#gmPlPick')).toHaveValue('2');
 });
+
+test('Recalage en jeu : des coups tous en retard du même écart recalent le retard du son', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('poumtchak.jeux', JSON.stringify({ game: 'couloirs', tol: 'sansechec' })));
+  await page.reload();
+  await rubrique(page, 'Jeux');
+  await page.locator('#gmGo').evaluate(b => b.click());
+  await expect(page.locator('#gm')).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(600);
+  for (let i = 0; i < 12; i++) await page.evaluate(() => window.__gm.micHit(0.06));
+  await expect.poll(() => page.locator('#gmSay').textContent()).toContain('recalé de +50 ms');
+});
