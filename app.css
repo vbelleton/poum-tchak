@@ -1380,3 +1380,12 @@ body[data-tab="indep"] .ic[data-th="d"]{box-shadow:0 0 0 3px var(--c-tchak)}
 html[data-noms] .ic .w{display:none}
 html[data-noms] .ic .n{display:block;font:700 12px/1.1 var(--f-body);color:var(--ink);overflow-wrap:anywhere}
 @media (max-width:560px){html[data-noms] .ic .n{display:block;font-size:10px}}
+.gm-plnav{flex-wrap:wrap}
+.gm-plpick{flex:1 1 100%;display:flex;justify-content:center;margin-top:4px}
+.gm-plpick select{max-width:100%;font:inherit;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.gm-plsongs{display:flex;flex-direction:column;gap:4px;margin-top:8px;max-height:260px;overflow:auto}
+.gm-plsong{appearance:none;text-align:left;font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.gm-plsong b{display:inline-block;min-width:1.6em;color:var(--muted)}
+.gm-plsong[aria-pressed="true"]{border-color:var(--accent,#e8643c);box-shadow:inset 0 0 0 1px var(--accent,#e8643c)}
+.gm-play.kit-side #gmCv{left:0;right:auto;width:calc(100% - var(--kitw,340px))}
+.gm-play #gmKit{left:auto;right:0;top:64px;bottom:auto;width:var(--kitw,340px);height:calc(100% - 64px);border-left:1px solid #1E2430;pointer-events:none}
