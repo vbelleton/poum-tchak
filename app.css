@@ -1376,3 +1376,7 @@ body[data-tab="indep"] .ic[data-th="d"]{box-shadow:0 0 0 3px var(--c-tchak)}
 .rt-try{margin:8px 0}
 .rt-tap{margin:8px auto;height:110px}
 .cb-g b.rt-p{background:var(--accent,#e8643c)}
+/* « Noms des fûts » : le nom du fût remplace l'onomatopée sur les pads du haut */
+html[data-noms] .ic .w{display:none}
+html[data-noms] .ic .n{display:block;font:700 12px/1.1 var(--f-body);color:var(--ink);overflow-wrap:anywhere}
+@media (max-width:560px){html[data-noms] .ic .n{display:block;font-size:10px}}

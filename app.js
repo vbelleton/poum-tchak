@@ -2216,7 +2216,14 @@ function midiMsg(e){
   if(!state.playing)midiTempo(t);
   judge(id,t-midiLatency());
 }
-function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);}
+function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);else padMidi(e);}
+/* Ailleurs (Réglages, Parcours, Rythme…) : un coup sur la batterie allume le pad du haut et fait son son. */
+function padMidi(e){
+  const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
+  const id=GM_DRUM[nt];if(!id)return;
+  midiZone(nt);lightIcons([id]);
+  if(ensureAudio())voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
+}
 /* le relais de la batterie (voir plus bas, « Relais de la batterie ») : déclaré ici, avant tout usage */
 const RL_SHARE='poumtchak.relais.partage',RL_CODE='poumtchak.relais.code',RL_PRE='poumtchak-relais-';
 const rl={role:null,peer:null,conn:null,code:'',input:{name:'Batterie de l\'ordinateur (relais)',onmidimessage:null},retry:0,n:0};
@@ -4125,7 +4132,7 @@ try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if([1,2,4].includes(o.eLen))gm.eLen=o.eLen;
   if(GM_ECHO_SONG[o.echoSong])gm.echoSong=o.echoSong;
   if(+o.bpm>=40&&+o.bpm<=220)gm.bpm=Math.round(+o.bpm);
-  if(['oui','non'].includes(o.words))gm.words=o.words;
+  if(['oui','noms','non'].includes(o.words))gm.words=o.words;
   if(['pads','haut','cache'].includes(o.popAt))gm.popAt=o.popAt;
   if(['rien','visuel','sons'].includes(o.ambi))gm.ambi=o.ambi;
   gm.thin=o.thin===true;
@@ -4425,7 +4432,7 @@ $('#gmTwoBtn').addEventListener('click',()=>{gm.two=!gm.two;gmSave();gmRender();
 $('#gmHHBtn').addEventListener('click',()=>{gm.hhOn=!gm.hhOn;gmSave();gmRender();});
 ['#gmSlowBtn','#lpSlowBtn'].forEach(q=>$(q).addEventListener('click',()=>{gm.slow=!gm.slow;gmSave();gmRender();}));
 $('#gmThinBtn').addEventListener('click',()=>{gm.thin=!gm.thin;gmSave();gmRender();});
-[['#gmWords','words'],['#gmPopAt','popAt'],['#gmAmbi','ambi']].forEach(([q,k])=>$(q).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;gm[k]=b.dataset.v;gmSave();gmRender();if(k==='ambi'&&gm.ambi==='sons'){ensureAudio();gmCheer(1);}}));
+[['#gmWords','words'],['#gmPopAt','popAt'],['#gmAmbi','ambi']].forEach(([q,k])=>$(q).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;gm[k]=b.dataset.v;gmSave();gmRender();if(k==='words')padNames();if(k==='ambi'&&gm.ambi==='sons'){ensureAudio();gmCheer(1);}}));
 /* Playlist : où on en est, et passer au chant d'avant ou d'après. */
 function plsGo(d){const c=plsCur(),j=plsAt(d);if(!c||j==null)return false;gm.pl.i=j;gm.pl.done=false;gm.rh=c.L[j];gmSave();gmRender();return true;}
 function plsNavRender(){
@@ -4575,7 +4582,7 @@ const acHitT={};
 function acMidiHit(e){
   const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
   const id=GM_DRUM[nt];if(!id)return;
-  ensureAudio();midiZone(nt);voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
+  ensureAudio();midiZone(nt);lightIcons([id]);voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
   const c=acPadsEl.querySelector('[data-id="'+id+'"]');
   if(c){c.classList.add('hit');clearTimeout(acHitT[id]);acHitT[id]=setTimeout(()=>c.classList.remove('hit'),180);}
   $('#acMidiVel').style.width=Math.round(100*v/127)+'%';
@@ -5411,7 +5418,10 @@ function gmFrame(){
 const GM_POP={ok:'#7BE3A6',warn:'#F2BB4A',bad:'#FF8A70'};
 function gmRound(cx,x,y,w,h,r){cx.beginPath();if(cx.roundRect)cx.roundRect(x,y,w,h,r);else cx.rect(x,y,w,h);}
 /* Les mots sur les notes et les pads, si on ne les a pas cachés. */
-const gmW=id=>gm.words==='non'?'':singleWord(dict,id);
+const gmW=id=>gm.words==='non'?'':gm.words==='noms'?((DRUMS.find(d=>d.id===id)||{}).abbr||id):singleWord(dict,id);
+/* « Noms des fûts » vaut aussi pour la batterie du haut, sur tous les écrans */
+function padNames(){document.documentElement.toggleAttribute('data-noms',gm.words==='noms');const r=document.getElementById('rgWords');if(r)[...r.children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===gm.words)));}
+document.getElementById('rgWords').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;gm.words=b.dataset.v;gmSave();gmRender();padNames();});
 function gmDrawLanes(cx,now){
   const W=gm.w,H=gm.h,n=gm.chart.nLanes,lw=W/n,hitY=H*0.8,beat=60/gm.curBpm;
   const fall=Math.max(1.1,2.4*beat),speed=(hitY-60)/fall,noteH=Math.max(16,Math.min(26,H*0.03));
@@ -5438,7 +5448,7 @@ function gmDrawLanes(cx,now){
     cx.globalAlpha=nt.res==='miss'?0.28:nt.light?0.22:1;
     cx.fillStyle=nt.res==='miss'?'#6F7A8C':gm.col[nt.id]||'#fff';
     gmRound(cx,x,y-noteH/2,w,noteH,5);cx.fill();
-    if(nt.res!=='miss'){cx.fillStyle='#0B0E14';cx.fillText(gmW(nt.id),x+w/2,y+1);}
+    if(nt.res!=='miss'){cx.fillStyle='#0B0E14';cx.fillText(gmW(nt.id),x+w/2,y+1,w-4);}
     cx.globalAlpha=1;
   }
   cx.fillStyle='#fff';cx.fillRect(0,hitY-1.5,W,3);
@@ -5453,7 +5463,7 @@ function gmDrawLanes(cx,now){
   for(let i=0;i<n;i++){
     const id=lanes[i].ids[0],x=(i+0.5)*lw;
     cx.fillStyle=gm.col[id]||'#fff';cx.font='800 '+Math.min(17,lw*0.19)+'px "Bricolage Grotesque",system-ui,sans-serif';
-    cx.fillText(gmW(id),x,hitY+(H-hitY)*0.42);
+    cx.fillText(gmW(id),x,hitY+(H-hitY)*0.42,lw*0.92);
     if(matchMedia('(hover:hover)').matches){cx.fillStyle='#97A1B2';cx.font='500 12px "IBM Plex Mono",monospace';cx.fillText((n===8?'SDFGHJKL':'DFJK')[i],x,hitY+(H-hitY)*0.68);}
   }
   gmDrawPops(cx,now,i=>(i+0.5)*lw,hitY-44,lw);
@@ -5947,7 +5957,7 @@ function gmFinish(fell){
   if(plP)$('#gmResPrev').addEventListener('click',()=>{sheetClose();if(plsBack())gmLaunch(null);});
   $('#gmResX').addEventListener('click',sheetClose);
 }
-gmRender();gmLoadSongs().then(gmWhySay);
+gmRender();padNames();gmLoadSongs().then(gmWhySay);
 /* Réalité virtuelle : « Jouer en VR » ouvre la partie dans un casque (Meta Quest…), avec le jeu « vr » :
    un pad par fût, les manettes comme baguettes, la gâchette pour la grosse caisse, et la batterie MIDI si
    elle est allumée. Le dessin 3D et les manettes sont dans vr/vr.js, chargé seulement si le casque est là.
@@ -7004,6 +7014,7 @@ function rtMidi(e){
   if((st&0xf0)!==0x90||!vel||!GM_DRUM[note])return;
   let t=ctx.currentTime;
   try{const o=ctx.getOutputTimestamp&&ctx.getOutputTimestamp();if(o&&o.performanceTime)t=o.contextTime+(e.timeStamp-o.performanceTime)/1000;else t=ctx.currentTime-(performance.now()-e.timeStamp)/1000;}catch(err){}
+  lightIcons([GM_DRUM[note]]);
   rtAdd('midi',t-outLat());
 }
 function rtScreenTap(e){
@@ -9143,6 +9154,7 @@ const FS_LIST=[
   {t:'Jouer en VR',k:'casque quest meta realite virtuelle 3d vr voir ma piece passthrough',go:'#gmVR'},
   {t:'Ma batterie électronique',k:'midi usb cable alesis nitro brancher e drum electronique vraie batterie pedale grosse caisse charley pads module ordinateur',go:'#rgMidi'},
   {t:'Régler le retard du son',k:'latence decalage bluetooth retard calage caler synchro synchroniser en retard en avance casque ecouteurs son decale',go:'#rgCal'},
+  {t:'Noms des fûts sur les pads',k:'nom noms fut futs pads onomatopees mots ecrits etiquettes grosse caisse claire',go:'#rgWordsH'},
   {t:'Calage du son pendant le jeu',k:'latence decalage retard caler synchro bluetooth plus tot plus tard',go:'#lab-gmOff'},
   {t:'Partager ma batterie (casque VR)',k:'relais quest batterie sur l ordinateur code 6 chiffres partager midi autre appareil',go:'#rlShare'},
   {t:'Mon analyse du culte',k:'analyse culte enregistrement rapport bilan importer json',go:'#anLoad'},
