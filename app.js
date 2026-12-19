@@ -4101,9 +4101,9 @@ try{const o=JSON.parse(localStorage.getItem(LP_KEY)||'null');if(o){
 }}catch(e){}
 /* La tolérance règle la jauge d'erreurs, pas le nombre de notes : n coups ratés de suite la vident ;
    chaque coup juste en rend rec fois la perte d'un raté ; win élargit ou resserre la fenêtre de frappe. */
-const GM_TOL={indulgent:{label:'Indulgent',n:14,rec:0.5,win:1.25},normal:{label:'Normal',n:8,rec:0.35,win:1},strict:{label:'Strict',n:5,rec:0.25,win:0.85},sansechec:{label:'Sans échec',n:8,rec:0.35,win:1.15}};
+const GM_TOL={indulgent:{label:'Indulgent',n:20,rec:0.6,win:1.3,noExtra:true},normal:{label:'Normal',n:8,rec:0.35,win:1},strict:{label:'Strict',n:5,rec:0.25,win:0.85},sansechec:{label:'Sans échec',n:8,rec:0.35,win:1.15}};
 const GM_TOL_HINT={
-  indulgent:'Indulgent : 14 coups ratés de suite vident la jauge, et elle remonte vite quand tu joues juste.',
+  indulgent:'Indulgent : il faut 20 coups ratés de suite pour vider la jauge, les coups en trop ne comptent pas, et elle remonte vite quand tu joues juste.',
   normal:'Normal : 8 coups ratés de suite vident la jauge.',
   strict:'Strict : 5 coups ratés de suite vident la jauge, et elle remonte lentement.',
   sansechec:'Sans échec : la partie va toujours jusqu\'au bout. Dans Rebonds, quand tu rates, la balle tombe au ralenti puis repart.'};
@@ -5171,7 +5171,7 @@ function gmGaugeMove(kind){
   gmAdapt(kind);
   if(gm.loop||gmNoFail())return; /* une boucle, ou le mode sans échec, ne s'arrête pas tout seul */
   const t=GM_TOL[gm.tol],loss=1/(t.n*(gm.chart.kind==='echo'?3:1));
-  gmGaugeSet(gm.gauge+{perfect:t.rec*loss,good:t.rec*loss,approx:t.rec*loss*0.4,miss:-loss,extra:-loss*0.5}[kind]);
+  gmGaugeSet(gm.gauge+{perfect:t.rec*loss,good:t.rec*loss,approx:t.rec*loss*0.4,miss:-loss,extra:t.noExtra?0:-loss*0.5}[kind]);
   if(gm.gauge<=0&&!gm.ended){gm.ended=true;gm.fallAt=gmNow();setTimeout(()=>gmFinish(true),700);}
 }
 /* Une frappe : `lane` = colonne ou côté, `at` = l'instant sur l'horloge de la partie. */
