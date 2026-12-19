@@ -1369,3 +1369,10 @@ body[data-tab="indep"] .ic[data-th="d"]{box-shadow:0 0 0 3px var(--c-tchak)}
 .an-weeks th{font-weight:700;opacity:.8}
 .an-up{color:#c0392b}.an-ok{color:#1e8e4e}
 .an-list{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.5}
+.rt-sl{display:flex;align-items:center;gap:10px;margin:6px 0;flex-wrap:wrap}
+.rt-sl label{flex:1 1 180px}
+.rt-sl input{flex:2 1 200px;accent-color:var(--accent,#e8643c)}
+.rt-sl b{min-width:64px;text-align:right;font-family:var(--f-mono)}
+.rt-try{margin:8px 0}
+.rt-tap{margin:8px auto;height:110px}
+.cb-g b.rt-p{background:var(--accent,#e8643c)}
