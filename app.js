@@ -483,8 +483,22 @@ function sanitizeGrooves(arr){
 }
 /* Jeux : la partition d'une partie, tirée d'un rythme. Ce que le joueur frappe ne sort que s'il le
    frappe ; le reste (accompagnement) et le clic sont joués par l'appli. */
+/* Couloirs : 4 couloirs (écran, deux pouces), ou un couloir par fût (vraie batterie). Les trois premiers
+   restent grosse caisse, caisse claire, charley : les niveaux « peu » et « moyen » s'appuient dessus. */
+const GM_C4=[{ids:['poum']},{ids:['tchak']},{ids:['tss','tchaa','ding']},{ids:['tim','doum','toum','psch','pchi']}];
+const GM_C8=[{ids:['poum']},{ids:['tchak']},{ids:['tss','tchaa']},{ids:['tim']},{ids:['doum']},{ids:['toum']},{ids:['psch','pchi']},{ids:['ding']}];
+const GM_LANES_MODES={auto:'Auto',quatre:'4 couloirs',tous:'Un par fût'};
+const GM_LANES_HINT={auto:'Un couloir par fût quand ta batterie électronique est branchée, sinon 4 couloirs.',quatre:'Grosse caisse, caisse claire, charley et cymbales, toms et crash.',tous:'8 couloirs, comme ta batterie : grosse caisse, caisse claire, charley, 3 toms, crash, ride. Au clavier : S D F G H J K L.'};
+/* pendant une partie, on garde le nombre de couloirs du départ (une batterie branchée en cours de route ne change rien) */
+function gmWide(){
+  let g=null;try{g=gm;}catch(e){}
+  if(g&&g.on&&g.wideLast!=null)return g.wideLast;
+  const m=(g&&g.lanesMode)||'auto';let w=m==='tous';
+  if(m==='auto'){try{w=midiInputs().length>0;}catch(e){w=false;}}
+  if(g)g.wideLast=w;return w;
+}
 const GM_LANES={
-  couloirs:[{ids:['poum']},{ids:['tchak']},{ids:['tss','tchaa','ding']},{ids:['tim','doum','toum','psch','pchi']}],
+  get couloirs(){return gmWide()?GM_C8:GM_C4;},
   rebonds:[{ids:['poum']},{ids:['tchak']}],
   orbite:[{ids:[]}],
   ecoute:[{ids:['poum']},{ids:['tchak']}],
@@ -4011,7 +4025,8 @@ const GM_INFO={
   /* pas dans la liste des jeux : on y entre par « Jouer en VR » */
   vr:{name:'Batterie VR',txt:'Une batterie en 3D : les notes arrivent vers chaque pad, frappe-les avec les baguettes au bon moment.'}
 };
-const GM_KEYS={couloirs:{d:0,f:1,j:2,k:3},rebonds:{f:0,j:1,arrowleft:0,arrowright:1},orbite:{' ':0,enter:0,f:0,j:0},ecoute:{f:0,j:1,arrowleft:0,arrowright:1},vr:{b:0,f:1,d:2,h:6,j:3,k:4,l:5}};
+const GM_K4={d:0,f:1,j:2,k:3},GM_K8={s:0,d:1,f:2,g:3,h:4,j:5,k:6,l:7};
+const GM_KEYS={get couloirs(){return gmWide()?GM_K8:GM_K4;},rebonds:{f:0,j:1,arrowleft:0,arrowright:1},orbite:{' ':0,enter:0,f:0,j:0},ecoute:{f:0,j:1,arrowleft:0,arrowright:1},vr:{b:0,f:1,d:2,h:6,j:3,k:4,l:5}};
 const GM_CLICK={coupe:'Se coupe',toujours:'Toujours là'};
 const GM_CLICK_HINT={coupe:'Dès la 4e manche, le clic se tait sur la fin du second passage, puis sur tout ce passage à partir de la 7e.',toujours:'Le clic reste sur toutes les mesures : pour apprendre les motifs.'};
 /* Écoute puis rejoue : trois aides, choisies au premier lancement puis gardées. */
@@ -4078,7 +4093,7 @@ const GM_THIN_SENS={tot:{n:3,l:'Vite'},normal:{n:4,l:'Normal'},tard:{n:5,l:'Tard
 /* Ralentir : sur les w derniers coups, m ratés font perdre 10 % de vitesse ; ok justes sur w les rendent */
 const GM_SLOW_SENS={tot:{w:6,m:4,ok:8,l:'Vite'},normal:{w:8,m:5,ok:7,l:'Normal'},tard:{w:8,m:6,ok:6,l:'Tard'}};
 const GM_THIN_MAX={1:'Un peu',2:'Moyen',3:'Beaucoup'};
-const gm={on:false,midi:false,words:'oui',popAt:'pads',ambi:'rien',thin:false,thinSens:'normal',slowSens:'normal',thinMax:2,thinVer:0,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,two:false,sx2:0,vx2:0,tA:-9,tB:-9,
+const gm={on:false,midi:false,lanesMode:'auto',words:'oui',popAt:'pads',ambi:'rien',thin:false,thinSens:'normal',slowSens:'normal',thinMax:2,thinVer:0,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,two:false,sx2:0,vx2:0,tA:-9,tB:-9,
   songs:[],song:null,src:null,curBpm:90,count:[],busy:false,chart:null,t0:0,bi:0,cli:0,timer:0,raf:0,sc:null,gauge:1,flash:[],bursts:[],pops:[],nextMiss:0,ended:false,w:0,h:0,dpr:1,col:{}};
 try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(GM_INFO[o.game]&&o.game!=='vr')gm.game=o.game;
@@ -4086,6 +4101,7 @@ try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(GM_LEVELS[o.lvl])gm.lvl=o.lvl;
   if(GM_CTL[o.ctl])gm.ctl=o.ctl;
   if(GM_TOL[o.tol])gm.tol=o.tol;
+  if(GM_LANES_MODES[o.lanesMode])gm.lanesMode=o.lanesMode;
   if(GM_CLICK[o.click])gm.click=o.click;
   gm.slow=o.slow===true;
   gm.hhOn=o.hhOn===true;
@@ -4103,7 +4119,7 @@ try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
   if(GM_MISS_SND[o.missSnd])gm.missSnd=o.missSnd;
   gm.mixOn=o.mixOn===true;
 }}catch(e){}
-function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,two:gm.two,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin,thinSens:gm.thinSens,slowSens:gm.slowSens,thinMax:gm.thinMax,missSnd:gm.missSnd,mixOn:gm.mixOn}));}catch(e){}}
+function gmSave(){try{localStorage.setItem(GM_KEY,JSON.stringify({game:gm.vr?gm.vrPrev:gm.game,lanesMode:gm.lanesMode,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,ctl:gm.ctl,tol:gm.tol,click:gm.click,slow:gm.slow,echoSong:gm.echoSong,hhOn:gm.hhOn,two:gm.two,eLen:gm.eLen,words:gm.words,popAt:gm.popAt,ambi:gm.ambi,thin:gm.thin,thinSens:gm.thinSens,slowSens:gm.slowSens,thinMax:gm.thinMax,missSnd:gm.missSnd,mixOn:gm.mixOn}));}catch(e){}}
 /* Reprise : par jeu, rythme ou chant, et nombre de notes. Le score d'alors est gardé avec le point de
    contrôle, et la mesure compte en numéro plutôt qu'en secondes pour survivre à un changement de tempo. */
 const GM_CK_KEY='poumtchak.jeux.reprises';
@@ -4200,7 +4216,7 @@ const gmBallX=(k,now)=>{
   if(k===0)return now-gm.tA>1.5&&now-gm.tB<=1.5?gm.sx2:gm.sx;
   return now-gm.tB>1.5?gm.sx:gm.sx2;
 };
-const gmKey=()=>gm.game+'|'+gm.rh+'|'+gm.lvl+'|'+gm.tol+(gmSteers()?'|'+gm.ctl+(gmTwo()?'|2':''):'');
+const gmKey=()=>gm.game+(gm.game==='couloirs'&&gmWide()?'8':'')+'|'+gm.rh+'|'+gm.lvl+'|'+gm.tol+(gmSteers()?'|'+gm.ctl+(gmTwo()?'|2':''):'');
 const gmMyGroove=()=>state.bars.some(g=>DRUMS.some(d=>g[d.id].some(v=>v)));
 /* un groove enregistré, choisi dans Jeux ou le casque par son nom : 'grv:<nom>' */
 const gmGrv=id=>typeof id==='string'&&id.indexOf('grv:')===0?(grooves||[]).find(g=>g.n===id.slice(4))||null:null;
@@ -4325,6 +4341,10 @@ function gmRender(){
   const tl=$('#gmTol');tl.textContent='';
   Object.entries(GM_TOL).forEach(([id,t])=>{const b=el('button',null,t.label);b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(gm.tol===id));tl.appendChild(b);});
   $('#gmTolHint').textContent=GM_TOL_HINT[gm.tol];
+  const lm=$('#gmLanes');lm.textContent='';
+  Object.entries(GM_LANES_MODES).forEach(([id,t])=>{const b=el('button',null,t);b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(gm.lanesMode===id));lm.appendChild(b);});
+  $('#gmLanesHint').textContent=GM_LANES_HINT[gm.lanesMode]+(gm.lanesMode==='auto'?(gmWide()?' Batterie branchée : 8 couloirs.':' Pas de batterie : 4 couloirs.'):'');
+  $('#gmLanesRow').hidden=gm.game!=='couloirs';
   $('#gmCtlRow').hidden=gm.game!=='rebonds';
   const ctl=$('#gmCtl');ctl.textContent='';
   Object.entries(GM_CTL).forEach(([id,label])=>{const b=el('button',null,label);b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(gm.ctl===id));ctl.appendChild(b);});
@@ -4383,6 +4403,7 @@ $('#gmPlEdit').addEventListener('click',()=>plsEdit(gm.plSel));
 $('#gmPlGo').addEventListener('click',()=>{if(plsStart(gm.plSel)){gmRender();gmLaunch(null);}});
 $('#gmLv').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;gm.lvl=b.dataset.v;gmSave();gmRender();});
 [['#gmThinS','thinSens'],['#gmThinM','thinMax']].forEach(([q,k])=>$(q).addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;gm[k]=k==='thinMax'?+b.dataset.v:b.dataset.v;gmSave();gmRender();}));
+$('#gmLanes').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;gm.lanesMode=b.dataset.v;gmSave();gmRender();});
 $('#gmTol').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;gm.tol=b.dataset.v;gmSave();gmRender();});
 $('#gmTwoBtn').addEventListener('click',()=>{gm.two=!gm.two;gmSave();gmRender();});
 $('#gmHHBtn').addEventListener('click',()=>{gm.hhOn=!gm.hhOn;gmSave();gmRender();});
