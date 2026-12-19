@@ -4101,9 +4101,9 @@ try{const o=JSON.parse(localStorage.getItem(LP_KEY)||'null');if(o){
 }}catch(e){}
 /* La tolérance règle la jauge d'erreurs, pas le nombre de notes : n coups ratés de suite la vident ;
    chaque coup juste en rend rec fois la perte d'un raté ; win élargit ou resserre la fenêtre de frappe. */
-const GM_TOL={indulgent:{label:'Indulgent',n:14,rec:0.5,win:1.25},normal:{label:'Normal',n:8,rec:0.35,win:1},strict:{label:'Strict',n:5,rec:0.25,win:0.85},sansechec:{label:'Sans échec',n:8,rec:0.35,win:1.15}};
+const GM_TOL={indulgent:{label:'Indulgent',n:20,rec:0.6,win:1.3,noExtra:true},normal:{label:'Normal',n:8,rec:0.35,win:1},strict:{label:'Strict',n:5,rec:0.25,win:0.85},sansechec:{label:'Sans échec',n:8,rec:0.35,win:1.15}};
 const GM_TOL_HINT={
-  indulgent:'Indulgent : 14 coups ratés de suite vident la jauge, et elle remonte vite quand tu joues juste.',
+  indulgent:'Indulgent : il faut 20 coups ratés de suite pour vider la jauge, les coups en trop ne comptent pas, et elle remonte vite quand tu joues juste.',
   normal:'Normal : 8 coups ratés de suite vident la jauge.',
   strict:'Strict : 5 coups ratés de suite vident la jauge, et elle remonte lentement.',
   sansechec:'Sans échec : la partie va toujours jusqu\'au bout. Dans Rebonds, quand tu rates, la balle tombe au ralenti puis repart.'};
@@ -4364,7 +4364,7 @@ function gmRender(){
   const lv=$('#gmLv');lv.textContent='';
   Object.entries(GM_LEVELS).forEach(([id,label])=>{const b=el('button',null,label);b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(gm.lvl===id));lv.appendChild(b);});
   $('#gmBpm').textContent=gm.bpm+' BPM';
-  [['#gmSlowS',GM_SLOW_SENS,'slowSens',t=>t.l],['#gmThinS',GM_THIN_SENS,'thinSens',t=>t.l],['#gmThinM',GM_THIN_MAX,'thinMax',t=>t]].forEach(([q,M,k,lab])=>{const w=$(q);w.textContent='';Object.entries(M).forEach(([id,t])=>{const b=el('button',null,lab(t));b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(String(gm[k])===id));w.appendChild(b);});});
+  [['#gmSlowS',GM_SLOW_SENS,'slowSens',t=>t.l],['#gmThinS',GM_THIN_SENS,'thinSens',t=>t.l],['#gmThinM',GM_THIN_MAX,'thinMax',t=>t]].forEach(([q,M,k,lab])=>{const w=$(q);w.textContent='';Object.entries(M).forEach(([id,t])=>{const b=el('button','chip',lab(t));b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(String(gm[k])===id));w.appendChild(b);});});
   const tl=$('#gmTol');tl.textContent='';
   Object.entries(GM_TOL).forEach(([id,t])=>{const b=el('button',null,t.label);b.type='button';b.dataset.v=id;b.setAttribute('aria-pressed',String(gm.tol===id));tl.appendChild(b);});
   $('#gmTolHint').textContent=GM_TOL_HINT[gm.tol];
@@ -5171,7 +5171,7 @@ function gmGaugeMove(kind){
   gmAdapt(kind);
   if(gm.loop||gmNoFail())return; /* une boucle, ou le mode sans échec, ne s'arrête pas tout seul */
   const t=GM_TOL[gm.tol],loss=1/(t.n*(gm.chart.kind==='echo'?3:1));
-  gmGaugeSet(gm.gauge+{perfect:t.rec*loss,good:t.rec*loss,approx:t.rec*loss*0.4,miss:-loss,extra:-loss*0.5}[kind]);
+  gmGaugeSet(gm.gauge+{perfect:t.rec*loss,good:t.rec*loss,approx:t.rec*loss*0.4,miss:-loss,extra:t.noExtra?0:-loss*0.5}[kind]);
   if(gm.gauge<=0&&!gm.ended){gm.ended=true;gm.fallAt=gmNow();setTimeout(()=>gmFinish(true),700);}
 }
 /* Une frappe : `lane` = colonne ou côté, `at` = l'instant sur l'horloge de la partie. */
@@ -5373,6 +5373,8 @@ function gmMidi(e){
   const [st,note,vel]=e.data;
   if((st&0xf0)!==0x90||!vel)return;
   const id=GM_DRUM[note];if(!id)return;
+  /* la pédale du charley (44) envoie un « coup » à chaque mouvement du pied : en partie, il ne compte pas comme un coup en trop */
+  if(note===44&&!gm.hh.length)return;
   let t=ctx.currentTime;
   try{const o=ctx.getOutputTimestamp&&ctx.getOutputTimestamp();if(o&&o.performanceTime)t=o.contextTime+(e.timeStamp-o.performanceTime)/1000;else t=ctx.currentTime-(performance.now()-e.timeStamp)/1000;}catch(err){}
   if(gm.hh.length&&(id==='tss'||id==='tchaa')){gmHHHit(gmToGame(t-midiLatency()));return;}
