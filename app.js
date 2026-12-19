@@ -1801,10 +1801,24 @@ $('#kvSetBtn').addEventListener('click',()=>{
   p.hidden=!open;$('#kvSetBtn').setAttribute('aria-expanded',String(open));
 });
 function showOff(){$('#offVal').textContent=(state.kvl.off>0?'+':'')+state.kvl.off+' ms';}
-function setOff(v){state.kvl.off=Math.max(-200,Math.min(400,Math.round(v)));showOff();save();if(typeof gmOffShow==='function')gmOffShow();}
-function gmOffShow(){const v=$('#gmOffVal');if(v)v.textContent=(state.kvl.off>0?'+':'')+state.kvl.off+' ms';}
-$('#gmOffDown').addEventListener('click',()=>setOff(state.kvl.off-10));
-$('#gmOffUp').addEventListener('click',()=>setOff(state.kvl.off+10));
+function setOff(v){state.kvl.off=Math.max(-200,Math.min(400,Math.round(v)));showOff();save();offShowAll();}
+/* Dans les jeux, avec la batterie branchée, les coups sont jugés avec le retard de la batterie (midiOff) :
+   le réglage − / + et la correction du bilan doivent donc changer celui-là, pas celui de l'écran. */
+const gmOffKey=()=>{try{return gm.midi&&midiInputs().length?'midiOff':'off';}catch(e){return 'off';}};
+function setMidiOff(v){state.kvl.midiOff=Math.max(-200,Math.min(500,Math.round(v)));save();offShowAll();}
+function gmOffSet(v){if(gmOffKey()==='midiOff')setMidiOff(v);else setOff(v);}
+const gmOffCur=()=>state.kvl[gmOffKey()]||0;
+const msTxt=v=>(v>0?'+':'')+v+' ms';
+function gmOffShow(){const v=$('#gmOffVal');if(v)v.textContent=msTxt(gmOffCur());}
+function offShowAll(){
+  gmOffShow();
+  const m=$('#rtMidi'),s=$('#rtScreen');
+  if(m){m.value=state.kvl.midiOff||0;$('#rtMidiVal').textContent=msTxt(state.kvl.midiOff||0);}
+  if(s){s.value=state.kvl.off||0;$('#rtScreenVal').textContent=msTxt(state.kvl.off||0);}
+  if(typeof rt!=='undefined'&&rt)rtDraw();
+}
+$('#gmOffDown').addEventListener('click',()=>gmOffSet(gmOffCur()-10));
+$('#gmOffUp').addEventListener('click',()=>gmOffSet(gmOffCur()+10));
 $('#gmOffCal').addEventListener('click',()=>cbOpen('screen',null));
 gmOffShow();
 $('#offDown').addEventListener('click',()=>setOff(state.kvl.off-10));
@@ -2200,7 +2214,7 @@ function midiMsg(e){
   if(!state.playing)midiTempo(t);
   judge(id,t-midiLatency());
 }
-function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);}
+function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);}
 /* le relais de la batterie (voir plus bas, « Relais de la batterie ») : déclaré ici, avant tout usage */
 const RL_SHARE='poumtchak.relais.partage',RL_CODE='poumtchak.relais.code',RL_PRE='poumtchak-relais-';
 const rl={role:null,peer:null,conn:null,code:'',input:{name:'Batterie de l\'ordinateur (relais)',onmidimessage:null},retry:0,n:0};
@@ -5917,10 +5931,10 @@ function gmFinish(fell){
     (offs.length>=8?' '+gmTiming(offs)+'.':'')+gmLaneTip(sc)+
     (slowed?' Ralenti jusqu\'à '+Math.round(gm.minRate*100)+' % : record à part.':'')+(gm.hhSc&&gm.hhSc.n?' Charley : '+Math.round(100*gm.hhSc.ok/(gm.hhSc.n+gm.hhSc.x))+' % de coups justes.':'')+(gm.ckFrom?' Partie reprise à la '+gm.ckFrom+'.':'')+lvMsg+'</p></div>';
   h+='<div class="row pr-btns">'+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(plP?'<button type="button" class="btn ghost" id="gmResPrev">Chant précédent : '+plsEsc(plsTitle(plP))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button></div>';
-  const fixMs=offs.length>=8&&!gm.midi&&Math.abs(med)>=30&&Math.abs(med)<=200?Math.round(med/5)*5:0;
+  const fixMs=offs.length>=8&&Math.abs(med)>=30&&Math.abs(med)<=200?Math.round(med/5)*5:0;
   if(fixMs)h=h.replace('<div class="row pr-btns">','<div class="row pr-btns"><button type="button" class="btn" id="gmResFix">Corriger le décalage ('+(fixMs<0?'−':'+')+Math.abs(fixMs)+' ms)</button>');
   sheetOpen(h);
-  if(fixMs)$('#gmResFix').addEventListener('click',()=>{setOff(state.kvl.off+fixMs);gmOffShow();$('#gmResFix').textContent='Décalage corrigé : rejoue pour voir';$('#gmResFix').disabled=true;});
+  if(fixMs)$('#gmResFix').addEventListener('click',()=>{gmOffSet(gmOffCur()+fixMs);$('#gmResFix').textContent='Décalage corrigé : rejoue pour voir';$('#gmResFix').disabled=true;});
   if(!fell)gmConfetti(before&&sc.pts>before?Math.max(stars,2):stars);
   if(!fell&&stars>=2)gmCheer(stars>=3?2:1);
   if(!fell&&n)serAdd(5+5*stars);
@@ -6866,7 +6880,7 @@ function cbMidi(e){
 const cbMed=a=>{const b=a.slice().sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2;};
 function cbSet(src,ms){
   if(src==='screen')setOff(ms);
-  else{state.kvl[src==='midi'?'midiOff':'micOff']=Math.max(-200,Math.min(500,Math.round(ms)));save();}
+  else{state.kvl[src==='midi'?'midiOff':'micOff']=Math.max(-200,Math.min(500,Math.round(ms)));save();offShowAll();}
 }
 /* Les 5 derniers calages comptent, par entrée, tant que le son sort au même endroit : changer
    d'écouteurs change le délai, et les anciennes mesures ne valent plus. */
@@ -6941,6 +6955,73 @@ window.__cb=()=>({on:cb.on,clicks:cb.clicks.slice(),now:ctx?ctx.currentTime-outL
 $('#offCal').addEventListener('click',()=>cbOpen(kvSrc(),null));
 $('#mnCal').addEventListener('click',()=>{if(mn.on)mnStop();cbOpen(mnSrc(),null);});
 $('#rgCal').addEventListener('click',()=>{if(mn.on)mnStop();cbOpen(midiInputs().length?'midi':'screen',null);});
+/* Réglage fin du retard : deux curseurs (batterie, écran) et un essai sur des clics.
+   Chaque coup est gardé brut ; le curseur ne fait que le redécaler, donc les points bougent en direct. */
+const RT_BPM=80,RT_N=24;
+var rt={on:false,t0:0,clicks:[],hits:[],raf:0,end:0};
+function rtStop(){rt.on=false;cancelAnimationFrame(rt.raf);$('#rtGo').textContent='Essayer';}
+function rtStart(){
+  if(!ensureAudio())return;
+  if(cb.on||gm.on)return;
+  rt.on=true;rt.hits=[];rt.clicks=[];
+  const iv=60/RT_BPM;rt.t0=ctx.currentTime+0.4;
+  for(let k=0;k<RT_N;k++){const t=rt.t0+k*iv;rt.clicks.push(t);clickSound(t,k%4===0);}
+  rt.end=rt.clicks[RT_N-1]+0.5;
+  $('#rtTry').hidden=false;$('#rtGo').textContent='Arrêter';
+  $('#rtDo').textContent=(midiInputs().length&&gm.midi?'Frappe sur ta batterie':'Tape sur le rond ou la barre d\'espace')+' en même temps que chaque clic.';
+  rtDraw();
+  const tick=()=>{if(!rt.on)return;if(ctx.currentTime>rt.end){rtStop();rtDraw(true);return;}rt.raf=requestAnimationFrame(tick);};
+  rt.raf=requestAnimationFrame(tick);
+}
+function rtAdd(src,raw){
+  if(!rt.on)return;
+  let bd=1e9;rt.clicks.forEach(t=>{const d=raw-t;if(Math.abs(d)<Math.abs(bd))bd=d;});
+  if(Math.abs(bd)>0.45)return;
+  rt.hits.push({src,raw});rt.hits=rt.hits.slice(-16);rtDraw();
+}
+/* l'écart d'un coup avec le clic le plus proche, une fois le réglage actuel appliqué (ms) */
+function rtDev(h){
+  const off=(h.src==='midi'?state.kvl.midiOff:state.kvl.off)||0,at=h.raw-off/1000;
+  let bd=1e9;rt.clicks.forEach(t=>{const d=at-t;if(Math.abs(d)<Math.abs(bd))bd=d;});
+  return bd*1000;
+}
+function rtDraw(done){
+  const g=$('#rtG');if(!g)return;
+  g.querySelectorAll('b').forEach(b=>b.remove());
+  const ds=rt.hits.map(rtDev);
+  ds.forEach(d=>{const b=document.createElement('b');b.className='rt-p';b.style.left=(50+Math.max(-48,Math.min(48,d/4)))+'%';g.appendChild(b);});
+  const r=$('#rtRes');if(!r)return;
+  if(ds.length<4){r.textContent=done?'Pas assez de coups : appuie sur « Essayer » et frappe avec les clics.':'';return;}
+  const m=Math.round(cbMed(ds)),src=rt.hits[rt.hits.length-1].src,which=src==='midi'?'« Avec ma batterie branchée »':'« À l\'écran ou au clavier »';
+  r.textContent=Math.abs(m)<=15?'Tes coups tombent au milieu (écart '+msTxt(m)+') : c\'est bien réglé.':
+    m>0?'Tes coups sont comptés en retard de '+m+' ms : pousse le curseur '+which+' vers la droite (+'+m+' ms environ).':
+    'Tes coups sont comptés en avance de '+(-m)+' ms : pousse le curseur '+which+' vers la gauche ('+m+' ms environ).';
+}
+function rtMidi(e){
+  const [st,note,vel]=e.data;
+  if((st&0xf0)!==0x90||!vel||!GM_DRUM[note])return;
+  let t=ctx.currentTime;
+  try{const o=ctx.getOutputTimestamp&&ctx.getOutputTimestamp();if(o&&o.performanceTime)t=o.contextTime+(e.timeStamp-o.performanceTime)/1000;else t=ctx.currentTime-(performance.now()-e.timeStamp)/1000;}catch(err){}
+  rtAdd('midi',t-outLat());
+}
+function rtScreenTap(e){
+  if(!rt.on||!ctx)return;
+  const lag=e&&e.timeStamp>0?performance.now()-e.timeStamp:0;
+  const tap=$('#rtTap');tap.classList.add('hit');setTimeout(()=>tap.classList.remove('hit'),90);
+  rtAdd('screen',ctx.currentTime-(lag>=0&&lag<150?lag/1000:0)-outLat());
+}
+$('#rtGo').addEventListener('click',()=>{if(rt.on)rtStop();else rtStart();});
+$('#rtTap').addEventListener('pointerdown',e=>{e.preventDefault();rtScreenTap(e);});
+$('#rtTap').addEventListener('click',e=>{if(e.detail===0)rtScreenTap(e);});
+document.addEventListener('keydown',e=>{
+  if(!rt.on||e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key===' '||e.key==='Enter'){if(e.target&&e.target.closest&&e.target.closest('#rtGo'))return;e.preventDefault();e.stopImmediatePropagation();rtScreenTap(e);}
+},true);
+$('#rtMidi').addEventListener('input',e=>setMidiOff(+e.target.value));
+$('#rtScreen').addEventListener('input',e=>setOff(+e.target.value));
+offShowAll();
+window.__rt=()=>({on:rt.on,clicks:rt.clicks.slice(),hits:rt.hits.length,devs:rt.hits.map(rtDev)});
+window.__rtAdd=(src,raw)=>rtAdd(src,raw);
 $('#play').addEventListener('click',()=>{
   if(kvOpen&&state.kvl.mode==='ecrit'){$('#ecGo').click();return;}
   if(state.tab==='mains'){if(mn.on)mnStop();else withCalib(mnSrc(),mnPlay);return;}
