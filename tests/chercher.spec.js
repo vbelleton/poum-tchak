@@ -33,6 +33,21 @@ test('synonymes, accents et petites fautes', async ({ page }) => {
   expect(await s('xyzzy')).toEqual([]);
 });
 
+test('questions en phrase, familles de mots, Réglages', async ({ page }) => {
+  const s = (q) => page.evaluate((q) => window.__fs.search(q).map((x) => x.t), q);
+  expect((await s('casque bluetooth'))).toContain('Régler le retard du son');
+  expect((await s('comment je règle le retard du son'))[0]).toBe('Régler le retard du son');
+  expect(await s('caler')).toContain('Régler le retard du son');
+  expect(await s('pédale')).toContain('Ma batterie électronique');
+  expect(await s('relais')).toContain('Partager ma batterie (casque VR)');
+  expect(await s('partition')).toContain('Mes chants');
+  expect((await s('charley'))).not.toContain('Importer des chants');
+  // le bouton est aussi dans Réglages
+  await rubrique(page, 'Réglages');
+  await page.locator('#rgCal').click();
+  await expect(page.locator('#calib')).toBeVisible();
+});
+
 test('accueil : la barre « Je cherche » ; Échap ferme', async ({ page }) => {
   await rubrique(page, 'Accueil');
   await page.locator('#acFind').click();
