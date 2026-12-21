@@ -5687,12 +5687,15 @@ function gmExoNotes(cx,bar,x0,w,yMid,beatDur,now){
   const hx=gap*0.42,hy=gap*0.32;
   bar.G.forEach(g=>{const x=X(g.t),st=gmExoState(g,now),col=gmExoCol(st,st==='past'?'#8A93A3':'#EEF1F6');
     cx.strokeStyle=col;cx.fillStyle=col;cx.lineWidth=2.4;let lo=-99;
-    g.ids.forEach(id=>{const [p,k]=GM_STAFF[id]||[5],y=Y(p);lo=Math.max(lo,y);
+    g.ids.forEach(id=>{const [p,k]=GM_STAFF[id]||[5],y=Y(p),hc=gm.col[id]||col;lo=Math.max(lo,y);
+      cx.strokeStyle=hc;cx.fillStyle=hc;cx.globalAlpha=st==='past'?0.5:1;
       if(p>=10){cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x-hx*1.8,Y(10));cx.lineTo(x+hx*1.8,Y(10));cx.stroke();cx.lineWidth=2.4;}
-      if(k){cx.beginPath();cx.moveTo(x-hx,y-hx);cx.lineTo(x+hx,y+hx);cx.moveTo(x+hx,y-hx);cx.lineTo(x-hx,y+hx);cx.stroke();
+      if(k){cx.lineWidth=3.4;cx.beginPath();cx.moveTo(x-hx,y-hx);cx.lineTo(x+hx,y+hx);cx.moveTo(x+hx,y-hx);cx.lineTo(x-hx,y+hx);cx.stroke();
         if(k==='o'){cx.lineWidth=1.6;cx.beginPath();cx.arc(x,Y(11.4),gap*0.28,0,Math.PI*2);cx.stroke();cx.lineWidth=2.4;}}
-      else{cx.beginPath();cx.ellipse(x,y,hx*1.15,hy*1.15,-0.35,0,Math.PI*2);cx.fill();}
+      else{cx.beginPath();cx.ellipse(x,y,hx*1.25,hy*1.25,-0.35,0,Math.PI*2);cx.fill();}
+      cx.globalAlpha=1;
     });
+    cx.strokeStyle=col;cx.fillStyle=col;cx.lineWidth=2.4;
     g.sx=x+hx;cx.beginPath();cx.moveTo(g.sx,lo-1);cx.lineTo(g.sx,yBeam);cx.stroke();g.col=col;
   });
   /* croches : une barre, doubles croches : deux, regroupées par temps ; seule : crochet */
