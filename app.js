@@ -5676,24 +5676,38 @@ function gmExoGrid(cx,x0,w,y0,y1,bar,now,beats){
   const p=Math.max(0,Math.min(1,(now-bar.t0)/d)),x=x0+w*p;
   cx.strokeStyle='#F2BB4A';cx.lineWidth=4;cx.globalAlpha=now<bar.t0?0.3:1;cx.beginPath();cx.moveTo(x,y0);cx.lineTo(x,y1);cx.stroke();cx.globalAlpha=1;
 }
-/* rythme noté : tête de note, hampe, une barre par croche, deux par double croche, groupées par temps */
-function gmExoNotes(cx,bar,x0,w,y,beatDur){
-  const d=bar.t1-bar.t0,X=t=>x0+w*(t-bar.t0)/d,stem=34;
-  cx.strokeStyle='#EEF1F6';cx.fillStyle='#EEF1F6';cx.lineWidth=2.4;
+/* portée de batterie : 5 lignes, chaque fût à sa hauteur (0 = ligne du bas, 1 = 1er interligne…), croix pour les cymbales */
+const GM_STAFF={poum:[1],toum:[3],tchak:[5],doum:[6],tim:[7],ding:[8,'x'],tss:[9,'x'],tchaa:[9,'o'],psch:[10,'x'],pchi:[-1,'x']};
+function gmExoNotes(cx,bar,x0,w,yMid,beatDur,now){
+  const d=bar.t1-bar.t0,X=t=>x0+w*(t-bar.t0)/d,gap=Math.max(12,Math.min(22,gm.h*0.03)),yB=yMid+2*gap,Y=p=>yB-p*gap/2,yBeam=yMid-2*gap-3.2*gap;
+  cx.strokeStyle='rgba(201,209,222,.55)';cx.lineWidth=1.5;
+  for(let k=0;k<5;k++){cx.beginPath();cx.moveTo(x0-34,yB-k*gap);cx.lineTo(x0+w,yB-k*gap);cx.stroke();}
+  /* clé de percussion : deux barres épaisses */
+  cx.fillStyle='rgba(201,209,222,.8)';cx.fillRect(x0-28,Y(6),5,gap*2);cx.fillRect(x0-20,Y(6),5,gap*2);
+  const hx=gap*0.42,hy=gap*0.32;
+  bar.G.forEach(g=>{const x=X(g.t),st=gmExoState(g,now),col=gmExoCol(st,st==='past'?'#8A93A3':'#EEF1F6');
+    cx.strokeStyle=col;cx.fillStyle=col;cx.lineWidth=2.4;let lo=-99;
+    g.ids.forEach(id=>{const [p,k]=GM_STAFF[id]||[5],y=Y(p);lo=Math.max(lo,y);
+      if(p>=10){cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x-hx*1.8,Y(10));cx.lineTo(x+hx*1.8,Y(10));cx.stroke();cx.lineWidth=2.4;}
+      if(k){cx.beginPath();cx.moveTo(x-hx,y-hx);cx.lineTo(x+hx,y+hx);cx.moveTo(x+hx,y-hx);cx.lineTo(x-hx,y+hx);cx.stroke();
+        if(k==='o'){cx.lineWidth=1.6;cx.beginPath();cx.arc(x,Y(11.4),gap*0.28,0,Math.PI*2);cx.stroke();cx.lineWidth=2.4;}}
+      else{cx.beginPath();cx.ellipse(x,y,hx*1.15,hy*1.15,-0.35,0,Math.PI*2);cx.fill();}
+    });
+    g.sx=x+hx;cx.beginPath();cx.moveTo(g.sx,lo-1);cx.lineTo(g.sx,yBeam);cx.stroke();g.col=col;
+  });
+  /* croches : une barre, doubles croches : deux, regroupées par temps ; seule : crochet */
   const beams=g=>g.dur>=beatDur*0.95?0:g.dur>=beatDur*0.45?1:2;
-  bar.G.forEach(g=>{const x=X(g.t);cx.beginPath();cx.ellipse(x,y,7.5,5.5,-0.35,0,Math.PI*2);cx.fill();cx.beginPath();cx.moveTo(x+6.5,y-2);cx.lineTo(x+6.5,y-stem);cx.stroke();});
-  /* les barres relient les coups d'un même temps */
   const byBeat={};bar.G.forEach(g=>{const k=Math.floor((g.t-bar.t0)/beatDur+1e-3);(byBeat[k]=byBeat[k]||[]).push(g);});
   Object.values(byBeat).forEach(L=>{
-    L.forEach((g,i)=>{const nb=beams(g),x=X(g.t)+6.5;for(let k=0;k<nb;k++){const yy=y-stem+k*7;
-      if(L.length>1){const j=i<L.length-1?i+1:i-1,x2=X(L[j].t)+6.5;const xa=Math.min(x,x2),xb=Math.max(x,x2);
-        if(i<L.length-1||nb>beams(L[i-1]))cx.fillRect(i<L.length-1?x:Math.max(xa,x-12),yy,i<L.length-1?x2-x:12,4.5);}
+    L.forEach((g,i)=>{const nb=beams(g),x=g.sx;cx.fillStyle=g.col;cx.strokeStyle=g.col;for(let k=0;k<nb;k++){const yy=yBeam+k*7;
+      if(L.length>1){const j=i<L.length-1?i+1:i-1,x2=L[j].sx;
+        if(i<L.length-1)cx.fillRect(x,yy,x2-x,4.5);else if(nb>beams(L[i-1]))cx.fillRect(x-12,yy,12,4.5);}
       else{cx.beginPath();cx.moveTo(x,yy);cx.quadraticCurveTo(x+12,yy+8,x+9,yy+20);cx.stroke();}}});
   });
 }
 function gmExoPartition(cx,now,bar,next,W,H,beats,beatDur){
-  const x0=90,w=W-180,yW=H*0.38,d=bar.t1-bar.t0,X=t=>x0+w*(t-bar.t0)/d;
-  gmExoGrid(cx,x0,w,H*0.16,H*0.68,bar,now,beats);
+  const x0=90,w=W-180,yW=gm.exoNotes!=='non'?H*0.30:H*0.40,d=bar.t1-bar.t0,X=t=>x0+w*(t-bar.t0)/d;
+  gmExoGrid(cx,x0,w,H*0.16,H*0.72,bar,now,beats);
   /* chaque mot tient dans sa place : la moitié de l'écart avec ses voisins, de chaque côté */
   const room=(L,X0,ww,t0,dd)=>L.map((g,i)=>{const x=X0+ww*(g.t-t0)/dd,a=i?x-(X0+ww*(L[i-1].t-t0)/dd):2*x-20,b=i<L.length-1?(X0+ww*(L[i+1].t-t0)/dd)-x:2*(W-x)-20;return Math.min(a,b);});
   const fit=(L,rm,max,font)=>{let f=max;L.forEach((g,i)=>{cx.font=font(max);const tw=cx.measureText(g.word).width;if(tw>0)f=Math.min(f,max*rm[i]*0.9/tw);});return f;};
@@ -5707,7 +5721,7 @@ function gmExoPartition(cx,now,bar,next,W,H,beats,beatDur){
     cx.fillText(g.word,X(g.t),yW);
     if(isN){cx.fillStyle='#F2BB4A';cx.beginPath();cx.arc(X(g.t),yW+fs*0.72,6,0,Math.PI*2);cx.fill();}
   });
-  if(gm.exoNotes!=='non')gmExoNotes(cx,bar,x0-6.5,w,H*0.60,beatDur);
+  if(gm.exoNotes!=='non')gmExoNotes(cx,bar,x0,w,H*0.62,beatDur,now);
   if(next){
     cx.fillStyle='#6B7486';cx.font='600 15px "Hanken Grotesk",system-ui,sans-serif';cx.textAlign='left';cx.fillText('Mesure suivante',x0,H*0.78);
     const nd=next.t1-next.t0,F2=f=>'700 '+Math.round(f)+'px "Bricolage Grotesque",system-ui,sans-serif';
