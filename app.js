@@ -1241,6 +1241,11 @@ DRUMS.forEach(d=>{
   b.addEventListener('click',e=>{if(e.detail===0&&performance.now()-(b._pd||0)>700)hit(d.id);});
   kitEl.appendChild(b);icEls[d.id]=b;
 });
+/* première visite : la caisse claire clignote « Tape-moi ! », jusqu'au premier pad touché */
+(()=>{let seen=true;try{seen=!!localStorage.getItem('poumtchak.tapemoi');}catch(e){}
+  if(seen)return;const b=icEls.tchak;if(!b)return;b.classList.add('tape-moi');
+  const tip=document.createElement('span');tip.className='tape-tip';tip.textContent='Tape-moi !';tip.setAttribute('aria-hidden','true');b.appendChild(tip);
+  kitEl.addEventListener('pointerdown',()=>{b.classList.remove('tape-moi');tip.remove();try{localStorage.setItem('poumtchak.tapemoi','1');}catch(e){}},{once:true});})();
 function refreshLabels(){
   DRUMS.forEach(d=>{
     const b=icEls[d.id];
@@ -5662,7 +5667,7 @@ function gmHands(ids){
 }
 /* quelle main pour chaque fût, réglable par exercice (Arranger : toucher un pad = G, D, G+D) */
 const GM_EXOH_KEY='poumtchak.mainsexo';
-function gmExoHandPref(){let o={};try{o=JSON.parse(localStorage.getItem(GM_EXOH_KEY)||'{}')||{};}catch(e){}const e=gmExo(gm.rh);return (e&&o[e.name])||{};}
+function gmExoHandPref(){let o={};try{o=JSON.parse(localStorage.getItem(GM_EXOH_KEY)||'{}')||{};}catch(e){}const e=gm.game==='vr'&&vrExo?{name:vrExo.label}:gmExo(gm.rh);return (e&&o[e.name])||{};}
 function gmExoHandSet(id,v){let o={};try{o=JSON.parse(localStorage.getItem(GM_EXOH_KEY)||'{}')||{};}catch(e){}const e=gmExo(gm.rh);if(!e)return;o[e.name]=Object.assign(o[e.name]||{},{[id]:v});try{localStorage.setItem(GM_EXOH_KEY,JSON.stringify(o));}catch(err){}if(gm.chart)gm.chart.hp=null;}
 const gmPadHand=(id,pref)=>id==='poum'?'p':pref[id]||(GM_RIGHT.has(id)?'r':GM_LEFT.has(id)?'l':'r');
 /* donne une main à chaque note de la partie ; un fût des deux mains va à la main libre, sinon à celle qui se repose depuis le plus longtemps */
@@ -6913,6 +6918,18 @@ const vrApi={
     const bar=k<0?0:T[k].bar;
     return T.filter(x=>x.bar===bar).map(x=>x===T[k]?'['+x.w+']':x.w).join(' ');
   },
+  /* casque : la mesure en cours pour le pupitre (coups groupés par instant, avec leur main)
+     et les prochains coups de chaque main pour allumer les pads */
+  exoView(){
+    if(!vrExo||vrExo.ec||!gm.on||!gm.chart||!gm.chart.exo)return null;
+    const c=gm.chart,now=gmNow(),B=c.bars;if(!B||B.length<2)return null;
+    const b=now<B[0]?0:gmExoBarAt(now),bar=gmExoBar(b);if(!bar)return null;
+    const m=METERS[vrExo.meter]||METERS['44'];
+    const g=bar.G.map(x=>({t:x.t,ids:x.ids,h:x.hands,st:gmExoState(x,now)}));
+    const next=[];
+    for(let i=Math.max(0,gm.nextMiss-1);i<c.notes.length&&next.length<10;i++){const n=c.notes[i];if(n.done||n.t<now-0.05)continue;next.push({t:n.t,id:n.id,lane:n.lane,h:n.hand||'r'});}
+    return {b,t0:bar.t0,t1:bar.t1,beats:m.beats||4,g,next,now,first:gm.firstT,read:!!c.read};
+  },
   mainsOpts:()=>({...vrMainsCfg}),
   setMains(k,v){
     if(gm.on)return;
@@ -8124,7 +8141,10 @@ function serAdd(xp){
 }
 function serRender(){
   const st=serStreak(),n=serToday(),g=ser.goal;
+  /* compteurs à zéro cachés : on ne décourage pas un nouveau venu */
+  const fresh=!st&&!ser.xp&&!n;
   document.querySelectorAll('[data-ser]').forEach(b=>{
+    b.hidden=fresh;
     b.innerHTML='<div class="'+(st?'on':'')+'"><b>🔥 '+st+'</b><span>'+(st>1?'jours de suite':'jour de suite')+'</span></div>'
       +'<div><b>⭐ '+ser.xp+'</b><span>points</span></div>'
       +'<div><b>🎯 '+Math.min(n,g)+'/'+g+'</b><span>'+(n>=g?'objectif atteint !':'objectif du jour')+'</span><i style="--p:'+Math.min(100,Math.round(100*n/g))+'%"></i></div>';
@@ -9430,9 +9450,15 @@ function ssRender(){
   $('#ssCardT').textContent=ss.fin?'Séance du jour terminée ✓':started?'Continuer ma séance':'Ta séance du jour';
   $('#ssCardS').textContent=ss.fin?(B?'Meilleure séance du jour : '+B.n+'/'+B.of+' étapes. ':'')+'Reviens demain pour la suite, ou refais une séance.':started?(B?'Meilleure du jour : '+B.n+'/'+B.of+' étapes, elle reste gardée. ':'')+'Étape '+(ss.i+1)+' sur '+ss.keys.length+' : '+SS[ss.keys[ss.i]].t:keys.length+' étapes, environ '+ss.dur+' minutes : '+keys.map(x=>SS[x].t.toLowerCase()).join(', ')+'.';
   $('#ssCardGo').textContent=ss.fin?'Refaire une séance':started?'Continuer ›':'Commencer la séance';
+  {const ps=$('#acPlayS'),ct=$('#acContT');if(ps)ps.textContent=ss.fin?(ct&&ct.textContent?'Ma leçon : '+ct.textContent:'Refaire une séance'):started?'Continuer ma séance du jour':'Ta séance du jour, quelques minutes';}
 }
 $('#ssCardDur').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.dur=+b.dataset.d;ssSave();ssRender();});
 $('#ssCardGo').addEventListener('click',()=>{if(ss.fin){ss.fin=false;ss.keys=null;}ssStart();});
+/* Accueil : « Jouer maintenant » continue la séance du jour, ou la leçon si la séance est finie */
+$('#acPlay').addEventListener('click',()=>{if(ss.fin&&!$('#acCont').hidden)$('#acCont').click();else $('#ssCardGo').click();});
+$('#acDoorLearn').addEventListener('click',()=>$('#g-parcours').click());
+$('#acDoorSongs').addEventListener('click',()=>{$('#g-jeux').click();const m=$('#gmMine');if(m){m.open=true;setTimeout(()=>m.scrollIntoView({behavior:'smooth',block:'center'}),60);}});
+$('#acDoorEx').addEventListener('click',()=>{const a=$('#acAll');a.open=true;const h=a.querySelector('.ac-more');if(h)setTimeout(()=>h.scrollIntoView({behavior:'smooth',block:'start'}),60);});
 $('#ssNx').addEventListener('click',()=>{
   const k=ssCur();if(!k)return;
   if(ss.done[ss.i]===true)return ssNext();

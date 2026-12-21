@@ -30,7 +30,7 @@ const PARTIE = BAS;
 /** Ouvre une rubrique : son bouton du bas, ou l'Accueil puis sa tuile. */
 async function rubrique(page, nom) {
   if (BAS[nom]) await page.locator('#g-' + BAS[nom]).click();
-  else { await page.locator('#g-accueil').click(); await page.locator(`.ac-tile[data-go="${TUILE[nom]}"]`).click(); }
+  else { await page.locator('#g-accueil').click(); await page.locator('#acAll').evaluate((d) => { d.open = true; }); await page.locator(`.ac-tile[data-go="${TUILE[nom]}"]`).click(); }
   await expect(page.locator('#pgT')).toHaveText(TITRE[nom] || nom);
 }
 
