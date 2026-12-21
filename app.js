@@ -1241,6 +1241,11 @@ DRUMS.forEach(d=>{
   b.addEventListener('click',e=>{if(e.detail===0&&performance.now()-(b._pd||0)>700)hit(d.id);});
   kitEl.appendChild(b);icEls[d.id]=b;
 });
+/* première visite : la caisse claire clignote « Tape-moi ! », jusqu'au premier pad touché */
+(()=>{let seen=true;try{seen=!!localStorage.getItem('poumtchak.tapemoi');}catch(e){}
+  if(seen)return;const b=icEls.tchak;if(!b)return;b.classList.add('tape-moi');
+  const tip=document.createElement('span');tip.className='tape-tip';tip.textContent='Tape-moi !';tip.setAttribute('aria-hidden','true');b.appendChild(tip);
+  kitEl.addEventListener('pointerdown',()=>{b.classList.remove('tape-moi');tip.remove();try{localStorage.setItem('poumtchak.tapemoi','1');}catch(e){}},{once:true});})();
 function refreshLabels(){
   DRUMS.forEach(d=>{
     const b=icEls[d.id];
@@ -8124,7 +8129,10 @@ function serAdd(xp){
 }
 function serRender(){
   const st=serStreak(),n=serToday(),g=ser.goal;
+  /* compteurs à zéro cachés : on ne décourage pas un nouveau venu */
+  const fresh=!st&&!ser.xp&&!n;
   document.querySelectorAll('[data-ser]').forEach(b=>{
+    b.hidden=fresh;
     b.innerHTML='<div class="'+(st?'on':'')+'"><b>🔥 '+st+'</b><span>'+(st>1?'jours de suite':'jour de suite')+'</span></div>'
       +'<div><b>⭐ '+ser.xp+'</b><span>points</span></div>'
       +'<div><b>🎯 '+Math.min(n,g)+'/'+g+'</b><span>'+(n>=g?'objectif atteint !':'objectif du jour')+'</span><i style="--p:'+Math.min(100,Math.round(100*n/g))+'%"></i></div>';
@@ -9430,9 +9438,15 @@ function ssRender(){
   $('#ssCardT').textContent=ss.fin?'Séance du jour terminée ✓':started?'Continuer ma séance':'Ta séance du jour';
   $('#ssCardS').textContent=ss.fin?(B?'Meilleure séance du jour : '+B.n+'/'+B.of+' étapes. ':'')+'Reviens demain pour la suite, ou refais une séance.':started?(B?'Meilleure du jour : '+B.n+'/'+B.of+' étapes, elle reste gardée. ':'')+'Étape '+(ss.i+1)+' sur '+ss.keys.length+' : '+SS[ss.keys[ss.i]].t:keys.length+' étapes, environ '+ss.dur+' minutes : '+keys.map(x=>SS[x].t.toLowerCase()).join(', ')+'.';
   $('#ssCardGo').textContent=ss.fin?'Refaire une séance':started?'Continuer ›':'Commencer la séance';
+  {const ps=$('#acPlayS'),ct=$('#acContT');if(ps)ps.textContent=ss.fin?(ct&&ct.textContent?'Ma leçon : '+ct.textContent:'Refaire une séance'):started?'Continuer ma séance du jour':'Ta séance du jour, quelques minutes';}
 }
 $('#ssCardDur').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.dur=+b.dataset.d;ssSave();ssRender();});
 $('#ssCardGo').addEventListener('click',()=>{if(ss.fin){ss.fin=false;ss.keys=null;}ssStart();});
+/* Accueil : « Jouer maintenant » continue la séance du jour, ou la leçon si la séance est finie */
+$('#acPlay').addEventListener('click',()=>{if(ss.fin&&!$('#acCont').hidden)$('#acCont').click();else $('#ssCardGo').click();});
+$('#acDoorLearn').addEventListener('click',()=>$('#g-parcours').click());
+$('#acDoorSongs').addEventListener('click',()=>{$('#g-jeux').click();const m=$('#gmMine');if(m){m.open=true;setTimeout(()=>m.scrollIntoView({behavior:'smooth',block:'center'}),60);}});
+$('#acDoorEx').addEventListener('click',()=>{const a=$('#acAll');a.open=true;const h=a.querySelector('.ac-more');if(h)setTimeout(()=>h.scrollIntoView({behavior:'smooth',block:'start'}),60);});
 $('#ssNx').addEventListener('click',()=>{
   const k=ssCur();if(!k)return;
   if(ss.done[ss.i]===true)return ssNext();

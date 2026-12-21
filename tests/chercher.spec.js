@@ -50,6 +50,7 @@ test('questions en phrase, familles de mots, Réglages', async ({ page }) => {
 
 test('accueil : la barre « Je cherche » ; Échap ferme', async ({ page }) => {
   await rubrique(page, 'Accueil');
+  await page.locator('#acAll').evaluate((d) => { d.open = true; });
   await page.locator('#acFind').click();
   await page.locator('#fsEx button', { hasText: 'Créer une playlist' }).click();
   await expect(page.locator('#fsRes button').first()).toContainText('Créer une playlist');
