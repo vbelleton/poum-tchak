@@ -214,6 +214,9 @@ test.describe('Mains', () => {
 test.describe('Mains : couloirs et son', () => {
   test('au-dessus de chaque pad, les coups arrivent dans un couloir', async ({ page }) => {
     await rubrique(page, 'Mains');
+    // la vue par défaut est « Deux lignes » : on choisit les couloirs
+    await page.locator('#mnMore').evaluate((d) => { d.open = true; });
+    await page.locator('#mnView').getByRole('button', { name: 'Couloirs' }).click();
     await page.locator('#bpmIn').fill('90');
     await page.locator('#bpmIn').press('Enter');
     await page.locator('#play').click();
@@ -459,6 +462,7 @@ test.describe('Mains : savoir ce qu\'on joue', () => {
 test.describe('Mains : vue Orbites et bilan', () => {
   test('la vue Orbites remplace les couloirs, se garde, et Comment jouer l\'explique', async ({ page }) => {
     await ouvrir(page);
+    await page.locator('#mnView').getByRole('button', { name: 'Couloirs' }).click();
     await expect(page.locator('#mnOrbit')).toBeHidden();
     await page.locator('#mnView').getByRole('button', { name: 'Orbites' }).click();
     await expect(page.locator('#mnOrbit')).toBeVisible();
