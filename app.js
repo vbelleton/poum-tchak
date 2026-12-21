@@ -5667,7 +5667,7 @@ function gmHands(ids){
 }
 /* quelle main pour chaque fût, réglable par exercice (Arranger : toucher un pad = G, D, G+D) */
 const GM_EXOH_KEY='poumtchak.mainsexo';
-function gmExoHandPref(){let o={};try{o=JSON.parse(localStorage.getItem(GM_EXOH_KEY)||'{}')||{};}catch(e){}const e=gmExo(gm.rh);return (e&&o[e.name])||{};}
+function gmExoHandPref(){let o={};try{o=JSON.parse(localStorage.getItem(GM_EXOH_KEY)||'{}')||{};}catch(e){}const e=gm.game==='vr'&&vrExo?{name:vrExo.label}:gmExo(gm.rh);return (e&&o[e.name])||{};}
 function gmExoHandSet(id,v){let o={};try{o=JSON.parse(localStorage.getItem(GM_EXOH_KEY)||'{}')||{};}catch(e){}const e=gmExo(gm.rh);if(!e)return;o[e.name]=Object.assign(o[e.name]||{},{[id]:v});try{localStorage.setItem(GM_EXOH_KEY,JSON.stringify(o));}catch(err){}if(gm.chart)gm.chart.hp=null;}
 const gmPadHand=(id,pref)=>id==='poum'?'p':pref[id]||(GM_RIGHT.has(id)?'r':GM_LEFT.has(id)?'l':'r');
 /* donne une main à chaque note de la partie ; un fût des deux mains va à la main libre, sinon à celle qui se repose depuis le plus longtemps */
@@ -6917,6 +6917,18 @@ const vrApi={
     for(let i=0;i<T.length;i++){if(T[i].t<=t+0.06)k=i;else break;}
     const bar=k<0?0:T[k].bar;
     return T.filter(x=>x.bar===bar).map(x=>x===T[k]?'['+x.w+']':x.w).join(' ');
+  },
+  /* casque : la mesure en cours pour le pupitre (coups groupés par instant, avec leur main)
+     et les prochains coups de chaque main pour allumer les pads */
+  exoView(){
+    if(!vrExo||vrExo.ec||!gm.on||!gm.chart||!gm.chart.exo)return null;
+    const c=gm.chart,now=gmNow(),B=c.bars;if(!B||B.length<2)return null;
+    const b=now<B[0]?0:gmExoBarAt(now),bar=gmExoBar(b);if(!bar)return null;
+    const m=METERS[vrExo.meter]||METERS['44'];
+    const g=bar.G.map(x=>({t:x.t,ids:x.ids,h:x.hands,st:gmExoState(x,now)}));
+    const next=[];
+    for(let i=Math.max(0,gm.nextMiss-1);i<c.notes.length&&next.length<10;i++){const n=c.notes[i];if(n.done||n.t<now-0.05)continue;next.push({t:n.t,id:n.id,lane:n.lane,h:n.hand||'r'});}
+    return {b,t0:bar.t0,t1:bar.t1,beats:m.beats||4,g,next,now,first:gm.firstT,read:!!c.read};
   },
   mainsOpts:()=>({...vrMainsCfg}),
   setMains(k,v){
