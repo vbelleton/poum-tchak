@@ -54,7 +54,7 @@ for (const theme of ['light', 'dark']) {
 
     test('vue Orbites de Mains : aucune erreur axe', async ({ page }) => {
       await rubrique(page, 'Mains');
-      await page.locator('#mnView').getByRole('button', { name: 'Orbites' }).click();
+      await page.locator('#mnView').getByRole('button', { name: 'Cercle' }).click();
       expect(await analyser(page)).toEqual([]);
     });
 

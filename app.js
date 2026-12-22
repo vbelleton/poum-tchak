@@ -2926,14 +2926,27 @@ const MN_OPTS=[
 const mn={on:false,view:'lignes',sel:{l:2,r:1},sound:'tout',vox:{l:'doum',r:'tchak'},mode:'ensemble',pg:null,bs:{},barT:[],shown:null,mute:false,walk:false,midi:false,bar:0,beat:0,nextT:0,timer:0,raf:0,q:[],cur:-1,exp:{l:[],r:[]},st:null};
 /* Au-delà de 4 coups par temps : « Plus de coups », sans plafond musical (garde-fou : MN_MAX). */
 const MN_MAX=64;
-const mnArr=v=>v===-1?[0,0,0,0]:v===0?[1,2,3,4]:[v,v,v,v];
+/* Rythme euclidien : « e3/8 » = 3 coups répartis le plus régulièrement possible sur 8 cases de la mesure (le premier sur le 1). */
+const mnEu=v=>typeof v==='string'&&/^e\d+\/\d+$/.test(v)?v.slice(1).split('/').map(Number):null;
+function euclid(k,n){const out=[];for(let i=0;i<n;i++)out.push((i*k)%n<k?1:0);return out;}
+/* où tombent les coups dans la mesure (0 = le 1, 1 = la mesure suivante) */
+function mnBarPos(v){
+  if(v===-1)return [];
+  const e=mnEu(v);if(e){const g=euclid(e[0],e[1]),o=[];g.forEach((x,i)=>{if(x)o.push(i/e[1]);});return o;}
+  const a=v===0?[1,2,3,4]:[v,v,v,v],o=[];a.forEach((n,b)=>{for(let k=0;k<n;k++)o.push((b+k/n)/4);});return o;
+}
+/* les coups du temps b, en part du temps (0 = sur le temps) */
+const mnBeat=(v,b)=>mnBarPos(v).filter(p=>Math.floor(p*4+1e-9)===b).map(p=>p*4-b);
+const mnArr=v=>{if(mnEu(v)){const a=[0,0,0,0];mnBarPos(v).forEach(p=>a[Math.floor(p*4+1e-9)]++);return a;}return v===-1?[0,0,0,0]:v===0?[1,2,3,4]:[v,v,v,v];};
+/* écart entre deux coups d'une main, pour la fenêtre de jugement */
+const mnIv=(v,beat,n)=>{const e=mnEu(v);return e?4*beat/e[1]:beat/Math.max(1,n);};
 const mnHand=h=>h==='l'?'gauche':'droite';
 const mnVoxOk=v=>typeof v==='string'&&(IDS.includes(v)||Object.prototype.hasOwnProperty.call(SOFT,v));
 function mnSave(){try{localStorage.setItem(MN_KEY,JSON.stringify({sel:mn.sel,sound:mn.sound,vox:mn.vox,mode:mn.mode,view:mn.view,v2:1}));}catch(e){}}
 function mnLoad(){
   try{
     const o=JSON.parse(localStorage.getItem(MN_KEY)||'null');
-    const ok=v=>Number.isInteger(v)&&v>=-1&&v<=MN_MAX;
+    const ok=v=>Number.isInteger(v)&&v>=-1&&v<=MN_MAX||(mnEu(v)&&mnEu(v)[0]>=1&&mnEu(v)[0]<=mnEu(v)[1]&&[8,12,16].includes(mnEu(v)[1]));
     if(o&&o.sel&&ok(o.sel.l)&&ok(o.sel.r))mn.sel={l:o.sel.l,r:o.sel.r};
     if(o&&['ensemble','empiler','ancre'].includes(o.mode))mn.mode=o.mode;
     if(o&&o.vox)['l','r'].forEach(h=>{if(mnVoxOk(o.vox[h]))mn.vox[h]=o.vox[h];});
@@ -2979,14 +2992,15 @@ function mnBuildCols(){
 function mnRow(h){
   const host=$(h==='r'?'#mnR':'#mnL');
   host.innerHTML='';
-  mnArr(mn.on&&mn.shown?mn.shown[h]:mn.sel[h]).forEach((n,b)=>{
+  const v0=mn.on&&mn.shown?mn.shown[h]:mn.sel[h];
+  [0,1,2,3].forEach(b=>{
     const el=document.createElement('div');el.className='mn-beat';el.dataset.b=b;
-    for(let k=0;k<n;k++){const d=document.createElement('i');d.className='mn-dot';d.style.setProperty('--p',String(k/n));d.dataset.k=k;el.appendChild(d);}
+    mnBeat(v0,b).forEach((f,k)=>{const d=document.createElement('i');d.className='mn-dot';d.style.setProperty('--p',String(f));d.dataset.k=k;el.appendChild(d);});
     host.appendChild(el);
   });
 }
 function mnText(){
-  const w=h=>{const v=mn.sel[h];return v===-1?'au repos':v?v+(v>1?' coups':' coup')+' par temps':'1, 2, 3 puis 4 coups';};
+  const w=h=>{const v=mn.sel[h],e=mnEu(v);if(e)return e[0]+(e[0]>1?' coups':' coup')+' sur '+e[1]+' cases';return v===-1?'au repos':v?v+(v>1?' coups':' coup')+' par temps':'1, 2, 3 puis 4 coups';};
   return 'Gauche : '+w('l')+' · droite : '+w('r')+'.';
 }
 function mnRender(){
@@ -3005,6 +3019,7 @@ function mnRender(){
   [...$('#mnWay').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===mn.mode)));
   $('#mnWayTxt').textContent=MN_WAY[mn.mode];
   document.body.dataset.mnview=mn.view;
+  mnEuRender();
   [...$('#mnView').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===mn.view)));
   $('#mnViewTxt').textContent=MN_VIEW[mn.view];
   if(mn.view==='orbites')mnLanes();
@@ -3068,6 +3083,7 @@ function mnHit(h){
   pad.classList.add('hit');setTimeout(()=>pad.classList.remove('hit'),90);
 }
 /* pour les tests : secondes avant la prochaine frappe attendue d'une main */
+window.__mnState=()=>({sel:{...mn.sel},view:mn.view,barT:mn.barT.slice(),exp:{l:mn.exp.l.map(e=>e.t),r:mn.exp.r.map(e=>e.t)}});
 window.__mnExp=h=>{
   if(!mn.on||!ctx)return null;
   const now=ctx.currentTime-latency(),e=mn.exp[h].find(x=>!x.done&&x.t>now+0.01);
@@ -3107,7 +3123,7 @@ function mnUpcoming(now,H){
     const b=((raw%4)+4)%4;
     if(raw>=0){
       if(b===0){if(!mn.pg)plan=mnPlanAt(bar);bar++;}
-      ['l','r'].forEach(h=>{const n=mnArr(plan[h])[b];for(let k=0;k<n;k++)out[h].push({t:t+k*bt/n});});
+      ['l','r'].forEach(h=>{for(const f of mnBeat(plan[h],b))out[h].push({t:t+f*bt});});
     }
     t+=bt;raw++;
   }
@@ -3171,12 +3187,13 @@ function mnLinesDraw(c,w,hh,plan,cur,now,bt){
     c.fillStyle=mnCol[h];c.font='800 '+Math.round(Math.max(15,Math.min(24,hh*0.07)))+'px "Hanken Grotesk",system-ui,sans-serif';c.textAlign='right';c.textBaseline='middle';
     c.fillText(h==='l'?'Gauche':'Droite',x0-26,y,x0-30);
     if(v===-1){c.textAlign='left';c.fillStyle='rgba(255,255,255,.45)';c.fillText('repos',x0+10,y);return;}
-    const arr=mnArr(v),base=Math.max(8,Math.min(18,W/40));
+    const arr=mnArr(v),eu=mnEu(v),base=Math.max(8,Math.min(18,W/40)),pos=mnBarPos(v);
+    if(eu){c.fillStyle='rgba(255,255,255,.3)';for(let i=0;i<eu[1];i++){c.beginPath();c.arc(x0+W*i/eu[1],y,3,0,TAU);c.fill();}}
     for(let b=0;b<4;b++){
       c.fillStyle='rgba(255,255,255,.55)';c.font='600 '+Math.round(Math.max(12,Math.min(16,hh*0.045)))+'px "Hanken Grotesk",system-ui,sans-serif';c.textAlign='center';c.textBaseline='top';
-      c.fillText(MN_LIGNE_SYL[arr[b]]||String(arr[b]),x0+W*(b+0.5)/4,y+base+10,W/4-6);
-      for(let k=0;k<arr[b];k++){
-        const p=(b+k/arr[b])/4,x=x0+W*p;
+      if(!eu)c.fillText(MN_LIGNE_SYL[arr[b]]||String(arr[b]),x0+W*(b+0.5)/4,y+base+10,W/4-6);
+      for(const p of pos.filter(q=>Math.floor(q*4+1e-9)===b)){
+        const x=x0+W*p;
         let col=mnCol[h],a=0.6,rad=base;
         if(mn.on){
           const dp=((cur-p)%1+1)%1,tm=now-dp*4*bt;
@@ -3197,8 +3214,8 @@ function mnLinesDraw(c,w,hh,plan,cur,now,bt){
    qui doit frapper s'allume juste avant le coup, G en bleu, D en orange. */
 function mnKitDraw(c,w,hh,plan,cur,now,bt){
   const sz=Math.min(w*0.7,hh*0.95),h=sz/2,x0=w/2,y0=hh*0.52,TAU=Math.PI*2,hot={l:0,r:0};
-  ['l','r'].forEach(h2=>{const v=plan[h2];if(v===-1)return;const arr=mnArr(v);
-    for(let b=0;b<4;b++)for(let k=0;k<arr[b];k++){const p=(b+k/arr[b])/4,ahead=((p-cur)%1+1)%1,dp=((cur-p)%1+1)%1;
+  ['l','r'].forEach(h2=>{const v=plan[h2];if(v===-1)return;
+    for(const p of mnBarPos(v)){const ahead=((p-cur)%1+1)%1,dp=((cur-p)%1+1)%1;
       if(mn.on&&ahead<0.08)hot[h2]=Math.max(hot[h2],1-ahead/0.08);if(mn.on&&dp*4*bt<0.12)hot[h2]=Math.max(hot[h2],1);}});
   const who={};who[mn.vox.l]='l';who[mn.vox.r]=who[mn.vox.r]?'lr':'r';
   c.textAlign='center';c.textBaseline='middle';
@@ -3222,7 +3239,8 @@ function mnOrbitDraw(now){
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(hh*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(hh*dpr);}
   const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,hh);
   const bt=60/state.bpm,plan=mn.on?(mn.shown||mn.plan||mn.sel):mn.sel,TAU=Math.PI*2;
-  const cx=w/2,cy=hh/2,R=Math.min(w*0.44,hh*0.46),Rs={l:R,r:R*0.62};
+  /* vue Cercle : les deux cercles en haut, les deux lignes de la mesure dessous */
+  const ch=mn.view==='orbites'?hh*0.62:hh,cx=w/2,cy=ch/2,R=Math.min(w*0.44,ch*0.46),Rs={l:R,r:R*0.62};
   const phase=t=>{const raw=mn.beat+(t-mn.nextT)/bt;return (((raw%4)+4)%4)/4;};
   const cur=mn.on?phase(now):0;
   if(mn.view==='lignes'){mnLinesDraw(c,w,hh,plan,cur,now,bt);return;}
@@ -3235,11 +3253,19 @@ function mnOrbitDraw(now){
   for(let b=0;b<4;b++){const p=pos('l',b/4);c.save();c.translate(p.x,p.y);c.rotate(p.a);c.fillRect(R*0.06,-1,10,2);c.restore();}
   c.font='600 12px "IBM Plex Mono",monospace';c.textAlign='center';c.textBaseline='middle';c.fillStyle='rgba(255,255,255,.55)';
   for(let b=0;b<4;b++){const a=(b/4)*TAU-Math.PI/2;c.fillText(String(b+1),cx+Math.cos(a)*Rs.r*0.62,cy+Math.sin(a)*Rs.r*0.62);}
+  /* les cases vides (rythme euclidien) et le polygone de chaque main, comme une horloge */
   ['l','r'].forEach(h=>{
     const v=plan[h];if(v===-1)return;
-    const arr=mnArr(v),base=Math.max(6,Math.min(11,R*0.07));
-    for(let b=0;b<4;b++)for(let k=0;k<arr[b];k++){
-      const p=(b+k/arr[b])/4,pt=pos(h,p);
+    const eu=mnEu(v),P=mnBarPos(v);
+    if(eu){c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=1.5;for(let i=0;i<eu[1];i++){const q=pos(h,i/eu[1]);c.beginPath();c.arc(q.x,q.y,Math.max(5,R*0.05),0,TAU);c.stroke();}}
+    if(P.length>=2){c.beginPath();P.forEach((p,i)=>{const q=pos(h,p);if(i)c.lineTo(q.x,q.y);else c.moveTo(q.x,q.y);});c.closePath();
+      c.globalAlpha=0.1;c.fillStyle=mnCol[h];c.fill();c.globalAlpha=0.75;c.strokeStyle=mnCol[h];c.lineWidth=2;c.stroke();c.globalAlpha=1;}
+  });
+  ['l','r'].forEach(h=>{
+    const v=plan[h];if(v===-1)return;
+    const base=Math.max(6,Math.min(11,R*0.07));
+    for(const p of mnBarPos(v)){
+      const pt=pos(h,p);
       let col=mnCol[h],a=0.55,rad=base;
       if(mn.on){
         const dp=((cur-p)%1+1)%1,tm=now-dp*4*bt;
@@ -3253,13 +3279,18 @@ function mnOrbitDraw(now){
     }
     c.globalAlpha=1;
   });
+  { /* le trait qui tourne : une mesure par tour */
+    const a=cur*TAU-Math.PI/2,L=R*1.08,ex=cx+Math.cos(a)*L,ey=cy+Math.sin(a)*L;
+    c.strokeStyle='rgba(255,255,255,'+(mn.on?0.85:0.35)+')';c.fillStyle=c.strokeStyle;c.lineWidth=2.5;c.beginPath();c.moveTo(cx,cy);c.lineTo(ex,ey);c.stroke();
+    c.beginPath();c.moveTo(ex,ey);c.lineTo(ex-Math.cos(a-0.35)*12,ey-Math.sin(a-0.35)*12);c.lineTo(ex-Math.cos(a+0.35)*12,ey-Math.sin(a+0.35)*12);c.closePath();c.fill();
+    c.beginPath();c.arc(cx,cy,4,0,TAU);c.fill();
+  }
   if(mn.on){
-    const a=cur*TAU-Math.PI/2;
-    c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=1.5;c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);c.stroke();
     ['l','r'].forEach(h=>{const pt=pos(h,cur);c.fillStyle='#fff';c.beginPath();c.arc(pt.x,pt.y,6,0,TAU);c.fill();c.strokeStyle=mnCol[h];c.lineWidth=3;c.stroke();});
   }
   c.fillStyle='rgba(255,255,255,.6)';c.font='700 11px "Hanken Grotesk",system-ui,sans-serif';c.textAlign='left';c.textBaseline='top';
   c.fillText('G · extérieur',10,8);c.textAlign='right';c.fillText('D · intérieur',w-10,8);
+  c.save();c.translate(0,ch);mnLinesDraw(c,w,hh-ch,plan,cur,now,bt);c.restore();
 }
 /* Façons de travailler. « Une main, puis l'autre » : comme sur le papier, une main
    seule jusqu'à ce qu'elle tienne, puis l'autre entre, puis le clic s'efface, puis les
@@ -3268,7 +3299,7 @@ function mnOrbitDraw(now){
 const MN_OK=85,MN_NEED=1,MN_CONSEC=3;
 /* le parcours peut demander un autre seuil (mn.goal.ok) ; le ralentissement auto reste 20 points en dessous */
 const mnOkT=()=>mn.goal&&mn.goal.ok||MN_OK,mnWeakT=()=>mn.goal&&mn.goal.ok?Math.min(MN_WEAK,mn.goal.ok-20):MN_WEAK;
-const MN_VIEW={lignes:'Deux lignes : main gauche en haut, main droite en bas, les coups alignés sur les 4 temps. Le trait jaune avance au tempo : frappe quand il passe sur un rond.',batterie:'Batterie : les fûts de tes deux mains, vus de ton siège. Celui qui doit frapper s\'allume : G en bleu, D en orange.',couloirs:'Couloirs : les coups descendent au-dessus de chaque pad.',orbites:'Orbites : un cercle par main, un point qui fait le tour en une mesure. Frappe quand il passe sur une lune. Le cercle extérieur est la main gauche, l\'intérieur la droite : 3 lunes contre 2, tu vois les deux rythmes se croiser.'};
+const MN_VIEW={lignes:'Deux lignes : main gauche en haut, main droite en bas, les coups alignés sur les 4 temps. Le trait jaune avance au tempo : frappe quand il passe sur un rond.',batterie:'Batterie : les fûts de tes deux mains, vus de ton siège. Celui qui doit frapper s\'allume : G en bleu, D en orange.',couloirs:'Couloirs : les coups descendent au-dessus de chaque pad.',orbites:'Cercle : un cercle par main (gauche dehors, droite dedans), le trait fait le tour en une mesure. Frappe quand il passe sur un rond. Les polygones montrent où les deux mains se croisent ; dessous, la même mesure en deux lignes. Essaie le cercle euclidien : 3 coups sur 8 contre 4.'};
 const MN_WAY={
   ensemble:'Les deux mains jouent dès le début.',
   empiler:'Une main d\'abord (celle qui fait le moins de coups). Quand elle tient 2 mesures à 85 %, l\'autre entre. Quand les deux tiennent, 2 mesures sans clic, puis les mains échangent leurs rythmes.',
@@ -3446,7 +3477,7 @@ function mnTick(){
       if(mn.sound!=='rien'){
         clickSound(mn.nextT,b===0);
         const p0=mn.plan||{l:mn.sel.l,r:mn.sel.r};
-        [['l',mn.vox.l],['r',mn.vox.r]].forEach(([h,id])=>{const n=mnArr(p0[h])[b];for(let k=0;k<n;k++)voice(id,mn.nextT+k*beat/n,0.7);});
+        [['l',mn.vox.l],['r',mn.vox.r]].forEach(([h,id])=>{mnBeat(p0[h],b).forEach(f=>voice(id,mn.nextT+f*beat,0.7));});
       }
       mn.q.push({t:mn.nextT,count:b+1});
     }
@@ -3482,13 +3513,13 @@ function mnTick(){
       }
       if(mn.sound!=='rien'&&!mn.mute&&state.click)clickSound(mn.nextT,b===0);
       [['l',mn.vox.l],['r',mn.vox.r]].forEach(([h,id])=>{
-        const n=mnArr(mn.plan[h])[b];
-        for(let k=0;k<n;k++){
-          const t=mn.nextT+k*beat/n;
+        const fs=mnBeat(mn.plan[h],b);
+        fs.forEach((f,k)=>{
+          const t=mn.nextT+f*beat;
           if(mn.sound==='tout'&&!mn.mute)voice(id,t,0.85);
           mn.q.push({t,h,b,k});
-          mn.exp[h].push({t:t-0,b,k,iv:beat/n,done:false,bar:mn.bar-1});
-        }
+          mn.exp[h].push({t:t-0,b,k,iv:mnIv(mn.plan[h],beat,fs.length),done:false,bar:mn.bar-1});
+        });
       });
       mn.q.push({t:mn.nextT,beat:b});
     }
@@ -3578,6 +3609,21 @@ function mnStop(fromGoal){
   if(!inPc&&rec&&mn.st&&(mn.st.l.n+mn.st.r.n)>0)ssDone('mains');
   keepAwake(false);updateControls();
 }
+/* Cercle euclidien : k coups répartis sur 8, 12 ou 16 cases, pour chaque main ; la vue passe sur le Cercle */
+function mnEuRender(){
+  const e={l:mnEu(mn.sel.l),r:mnEu(mn.sel.r)},n=(e.l||e.r||[0,0])[1];
+  $('#mnEuN').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.n===n)));
+  $('#mnEu').querySelectorAll('.mn-eu-h').forEach(x=>{const v=e[x.dataset.h];x.hidden=!n;x.querySelector('.t').textContent=v?v[0]+' sur '+v[1]:'repos';});
+}
+$('#mnEuN').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||mn.on)return;const n=+b.dataset.n;
+  mn.walk=false;$('#mnWalk').checked=false;
+  if(!n){if(mn.euPrev)mn.sel={...mn.euPrev};else mn.sel={l:2,r:1};}
+  else{const old={l:mnEu(mn.sel.l),r:mnEu(mn.sel.r)};if(!old.l&&!old.r)mn.euPrev={...mn.sel};
+    const k=(h,d)=>{const o=old[h];return Math.max(1,Math.min(n,o?Math.round(o[0]*n/o[1]):d));};
+    mn.sel={l:'e'+k('l',Math.round(n*3/8))+'/'+n,r:'e'+k('r',n/2)+'/'+n};mn.view='orbites';}
+  mnSave();mnRender();});
+$('#mnEu').querySelectorAll('.mn-eu-h [data-d]').forEach(b=>b.addEventListener('click',()=>{if(mn.on)return;const h=b.closest('.mn-eu-h').dataset.h,e=mnEu(mn.sel[h]);if(!e)return;
+  mn.sel[h]='e'+Math.max(1,Math.min(e[1],e[0]+ +b.dataset.d))+'/'+e[1];mnSave();mnRender();}));
 $('#mnView').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mn.view=b.dataset.v;mnSave();mnRender();});
 $('#mnHow').addEventListener('click',()=>{
   sheetOpen('<div class="pr-sec"><h3>Comment jouer à Mains</h3><ol class="gm-steps">'+
@@ -3872,6 +3918,61 @@ function setMeter(k){
   rhSnap();state.meter=k;if(k==='68')state.swing=false;
   oneBar(emptyGrid(M()));state.pattern=null;renderAll();
 }
+/* Rythme : le cercle euclidien. Pour chaque fût, k coups répartis le plus régulièrement possible sur les cases de la mesure,
+   décalables d'une case ; un cercle par fût (le premier dehors), les coups reliés en polygone. « Mettre dans ma mesure »
+   remplace la mesure en cours (annulable). */
+const EU_IDS=['poum','tchak','tss','tim','doum','toum','psch','ding'];
+let euCfg=null;
+function euOpen(){
+  const m=METERS[state.meter],g=state.bars[state.bar]||emptyGrid(m);
+  /* les cases : les croches (8 en 4/4) ou les doubles croches (16) */
+  const half=m.perBeat%2===0&&IDS.every(id=>(g[id]||[]).every((x,i)=>!x||i%2===0));
+  euCfg={steps:m.steps,ns:m.perBeat%2===0?[m.steps/2,m.steps]:[m.steps],n:m.perBeat%2===0&&half?m.steps/2:m.steps,v:{}};
+  const f=euCfg.steps/euCfg.n;
+  EU_IDS.forEach(id=>{const row=(g[id]||[]).filter((x,i)=>i%f===0),k=row.filter(Boolean).length,first=row.findIndex(Boolean);euCfg.v[id]={k,rot:k?Math.max(0,first):0};});
+  const row=id=>{const d=DRUMS.find(x=>x.id===id)||{name:id};return '<div class="eu-row" data-id="'+id+'"><span class="eu-dot" style="background:var(--c-'+id+')"></span><b>'+d.name+'</b><span class="eu-k"></span>'
+    +'<span class="eu-st"><button type="button" class="ib" data-k="-1" aria-label="Un coup de moins, '+d.name+'">−</button><button type="button" class="ib" data-k="1" aria-label="Un coup de plus, '+d.name+'">+</button>'
+    +'<button type="button" class="ib" data-r="-1" aria-label="Décaler vers la gauche, '+d.name+'">◀</button><button type="button" class="ib" data-r="1" aria-label="Décaler vers la droite, '+d.name+'">▶</button></span></div>';};
+  sheetOpen('<h3>Cercle euclidien</h3><p class="pr-hint">Pour chaque fût, choisis combien de coups répartir sur les cases de la mesure. Exemple : 3 coups de grosse caisse sur 8 croches, c\'est le tresillo. ◀ ▶ décale le rythme d\'une case.</p>'
+    +(euCfg.ns.length>1?'<div class="seg eu-n" id="euN" role="group" aria-label="Cases">'+euCfg.ns.map(n=>'<button type="button" data-n="'+n+'">'+n+' cases'+(n===euCfg.steps?' (doubles croches)':' (croches)')+'</button>').join('')+'</div>':'')
+    +'<canvas class="eu-cv" id="euCv" aria-hidden="true"></canvas><div class="eu-rows">'+EU_IDS.map(row).join('')+'</div>'
+    +'<div class="pr-btns"><button type="button" class="btn" id="euApply">Mettre dans ma mesure</button><button type="button" class="btn ghost" id="euClose">Fermer</button></div>');
+  const b=$('#mnRes');
+  b.querySelectorAll('.eu-row').forEach(r=>r.addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;const v=euCfg.v[r.dataset.id];
+    if(x.dataset.k){v.k=Math.max(0,Math.min(euCfg.n,v.k+ +x.dataset.k));if(!v.k)v.rot=0;}if(x.dataset.r)v.rot=((v.rot+ +x.dataset.r)%euCfg.n+euCfg.n)%euCfg.n;euDraw();}));
+  $('#euApply').addEventListener('click',()=>{rhSnap();const g2=emptyGrid(METERS[state.meter]);
+    DRUMS.forEach(d=>{if(!EU_IDS.includes(d.id)&&state.bars[state.bar])g2[d.id]=state.bars[state.bar][d.id].slice();});
+    EU_IDS.forEach(id=>{g2[id]=euRow(id);});
+    state.bars[state.bar]=g2;state.pattern=null;sheetClose();renderAll();save();});
+  $('#euClose').addEventListener('click',sheetClose);
+  const nb=$('#euN');if(nb)nb.addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;const n=+x.dataset.n,o=euCfg.n;if(n===o)return;
+    EU_IDS.forEach(id=>{const v=euCfg.v[id];v.k=Math.min(n,Math.round(v.k*n/o));v.rot=Math.round(v.rot*n/o)%n;});euCfg.n=n;euDraw();});
+  euDraw();
+}
+function euRow(id){const v=euCfg.v[id],n=euCfg.n,f=euCfg.steps/n,e=euclid(v.k,n),out=new Array(euCfg.steps).fill(0);e.forEach((x,i)=>{if(x)out[((i+v.rot)%n)*f]=2;});return out;}
+function euDraw(){
+  const cv=$('#euCv');if(!cv)return;
+  {const nb=$('#euN');if(nb)nb.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(+x.dataset.n===euCfg.n)));}
+  $('#mnRes').querySelectorAll('.eu-row').forEach(r=>{const v=euCfg.v[r.dataset.id];r.querySelector('.eu-k').textContent=v.k?v.k+' sur '+euCfg.n:'—';r.classList.toggle('off',!v.k);});
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth||300,h=cv.clientHeight||300;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+  const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+  const st=getComputedStyle(document.documentElement),col=id=>st.getPropertyValue('--c-'+id).trim()||'#888';
+  const on=EU_IDS.filter(id=>euCfg.v[id].k),n=euCfg.n,cx=w/2,cy=h/2,R=Math.min(w,h)*0.46,TAU=Math.PI*2;
+  const rad=i=>on.length<2?R:R*(1-0.62*i/(on.length-1));
+  const pt=(r,s)=>{const a=s/n*TAU-Math.PI/2;return [cx+Math.cos(a)*r,cy+Math.sin(a)*r];};
+  c.fillStyle='rgba(151,161,178,.7)';c.font='600 11px "IBM Plex Mono",monospace';c.textAlign='center';c.textBaseline='middle';
+  const per=METERS[state.meter].perBeat*n/euCfg.steps;for(let s=0;s<n;s+=per){const [x,y]=pt(R+14,s);c.fillText(String(s/per+1),x,y);}
+  on.forEach((id,i)=>{
+    const r=rad(i),row=euRow(id),C=col(id),hits=[];
+    c.strokeStyle='rgba(151,161,178,.25)';c.lineWidth=1;c.beginPath();c.arc(cx,cy,r,0,TAU);c.stroke();
+    const f=euCfg.steps/n;for(let s=0;s<n;s++){const [x,y]=pt(r,s);if(row[s*f])hits.push([x,y]);else{c.beginPath();c.arc(x,y,3,0,TAU);c.fillStyle='rgba(151,161,178,.35)';c.fill();}}
+    if(hits.length>1){c.beginPath();hits.forEach(([x,y],j)=>j?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.globalAlpha=0.12;c.fillStyle=C;c.fill();c.globalAlpha=0.9;c.strokeStyle=C;c.lineWidth=2;c.stroke();c.globalAlpha=1;}
+    hits.forEach(([x,y])=>{c.beginPath();c.arc(x,y,Math.max(5,R*0.045),0,TAU);c.fillStyle=C;c.fill();});
+  });
+  if(!on.length){c.fillStyle='rgba(151,161,178,.8)';c.font='600 14px system-ui,sans-serif';c.fillText('Ajoute des coups avec +',cx,cy);}
+}
+$('#rhEu').addEventListener('click',euOpen);
 function applyPattern(p){
   rhSnap();
   state.meter=p.meter;state.swing=p.swing;
