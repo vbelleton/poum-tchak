@@ -270,6 +270,7 @@
     <p class="hint first">Pioche un modèle ou lance le dé 🎲, puis touche les cases pour changer ton rythme : glisse le doigt sur une ligne pour en remplir plusieurs. Appuie sur ▶ en bas de l'écran pour l'écouter.</p>
     <div id="slot-rythme"><div id="rhythmCtl">
     <div class="chips" id="patterns" role="group" aria-label="Modèles de rythme" data-zone="Les modèles de rythme"></div>
+    <button type="button" class="btn ghost rh-eu" id="rhEu"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3 19.8 16.5 4.2 16.5Z" fill="none" stroke="currentColor" stroke-width="2"/></svg>Cercle euclidien</button>
     <details class="more rh-more" id="rhMore" data-mem="rythme.plus"><summary>Réglages du rythme <small>temps, balancé, son</small></summary>
     <div class="ctrl">
       <div class="seg" id="meterSeg" role="group" aria-label="Mesure" data-help="La mesure, c'est le nombre de temps d'un petit bout de rythme. 4/4 : quatre temps, le plus courant, comme « 1, 2, 3, 4 »."></div>
@@ -400,6 +401,7 @@
       <div class="mn-col" id="mnColL" role="radiogroup" aria-label="Main gauche : coups par temps"><div class="mn-th"><span class="mn-hand mn-l" aria-hidden="true">G</span>Main gauche</div></div>
       <div class="mn-col" id="mnColR" role="radiogroup" aria-label="Main droite : coups par temps"><div class="mn-th"><span class="mn-hand mn-r" aria-hidden="true">D</span>Main droite</div></div>
     </div>
+    <div class="mn-eu" id="mnEu" data-zone="Cercle euclidien"><b>Cercle euclidien</b><div class="seg" id="mnEuN" role="group" aria-label="Cercle euclidien : nombre de cases"><button type="button" data-n="0">Non</button><button type="button" data-n="8">8 cases</button><button type="button" data-n="12">12</button><button type="button" data-n="16">16</button></div><span class="mn-eu-h" data-h="l"><span class="mn-hand mn-l" aria-hidden="true">G</span><span class="t"></span><button type="button" class="ib" data-d="-1" aria-label="Un coup de moins, main gauche">−</button><button type="button" class="ib" data-d="1" aria-label="Un coup de plus, main gauche">+</button></span><span class="mn-eu-h" data-h="r"><span class="mn-hand mn-r" aria-hidden="true">D</span><span class="t"></span><button type="button" class="ib" data-d="-1" aria-label="Un coup de moins, main droite">−</button><button type="button" class="ib" data-d="1" aria-label="Un coup de plus, main droite">+</button></span></div>
     <div class="mn-time" aria-hidden="true">
       <div class="mn-head"><span></span><div><i>1</i><i>2</i><i>3</i><i>4</i></div></div>
       <div class="mn-line"><span class="mn-hand mn-l">G</span><div class="mn-row" id="mnL"></div></div>
@@ -419,7 +421,7 @@
         <button type="button" data-v="lignes">Deux lignes</button>
         <button type="button" data-v="batterie">Batterie</button>
         <button type="button" data-v="couloirs">Couloirs</button>
-        <button type="button" data-v="orbites">Orbites</button>
+        <button type="button" data-v="orbites">Cercle</button>
       </div>
       <button type="button" class="btn ghost" id="mnHow">Comment jouer</button>
     </div>
