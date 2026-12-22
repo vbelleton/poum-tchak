@@ -1361,6 +1361,7 @@ body[data-tab="indep"] .dock{display:none}
 .in-pad[aria-disabled="true"]{opacity:.35}
 .in-pad[data-by="g"]::after{content:"G";font:800 11px var(--f-mono);color:var(--c-doum)}
 .in-pad[data-by="d"]::after{content:"D";font:800 11px var(--f-mono);color:var(--c-tchak)}
+.in-pad[data-by="gd"]::after{content:"G+D";font:800 11px var(--f-mono);color:var(--ink)}
 .in-ctl{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:10px 0}
 .in-ctl .bpm{display:flex;align-items:center;gap:6px}
 .in-ctl .bpm button{width:38px;height:38px;border-radius:9px;border:1px solid var(--edge);background:var(--surface);color:var(--ink);font-size:18px;cursor:pointer}
@@ -1368,6 +1369,7 @@ body[data-tab="indep"] .dock{display:none}
 .in-cnt{font:800 34px var(--f-display);text-align:center;min-height:42px;margin:4px 0}
 body[data-tab="indep"] .ic[data-th="g"]{box-shadow:0 0 0 3px var(--c-doum)}
 body[data-tab="indep"] .ic[data-th="d"]{box-shadow:0 0 0 3px var(--c-tchak)}
+body[data-tab="indep"] .ic[data-th="gd"]{box-shadow:0 0 0 3px var(--c-doum),0 0 0 6px var(--c-tchak)}
 .in-pad.on{background:var(--c);color:#fff}
 .pr-log{margin:4px 0 0;padding-left:18px;font-size:.9em;line-height:1.5}
 .an-card{display:flex;flex-direction:column;gap:10px;margin-bottom:12px;padding:16px}

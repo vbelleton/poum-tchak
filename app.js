@@ -3634,25 +3634,25 @@ const IND_MAX=8;
     const o=JSON.parse(localStorage.getItem(IND_KEY)||'null');
     if(o&&o.a){
       const okL=l=>Array.isArray(l)&&l.length<=IND_MAX&&l.every(x=>IDS.includes(x))&&new Set(l).size===l.length;
-      if(okL(o.a.g)&&okL(o.a.d)&&!o.a.g.some(x=>o.a.d.includes(x)))ind.a={g:o.a.g.slice(),d:o.a.d.slice()};
+      if(okL(o.a.g)&&okL(o.a.d))ind.a={g:o.a.g.slice(),d:o.a.d.slice()};
     }
     ind.model=!!(o&&o.model);
   }catch(e){}
 })();
 function indSave(){try{localStorage.setItem(IND_KEY,JSON.stringify({a:ind.a,model:ind.model}));}catch(e){}}
 const IND_N={g:'Pouce gauche',d:'Pouce droit'};
-function indOwner(id){return ind.a.g.includes(id)?'g':ind.a.d.includes(id)?'d':'';}
+/* 'g', 'd', 'gd' (un pad des deux boucles) ou '' */
+function indOwner(id){return (ind.a.g.includes(id)?'g':'')+(ind.a.d.includes(id)?'d':'');}
 /* boucles jouables : au moins un pad de chaque côté (sinon les pads par défaut, pour le casque) */
 function indLoops(){return ind.a.g.length&&ind.a.d.length?ind.a:{g:['tchak','tim','doum'],d:['poum','tss','toum','psch']};}
 /* touche un pad (palette ou bandeau) hors jeu : il entre dans la boucle du pouce choisi, ou en sort s'il y est déjà ;
-   un pad de l'autre pouce change de pouce */
+   un même pad peut être dans les deux boucles */
 function indPick(id){
-  const t=ind.cur,o=t==='g'?'d':'g',L=ind.a[t],O=ind.a[o];
+  const t=ind.cur,L=ind.a[t];
   let txt;
   if(L.includes(id)){L.splice(L.indexOf(id),1);txt=DRUMS.find(x=>x.id===id).name+' enlevé du '+IND_N[t].toLowerCase()+'.';}
   else{
     if(L.length>=IND_MAX){$('#inMsg').textContent=IND_MAX+' pads au plus par pouce.';return;}
-    if(O.includes(id))O.splice(O.indexOf(id),1);
     L.push(id);txt=DRUMS.find(x=>x.id===id).name+' ajouté au '+IND_N[t].toLowerCase()+'.';
   }
   $('#inMsg').textContent=txt;indSave();indRender();
@@ -3686,7 +3686,7 @@ function indRender(){
     const b=el('button','in-pad');b.type='button';b.dataset.id=d.id;
     b.style.setProperty('--c','var(--c-'+d.id+')');
     const by=indOwner(d.id);if(by)b.dataset.by=by;
-    b.setAttribute('aria-pressed',by===ind.cur?'true':'false');
+    b.setAttribute('aria-pressed',by.includes(ind.cur)?'true':'false');
     b.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><use href="#i-'+d.id+'"/></svg><span>'+d.short+'</span>';
     pal.appendChild(b);
   });
@@ -3747,13 +3747,16 @@ function indPump(){
 }
 function indTap(id){
   if(!ind.on||!ctx)return;
-  const at=ctx.currentTime-latency(),th=indOwner(id);
-  if(!th)return;
+  const at=ctx.currentTime-latency(),by=indOwner(id);
+  if(!by)return;
   let best=null,bd=1e9;
   ind.exp.forEach(e=>{if(e.done||e.id!==id)return;const d=at-e.t;if(Math.abs(d)<Math.abs(bd)){bd=d;best=e;}});
-  if(!best||Math.abs(bd)>Math.min(0.11,60/state.bpm*0.45)){if(at>ind.t0+4*60/state.bpm-0.15){ind.st[th].extra++;indSay(th,'En trop');}return;}
+  if(!best||Math.abs(bd)>Math.min(0.11,60/state.bpm*0.45)){if(at>ind.t0+4*60/state.bpm-0.15){const t=by[0];ind.st[t].extra++;indSay(t,'En trop');}return;}
+  const th=best.th;
   best.done=true;best.hit=true;best.ok=Math.abs(bd)<=0.085;
   ind.st[th].n++;if(best.ok)ind.st[th].ok++;
+  /* même pad au même temps dans les deux boucles : un coup suffit pour les deux pouces */
+  ind.exp.forEach(e=>{if(e!==best&&!e.done&&e.id===id&&Math.abs(e.t-best.t)<0.004){e.done=true;e.hit=true;e.ok=best.ok;ind.st[e.th].n++;if(e.ok)ind.st[e.th].ok++;}});
   indSay(th,Math.abs(bd)<=0.04?'Parfait':best.ok?'Bien':bd<0?'Tôt':'Tard');
   const s=document.querySelector('.in-slot[data-th="'+th+'"][data-i="'+best.i+'"]');
   if(s){s.classList.add('ok');setTimeout(()=>s.classList.remove('ok'),260);}
@@ -5683,7 +5686,7 @@ function gmHands(ids){
 const GM_EXOH_KEY='poumtchak.mainsexo';
 function gmExoHandPref(){
   /* Indépendance : chaque pad garde la main de sa boucle (gauche ou droite), même la grosse caisse */
-  if(gm.game==='vr'&&vrExo&&vrExo.ind){const L=indLoops(),o={};L.g.forEach(id=>{o[id]='l';});L.d.forEach(id=>{o[id]='r';});return o;}
+  if(gm.game==='vr'&&vrExo&&vrExo.ind){const L=indLoops(),o={};L.g.forEach(id=>{o[id]='l';});L.d.forEach(id=>{o[id]=o[id]?'lr':'r';});return o;}
   let o={};try{o=JSON.parse(localStorage.getItem(GM_EXOH_KEY)||'{}')||{};}catch(e){}const e=gm.game==='vr'&&vrExo?{name:vrExo.label}:gmExo(gm.rh);return (e&&o[e.name])||{};}
 function gmExoHandSet(id,v){let o={};try{o=JSON.parse(localStorage.getItem(GM_EXOH_KEY)||'{}')||{};}catch(e){}const e=gmExo(gm.rh);if(!e)return;o[e.name]=Object.assign(o[e.name]||{},{[id]:v});try{localStorage.setItem(GM_EXOH_KEY,JSON.stringify(o));}catch(err){}if(gm.chart)gm.chart.hp=null;}
 const gmPadHand=(id,pref)=>id==='poum'&&!pref[id]?'p':pref[id]||(GM_RIGHT.has(id)?'r':GM_LEFT.has(id)?'l':'r');
