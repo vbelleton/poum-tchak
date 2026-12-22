@@ -27,4 +27,8 @@ test('casque : exercice Indépendance, 3 pads contre 4', async ({ page }) => {
   // 12 temps, deux boucles, 2 fois : 24 notes par pouce, donc 48 au total (un seul pad par pouce et par temps)
   const n = await page.evaluate(() => window.__gm.notes().length);
   expect(n).toBe(48);
+  // chaque pad garde la main de sa boucle : gauche = caisse claire, tom aigu, tom médium ; droite = le reste
+  await expect.poll(() => page.evaluate(() => (window.__gm.vrApi.exoView() || { g: [] }).g.length)).toBeGreaterThan(0);
+  const mains = await page.evaluate(() => { const v = window.__gm.vrApi.exoView(), o = {}; v.g.forEach((x) => Object.assign(o, x.h)); v.next.forEach((x) => { o[x.id] = x.h; }); return o; });
+  for (const [id, h] of Object.entries(mains)) expect([id, h]).toEqual([id, ['tchak', 'tim', 'doum'].includes(id) ? 'l' : 'r']);
 });

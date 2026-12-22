@@ -5681,9 +5681,12 @@ function gmHands(ids){
 }
 /* quelle main pour chaque fût, réglable par exercice (Arranger : toucher un pad = G, D, G+D) */
 const GM_EXOH_KEY='poumtchak.mainsexo';
-function gmExoHandPref(){let o={};try{o=JSON.parse(localStorage.getItem(GM_EXOH_KEY)||'{}')||{};}catch(e){}const e=gm.game==='vr'&&vrExo?{name:vrExo.label}:gmExo(gm.rh);return (e&&o[e.name])||{};}
+function gmExoHandPref(){
+  /* Indépendance : chaque pad garde la main de sa boucle (gauche ou droite), même la grosse caisse */
+  if(gm.game==='vr'&&vrExo&&vrExo.ind){const L=indLoops(),o={};L.g.forEach(id=>{o[id]='l';});L.d.forEach(id=>{o[id]='r';});return o;}
+  let o={};try{o=JSON.parse(localStorage.getItem(GM_EXOH_KEY)||'{}')||{};}catch(e){}const e=gm.game==='vr'&&vrExo?{name:vrExo.label}:gmExo(gm.rh);return (e&&o[e.name])||{};}
 function gmExoHandSet(id,v){let o={};try{o=JSON.parse(localStorage.getItem(GM_EXOH_KEY)||'{}')||{};}catch(e){}const e=gmExo(gm.rh);if(!e)return;o[e.name]=Object.assign(o[e.name]||{},{[id]:v});try{localStorage.setItem(GM_EXOH_KEY,JSON.stringify(o));}catch(err){}if(gm.chart)gm.chart.hp=null;}
-const gmPadHand=(id,pref)=>id==='poum'?'p':pref[id]||(GM_RIGHT.has(id)?'r':GM_LEFT.has(id)?'l':'r');
+const gmPadHand=(id,pref)=>id==='poum'&&!pref[id]?'p':pref[id]||(GM_RIGHT.has(id)?'r':GM_LEFT.has(id)?'l':'r');
 /* donne une main à chaque note de la partie ; un fût des deux mains va à la main libre, sinon à celle qui se repose depuis le plus longtemps */
 function gmExoPlan(){
   const c=gm.chart;if(!c||c.hp)return;c.hp=1;
