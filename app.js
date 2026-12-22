@@ -1237,7 +1237,7 @@ DRUMS.forEach(d=>{
   const b=el('button','ic');b.type='button';
   b.style.setProperty('--c','var(--c-'+d.id+')');
   b.innerHTML='<svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-'+d.id+'"/></svg><span class="w"></span> <span class="n">'+d.short+'</span>';
-  b.addEventListener('pointerdown',e=>{e.preventDefault();b._pd=performance.now();hit(d.id);indTap(d.id);});
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b._pd=performance.now();hit(d.id);indTap(d.id);if(state.tab==='indep'&&!ind.on)indPick(d.id);});
   b.addEventListener('click',e=>{if(e.detail===0&&performance.now()-(b._pd||0)>700)hit(d.id);});
   kitEl.appendChild(b);icEls[d.id]=b;
 });
@@ -3627,13 +3627,14 @@ requestAnimationFrame(()=>mnLanes());
 
 /* ---------- Indépendance : une boucle de pads par pouce ---------- */
 var IND_KEY='poumtchak.indep';
-var ind={a:{g:['tchak','tim','doum'],d:['poum','tss','toum','psch']},on:false,arm:null,model:false,exp:[],t0:0,timer:0,raf:0,st:null,beat:-1};
+var ind={a:{g:['tchak','tim','doum'],d:['poum','tss','toum','psch']},cur:'g',on:false,model:false,exp:[],t0:0,timer:0,raf:0,st:null,beat:-1};
+const IND_MAX=8;
 (function(){
   try{
     const o=JSON.parse(localStorage.getItem(IND_KEY)||'null');
     if(o&&o.a){
-      const okL=l=>Array.isArray(l)&&l.length>=2&&l.length<=6&&l.every(x=>IDS.includes(x));
-      if(okL(o.a.g)&&okL(o.a.d)&&!o.a.g.some(x=>o.a.d.includes(x))&&new Set(o.a.g).size===o.a.g.length&&new Set(o.a.d).size===o.a.d.length)ind.a={g:o.a.g.slice(),d:o.a.d.slice()};
+      const okL=l=>Array.isArray(l)&&l.length<=IND_MAX&&l.every(x=>IDS.includes(x))&&new Set(l).size===l.length;
+      if(okL(o.a.g)&&okL(o.a.d)&&!o.a.g.some(x=>o.a.d.includes(x)))ind.a={g:o.a.g.slice(),d:o.a.d.slice()};
     }
     ind.model=!!(o&&o.model);
   }catch(e){}
@@ -3641,22 +3642,41 @@ var ind={a:{g:['tchak','tim','doum'],d:['poum','tss','toum','psch']},on:false,ar
 function indSave(){try{localStorage.setItem(IND_KEY,JSON.stringify({a:ind.a,model:ind.model}));}catch(e){}}
 const IND_N={g:'Pouce gauche',d:'Pouce droit'};
 function indOwner(id){return ind.a.g.includes(id)?'g':ind.a.d.includes(id)?'d':'';}
+/* boucles jouables : au moins un pad de chaque côté (sinon les pads par défaut, pour le casque) */
+function indLoops(){return ind.a.g.length&&ind.a.d.length?ind.a:{g:['tchak','tim','doum'],d:['poum','tss','toum','psch']};}
+/* touche un pad (palette ou bandeau) hors jeu : il entre dans la boucle du pouce choisi, ou en sort s'il y est déjà ;
+   un pad de l'autre pouce change de pouce */
+function indPick(id){
+  const t=ind.cur,o=t==='g'?'d':'g',L=ind.a[t],O=ind.a[o];
+  let txt;
+  if(L.includes(id)){L.splice(L.indexOf(id),1);txt=DRUMS.find(x=>x.id===id).name+' enlevé du '+IND_N[t].toLowerCase()+'.';}
+  else{
+    if(L.length>=IND_MAX){$('#inMsg').textContent=IND_MAX+' pads au plus par pouce.';return;}
+    if(O.includes(id))O.splice(O.indexOf(id),1);
+    L.push(id);txt=DRUMS.find(x=>x.id===id).name+' ajouté au '+IND_N[t].toLowerCase()+'.';
+  }
+  $('#inMsg').textContent=txt;indSave();indRender();
+}
 function indRender(){
   const rows=$('#inRows');if(!rows)return;
   rows.innerHTML='';
   ['g','d'].forEach(t=>{
     const r=el('div','in-row');r.dataset.th=t;
-    const hd=el('div','in-hd');
-    hd.innerHTML='<span class="mn-hand mn-'+(t==='g'?'l':'r')+'" aria-hidden="true">'+(t==='g'?'G':'D')+'</span><span>'+IND_N[t]+'</span><span class="in-n"><button type="button" data-dn="'+t+'" aria-label="Un pad de moins, '+IND_N[t]+'">−</button><b>'+ind.a[t].length+' pads</b><button type="button" data-up="'+t+'" aria-label="Un pad de plus, '+IND_N[t]+'">+</button></span>';
+    if(ind.cur===t)r.classList.add('sel');
+    const hd=el('button','in-hd');hd.type='button';hd.dataset.sel=t;
+    hd.setAttribute('aria-pressed',ind.cur===t?'true':'false');
+    const n=ind.a[t].length;
+    hd.innerHTML='<span class="mn-hand mn-'+(t==='g'?'l':'r')+'" aria-hidden="true">'+(t==='g'?'G':'D')+'</span><span>'+IND_N[t]+'</span><span class="in-n">'+(ind.cur===t?'✎ ':'')+n+' pad'+(n>1?'s':'')+'</span>';
+    hd.setAttribute('aria-label',IND_N[t]+', '+n+' pads. '+(ind.cur===t?'Choisi : les pads touchés vont ici.':'Touche pour choisir ce pouce.'));
     r.appendChild(hd);
     const sl=el('div','in-slots');
+    if(!n){const e=el('p','in-empty');e.textContent=ind.cur===t?'Touche les pads ci-dessous, dans l\'ordre où tu veux les jouer.':'Aucun pad : touche ce pouce, puis des pads.';sl.appendChild(e);}
     ind.a[t].forEach((id,i)=>{
       const d=DRUMS.find(x=>x.id===id);
       const b=el('button','in-slot');b.type='button';b.dataset.th=t;b.dataset.i=i;b.dataset.id=id;
       b.style.setProperty('--c','var(--c-'+id+')');
-      if(ind.arm&&ind.arm.t===t&&ind.arm.i===i)b.classList.add('armed');
-      b.innerHTML=(i+1)+'. '+d.short;
-      b.setAttribute('aria-label',IND_N[t]+', pad '+(i+1)+' : '+d.name+'. Touche pour le changer.');
+      b.innerHTML='<span>'+(i+1)+'. '+d.short+'</span><i aria-hidden="true">×</i>';
+      b.setAttribute('aria-label',IND_N[t]+', pad '+(i+1)+' : '+d.name+'. Touche pour l\'enlever.');
       sl.appendChild(b);
     });
     r.appendChild(sl);rows.appendChild(r);
@@ -3666,23 +3686,21 @@ function indRender(){
     const b=el('button','in-pad');b.type='button';b.dataset.id=d.id;
     b.style.setProperty('--c','var(--c-'+d.id+')');
     const by=indOwner(d.id);if(by)b.dataset.by=by;
+    b.setAttribute('aria-pressed',by===ind.cur?'true':'false');
     b.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><use href="#i-'+d.id+'"/></svg><span>'+d.short+'</span>';
     pal.appendChild(b);
   });
   Object.keys(icEls).forEach(id=>{const o=indOwner(id);if(o)icEls[id].dataset.th=o;else delete icEls[id].dataset.th;});
-  $('#inHint').textContent=ind.arm?'Touche un pad ci-dessous pour le mettre à la place '+(ind.arm.i+1)+' du '+IND_N[ind.arm.t].toLowerCase()+'.':'Touche une place pour changer son pad. Un pad ne sert qu\'à un seul pouce.';
+  $('#inHint').textContent='Pads du '+IND_N[ind.cur].toLowerCase()+' : touche un pad pour l\'ajouter, touche-le encore (ou touche sa place) pour l\'enlever. Touche l\'autre pouce pour le régler.';
   $('#inBpm').textContent=state.bpm;$('#inModel').checked=ind.model;
 }
 $('#inRows').addEventListener('click',e=>{
   if(ind.on)return;
-  const dn=e.target.closest('[data-dn]'),up=e.target.closest('[data-up]'),sl=e.target.closest('.in-slot');
-  if(dn||up){
-    const t=(dn||up).dataset.dn||(dn||up).dataset.up,L=ind.a[t];
-    if(dn&&L.length>2){L.pop();}
-    if(up&&L.length<6){const o=ind.a[t==='g'?'d':'g'];const free=DRUMS.map(d=>d.id).find(id=>!L.includes(id)&&!o.includes(id));if(free)L.push(free);}
-    ind.arm=null;indSave();indRender();return;
-  }
-  if(sl){const t=sl.dataset.th,i=+sl.dataset.i;ind.arm=(ind.arm&&ind.arm.t===t&&ind.arm.i===i)?null:{t,i};indRender();}
+  const hd=e.target.closest('[data-sel]'),sl=e.target.closest('.in-slot'),row=e.target.closest('.in-row');
+  if(sl){const t=sl.dataset.th,L=ind.a[t],id=L[+sl.dataset.i];L.splice(+sl.dataset.i,1);ind.cur=t;
+    $('#inMsg').textContent=DRUMS.find(x=>x.id===id).name+' enlevé du '+IND_N[t].toLowerCase()+'.';indSave();indRender();return;}
+  const t=hd?hd.dataset.sel:row?row.dataset.th:null;
+  if(t&&t!==ind.cur){ind.cur=t;$('#inMsg').textContent='';indRender();}
 });
 $('#inPal').addEventListener('pointerdown',e=>{
   const b=e.target.closest('.in-pad');if(!b||!ind.on)return;
@@ -3690,21 +3708,17 @@ $('#inPal').addEventListener('pointerdown',e=>{
 });
 $('#inPal').addEventListener('click',e=>{
   const b=e.target.closest('.in-pad');if(!b||ind.on)return;
-  const id=b.dataset.id;hit(id);
-  if(!ind.arm)return;
-  const {t,i}=ind.arm,L=ind.a[t];
-  const by=indOwner(id);
-  if(by&&by!==t){$('#inMsg').textContent='Ce pad sert déjà à l\'autre pouce : change-le là-bas d\'abord.';return;}
-  if(by===t){const j=L.indexOf(id);if(j!==i){L[j]=L[i];}}  /* même pouce : on échange les deux places */
-  L[i]=id;ind.arm=null;$('#inMsg').textContent='';indSave();indRender();
+  hit(b.dataset.id);indPick(b.dataset.id);
 });
 $('#inDown').addEventListener('click',()=>{setBpm(state.bpm-5);indRender();});
 $('#inUp').addEventListener('click',()=>{setBpm(state.bpm+5);indRender();});
 $('#inModel').addEventListener('change',e=>{ind.model=e.target.checked;indSave();});
 $('#inPlay').addEventListener('click',()=>{if(ind.on)indStop(true);else indPlay();});
 function indPlay(){
+  const vide=['g','d'].find(t=>!ind.a[t].length);
+  if(vide){$('#inMsg').textContent='Le '+IND_N[vide].toLowerCase()+' n\'a aucun pad : touche-le, puis choisis au moins un pad.';return;}
   if(!ensureAudio())return;
-  ind.on=true;ind.arm=null;ind.exp=[];ind.beat=-1;ind.st={g:{n:0,ok:0,extra:0},d:{n:0,ok:0,extra:0}};
+  ind.on=true;ind.exp=[];ind.beat=-1;ind.st={g:{n:0,ok:0,extra:0},d:{n:0,ok:0,extra:0}};
   const p=60/state.bpm;ind.t0=ctx.currentTime+0.25;ind.next=0;
   $('#inPlay').textContent='■ Arrêter';$('#inMsg').textContent='';
   document.body.classList.add('in-live');
@@ -6674,7 +6688,7 @@ $('#anDel').addEventListener('click',()=>{anS={runs:[]};anSave();anRender();$('#
 function pgSong(s){const b=Math.round(s.bpm||90);return pgOf('ch:'+s.id,s.title,Math.round(b*0.8/5)*5,b);}
 const gcd=(x,y)=>y?gcd(y,x%y):x;
 function indepExo(){
-  const g=ind.a.g,d=ind.a.d,n=g.length*d.length/gcd(g.length,d.length),len=n*4/gcd(n,4),nb=len/4,bars=[];
+  const {g,d}=indLoops(),n=g.length*d.length/gcd(g.length,d.length),len=n*4/gcd(n,4),nb=len/4,bars=[];
   for(let b=0;b<nb;b++){const spec={};
     for(let i=0;i<4;i++){const j=b*4+i;[g[j%g.length],d[j%d.length]].forEach(id=>{(spec[id]=spec[id]||[]).push(i*4);});}
     bars.push(X44(spec));}
@@ -6896,8 +6910,8 @@ const vrApi={
   exoOpts(){const L=exoList(),i=Math.max(0,L.findIndex(x=>x.id===vrExoCfg.id)),e=L[i]||null;
     return {id:e?e.id:'',rep:vrExoCfg.rep,label:e?e.label:'—',i,n:L.length,rand:!!(e&&e.rand),
       prog:e&&e.tempo?e.tip+' '+pgTxt(pgOf(e.id)):'',
-      lines:e?(e.ind?['Gauche : '+ind.a.g.map(id=>DRUMS.find(x=>x.id===id).short).join(', '),'Droite : '+ind.a.d.map(id=>DRUMS.find(x=>x.id===id).short).join(', ')]:exoTokens(e).map(b=>b.map(x=>x.w).join(' '))):[],
-      ind:e&&e.ind?{g:ind.a.g.length,d:ind.a.d.length}:null};},
+      lines:e?(e.ind?['Gauche : '+indLoops().g.map(id=>DRUMS.find(x=>x.id===id).short).join(', '),'Droite : '+indLoops().d.map(id=>DRUMS.find(x=>x.id===id).short).join(', ')]:exoTokens(e).map(b=>b.map(x=>x.w).join(' '))):[],
+      ind:e&&e.ind?{g:indLoops().g.length,d:indLoops().d.length}:null};},
   setExo(k,v){
     if(gm.on)return;
     const L=exoList();
@@ -6905,8 +6919,8 @@ const vrApi={
     else if(k==='rep'&&[2,4,8].includes(+v))vrExoCfg.rep=+v;
     else if(k==='new')vrExoRand={};
     else if(k==='ind'){const t=v[0],L=ind.a[t],o=ind.a[t==='g'?'d':'g'];
-      if(v[1]==='-'&&L.length>2)L.pop();
-      else if(v[1]==='+'&&L.length<6){const free=DRUMS.map(x=>x.id).find(id=>!L.includes(id)&&!o.includes(id));if(free)L.push(free);}
+      if(v[1]==='-'&&L.length>1)L.pop();
+      else if(v[1]==='+'&&L.length<IND_MAX){const free=DRUMS.map(x=>x.id).find(id=>!L.includes(id)&&!o.includes(id));if(free)L.push(free);}
       indSave();}
     try{localStorage.setItem(VR_EXO_KEY,JSON.stringify(vrExoCfg));}catch(e){}
   },
