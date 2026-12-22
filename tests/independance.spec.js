@@ -21,17 +21,18 @@ test('on voit les pads et on règle 3 pads + 4 pads', async ({ page }) => {
   // le pouce gauche reste choisi : on touche des pads, ils s'ajoutent dans l'ordre
   await page.locator('#inPal .in-pad[data-id="ding"]').click();
   await page.locator('#inPal .in-pad[data-id="tchak"]').click();
-  // un pad du pouce droit passe au pouce gauche
+  // un pad du pouce droit peut aussi aller au pouce gauche : il sert aux deux
   await page.locator('#inPal .in-pad[data-id="poum"]').click();
   await expect(page.locator('.in-row[data-th="g"] .in-slot')).toHaveCount(3);
   await expect(page.locator('.in-row[data-th="g"] .in-slot').nth(0)).toHaveAttribute('data-id', 'ding');
-  await expect(page.locator('.in-row[data-th="d"] .in-slot')).toHaveCount(3);
+  await expect(page.locator('.in-row[data-th="d"] .in-slot')).toHaveCount(4);
+  await expect(page.locator('#inPal .in-pad[data-id="poum"]')).toHaveAttribute('data-by', 'gd');
   // on choisit le pouce droit ; toucher un de ses pads l'enlève, un autre l'ajoute
   await page.locator('.in-row[data-th="d"] .in-hd').click();
   await page.locator('#inPal .in-pad[data-id="tss"]').click();
   await page.locator('#inPal .in-pad[data-id="tim"]').click();
   const a = await page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.indep')).a);
-  expect(a).toEqual({ g: ['ding', 'tchak', 'poum'], d: ['toum', 'psch', 'tim'] });
+  expect(a).toEqual({ g: ['ding', 'tchak', 'poum'], d: ['poum', 'toum', 'psch', 'tim'] });
 });
 
 test('les deux boucles sont jugées, chacune à son pouce', async ({ page }) => {
