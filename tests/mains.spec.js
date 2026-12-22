@@ -464,7 +464,7 @@ test.describe('Mains : vue Orbites et bilan', () => {
     await ouvrir(page);
     await page.locator('#mnView').getByRole('button', { name: 'Couloirs' }).click();
     await expect(page.locator('#mnOrbit')).toBeHidden();
-    await page.locator('#mnView').getByRole('button', { name: 'Orbites' }).click();
+    await page.locator('#mnView').getByRole('button', { name: 'Cercle' }).click();
     await expect(page.locator('#mnOrbit')).toBeVisible();
     await expect(page.locator('#mnLaneL')).toBeHidden();
     await expect(page.locator('#mnViewTxt')).toContainText('cercle par main');
@@ -479,7 +479,7 @@ test.describe('Mains : vue Orbites et bilan', () => {
   test('en jouant en Orbites : des lunes sont dessinées et le bilan donne étoiles et justesse par main', async ({ page }) => {
     test.setTimeout(60_000);
     await ouvrir(page);
-    await page.locator('#mnView').getByRole('button', { name: 'Orbites' }).click();
+    await page.locator('#mnView').getByRole('button', { name: 'Cercle' }).click();
     await choix(page, 'g', 3).click();
     await choix(page, 'd', 2).click().catch(() => {});
     await regler(page, 60);
