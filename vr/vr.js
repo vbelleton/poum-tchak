@@ -621,7 +621,7 @@ function loadPitch(){try{const v=+localStorage.getItem(PITCH_KEY);if(v>=0&&v<=PI
 function setPitch(v,save=true){
   S.pitch=Math.max(0,Math.min(PITCH_MAX,v));
   if(save)try{localStorage.setItem(PITCH_KEY,S.pitch.toFixed(3));}catch(e){}
-  pose();
+  pose();if(save)for(const p of S.pads)padPose(p);
 }
 const ROLL_KEY='poumtchak.vr.roulis';
 function loadRoll(){try{const v=+localStorage.getItem(ROLL_KEY);if(Math.abs(v)<=PITCH_MAX)return v;}catch(e){}return 0;}
@@ -629,7 +629,7 @@ function loadRoll(){try{const v=+localStorage.getItem(ROLL_KEY);if(Math.abs(v)<=
 function setRoll(v,save=true){
   S.roll=Math.max(-PITCH_MAX,Math.min(PITCH_MAX,v));
   if(save)try{localStorage.setItem(ROLL_KEY,S.roll.toFixed(3));}catch(e){}
-  pose();
+  pose();if(save)for(const p of S.pads)padPose(p);
 }
 function pose(){
   const b=S.base,k=S.kit;if(!b)return;
@@ -804,7 +804,7 @@ export async function enter(api,{preview=false,autostart=null}={}){
   const camera=new THREE.PerspectiveCamera(70,1,0.03,40);
   S={api,renderer,scene,camera,session,preview,kit:new THREE.Group(),sticks:[],srcs:[],pads:[],notes:new Map(),
      pool:[],ticks:[],rings:[],pops:[],placed:false,padH:0.78,floorY:0,lastT:0,wasOn:false,result:null,msg:'',
-     busy:false,active:new Set(),checked:new Set(),tilt:loadTilt(),hOff:loadHeight(),dOff:loadDist(),sOff:loadNum(SIDE_KEY,3),yOff:loadNum(YAW_KEY,Math.PI),pitch:loadPitch(),roll:loadRoll(),layout:loadPick(L_KEY,LAYOUTS,'standard'),decor:loadPick(DC_KEY,DECORS,'chapelle'),handVis:loadPick(HV_KEY,HANDVIS,'non'),ghostMode:loadGhostMode(),lanes:loadPick(LANES_KEY,LANES,'tous'),wave:loadPick(WAVE_KEY,WAVES,'normale'),ahead:loadPick(AHEAD_KEY,AHEADS,'normale'),depart:loadPick(DEPART_KEY,DEPARTS,'couloirs'),ghostOn:loadGhostMode()!=='non',ghostKick:(()=>{try{return localStorage.getItem(GHOST_KEY+'kick')!=='non';}catch(e){return true;}})(),style:loadPick(ST_KEY,STYLES,'pads'),sub:false,head:null,jeux:jeuxOpt(),cal:loadPick(CAL_KEY,CALS,'mains'),fit:null,recalAt:0,paused:false,mini:false,focus:'play',btnPrev:new Map(),simQueue:[],keyH:null,ptrH:null,resizeH:null,canvas:renderer.domElement};
+     busy:false,active:new Set(),checked:new Set(),tilt:loadTilt(),hOff:loadHeight(),dOff:loadDist(),sOff:loadNum(SIDE_KEY,3),yOff:loadNum(YAW_KEY,Math.PI),pitch:loadPitch(),roll:loadRoll(),layout:loadPick(L_KEY,LAYOUTS,'standard'),decor:loadPick(DC_KEY,DECORS,'chapelle'),handVis:loadPick(HV_KEY,HANDVIS,'non'),ghostMode:loadGhostMode(),lanes:loadPick(LANES_KEY,LANES,'tous'),wave:loadPick(WAVE_KEY,WAVES,'normale'),ahead:loadPick(AHEAD_KEY,AHEADS,'normale'),depart:loadPick(DEPART_KEY,DEPARTS,'point'),ghostOn:loadGhostMode()!=='non',ghostKick:(()=>{try{return localStorage.getItem(GHOST_KEY+'kick')!=='non';}catch(e){return true;}})(),style:loadPick(ST_KEY,STYLES,'pads'),sub:false,head:null,jeux:jeuxOpt(),cal:loadPick(CAL_KEY,CALS,'mains'),fit:null,recalAt:0,paused:false,mini:false,focus:'play',btnPrev:new Map(),simQueue:[],keyH:null,ptrH:null,resizeH:null,canvas:renderer.domElement};
   S.ar=ar;S.vraie=loadVraie();if(realOn()){S.anchor=S.vraie.A||null;S.anchorAsk=true;}
   scene.add(S.kit);
   buildWorld();buildGhost();buildDecors();applyLayout();applyStyle();applyDecor();if(S.ar)applyAR();
@@ -1109,22 +1109,68 @@ function padPose(p){
     if(P.kick){p.g.position.set(P.x,P.r+0.02,P.z);p.base.set(P.x,0.03,P.z+0.3);p.dir.set(0,0.2,-0.98);if(p.line){p.line.position.set(P.x,0.04,P.z+0.3);p.line.scale.x=p.g.scale.x;}}
     else{
       p.g.position.set(P.x,S.padH+P.y,P.z);p.base.copy(p.g.position);
-      p.dir.set(P.x*0.9,0.28,-1).normalize();
+      laneDir(p,eyeFrame());
       const h=S.padH+P.y,f=p.g.scale.y;P.stand.scale.y=h/f;P.stand.position.set(0,-h/2/f,0);
       /* pad incliné : le pied reste droit, sous le centre du pad */
       if(p.tilted){_qi.copy(p.g.quaternion).invert();P.stand.quaternion.copy(_qi);P.stand.position.applyQuaternion(_qi);}else P.stand.quaternion.identity();
     }
     /* un seul point de départ : en haut, au loin, au milieu de la batterie ; le couloir va du pad à ce point */
-    if(S.depart==='point'){p.dir.set(0,S.padH+2.0,-3.8).sub(p.base);p.len=p.dir.length();p.dir.normalize();}else p.len=FAR;
+    const F=eyeFrame();
+    if(S.depart==='point'){p.dir.copy(F.pt).sub(p.base);p.len=p.dir.length();p.dir.normalize();}else p.len=FAR;
     laneShape(p);
-    /* la bande du couloir, à plat le long de la direction des notes */
+    /* la bande du couloir, à plat (« à plat » pour la tête : couché, c'est vers le haut de la tête) */
     const mid=p.base.clone().addScaledVector(p.dir,p.len/2);
     p.lane.position.copy(mid);
-    const side=new THREE.Vector3().crossVectors(p.dir,new THREE.Vector3(0,1,0)).normalize();
+    let side=new THREE.Vector3().crossVectors(p.dir,F.up);
+    if(side.lengthSq()<1e-4)side.crossVectors(p.dir,new THREE.Vector3(0,0,1));
+    side.normalize();
     const nrm=new THREE.Vector3().crossVectors(side,p.dir);
     p.lane.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side,p.dir,nrm));
     p.lane.position.y-=P.kick?0:0.02;
   }
+}
+/* D'où viennent les notes, vu des yeux. Debout, la batterie est devant et en bas, les notes arrivent de devant
+   et d'en haut. Couché, ou avec des pads placés à hauteur des yeux, un couloir « droit devant » passait juste
+   derrière son pad, dans l'axe du regard : on ne voyait pas les notes arriver. On part donc du regard :
+   v = des yeux vers le milieu des pads, up = le haut de la tête (le haut de la batterie si la tête est droite
+   dans la batterie, sinon le haut du casque), et les notes viennent surtout de « au-dessus » dans le regard. */
+const _ef={E:new THREE.Vector3(),C:new THREE.Vector3(),v:new THREE.Vector3(),up:new THREE.Vector3(),r:new THREE.Vector3(),pt:new THREE.Vector3()};
+const _efQ=new THREE.Quaternion(),_efK=new THREE.Quaternion();
+function eyeFrame(){
+  const F=_ef,pads=S.pads.filter(q=>!q.P.kick);
+  F.C.set(0,0,0);for(const q of pads)F.C.add(q.g.position);if(pads.length)F.C.divideScalar(pads.length);
+  let ok=false;
+  const cam=S.renderer.xr.isPresenting?S.renderer.xr.getCamera():S.camera;
+  if(cam&&S.kit){
+    S.kit.updateMatrixWorld(true);cam.updateMatrixWorld(true);
+    cam.getWorldPosition(F.E);S.kit.worldToLocal(F.E);
+    cam.getWorldQuaternion(_efQ);S.kit.getWorldQuaternion(_efK).invert();
+    F.up.set(0,1,0).applyQuaternion(_efQ).applyQuaternion(_efK);
+    if(F.up.y>0.7)F.up.set(0,1,0); /* tête droite dans la batterie : comme avant */
+    F.v.copy(F.C).sub(F.E);const d=F.v.length();
+    if(d>0.12&&d<2.5){
+      F.v.divideScalar(d);
+      F.up.addScaledVector(F.v,-F.up.dot(F.v));
+      if(F.up.lengthSq()>0.01){F.up.normalize();ok=true;}
+    }
+  }
+  if(!ok){F.v.set(0,-0.78,-0.63);F.up.set(0,0.62,-0.78);}
+  F.r.crossVectors(F.v,F.up).normalize();
+  /* le point de départ : à peine plus loin que les pads dans le regard, et 3,8 m « au-dessus » (debout : en haut, au loin) */
+  F.pt.copy(F.C).addScaledVector(F.v,0.5).addScaledVector(F.up,3.8);
+  /* le haut pour poser les couloirs à plat : celui de la batterie si la tête est droite */
+  if(F.up.y>0.5)F.up.set(0,1,0);
+  return F;
+}
+/* « Chacune son couloir » : debout, c'était (x·0,9 ; 0,28 ; −1). Même direction exprimée dans le regard
+   (un peu vers le fond, surtout vers le haut), pour que le couloir ne se cache jamais derrière son pad. */
+function laneDir(p,F){
+  const x=p.base.clone().sub(F.C).dot(F.r);
+  const vp=p.base.clone().sub(F.E);if(vp.lengthSq()<1e-4)vp.copy(F.v);vp.normalize();
+  const up=F.pt.clone().sub(F.C).addScaledVector(vp,-F.pt.clone().sub(F.C).dot(vp));
+  if(up.lengthSq()<1e-4)up.copy(F.up);up.normalize();
+  const r=new THREE.Vector3().crossVectors(vp,up).normalize();
+  p.dir.copy(r).multiplyScalar(x*0.9).addScaledVector(vp,0.41).addScaledVector(up,0.95).normalize();
 }
 /* la bande du couloir : longueur jusqu'au départ, et en pointe quand toutes les notes partent du même point */
 function laneShape(p){
@@ -2917,6 +2963,19 @@ export function simKitGrab(dx,dy,dz,deg){
 export function simMenuMove(dx,dy,dz){if(S){S.menu.mesh.position.x+=dx;S.menu.mesh.position.y+=dy;S.menu.mesh.position.z+=dz;S.menuMoved=true;}}
 export function simRoll(deg){if(S)setRoll(deg*Math.PI/180);}
 export function simPitch(deg){if(S)setPitch(deg*Math.PI/180);}
+/* Tests : placer les yeux de l'aperçu (position, point regardé, haut de la tête, dans la batterie), puis replacer les couloirs. */
+export function simEye(pos,at,up){
+  if(!S)return false;const c=S.camera,k=S.kit;k.updateMatrixWorld(true);
+  c.position.copy(k.localToWorld(new THREE.Vector3(...pos)));
+  c.up.copy(new THREE.Vector3(...up).applyQuaternion(k.getWorldQuaternion(new THREE.Quaternion())));
+  c.lookAt(k.localToWorld(new THREE.Vector3(...at)));c.updateMatrixWorld(true);
+  for(const p of S.pads)padPose(p);return true;
+}
+/* Tests : pour chaque pad, l'angle (degrés) entre l'arrivée des notes et le regard vers le pad (petit = note cachée derrière le pad). */
+export function laneView(){
+  if(!S)return [];const F=eyeFrame();
+  return S.pads.filter(p=>!p.P.kick).map(p=>{const vp=p.base.clone().sub(F.E).normalize();return Math.round(p.dir.angleTo(vp)*180/Math.PI);});
+}
 export function simTurn(dir){if(S)turnBy(dir>0?-TURN:TURN);}
 export function menuHold(id){if(S&&S.menu.mesh.visible){S.hover.set('souris',id);menuDo(id);S.hold={st:'ptr',btn:0,id,last:performance.now(),n:0};S.ptrHeld=true;}}
 export function menuRelease(){if(S){S.ptrHeld=false;}}
