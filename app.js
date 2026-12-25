@@ -761,6 +761,101 @@ function gmLaneTip(sc){
   });
   return best?' Conseil : ta '+best.name+' est plutôt '+(best.med<0?'en avance':'en retard')+' ('+Math.abs(Math.round(best.med))+' ms) : '+(best.med<0?'attends un tout petit peu avant de frapper.':'frappe un peu plus tôt, juste avant la ligne.'):'';
 }
+/* Mon coach : après une partie, quelques phrases qui disent ce qui était bien, UN point précis à travailler,
+   si tu progresses sur ce chant, et quoi faire ensuite. Rien n'est inventé : chaque phrase vient des coups
+   mesurés (note par note), et ne se dit que s'il y a assez de coups pour l'affirmer.
+   o = {notes:[{t,id,res,at,auto,light}], bars:[instants des mesures], pct, bpm, extra, prev:[parties d'avant sur ce chant,
+   la plus ancienne d'abord : {pct,bpm,d,wk}], loopable} → {lines:[{k,t}], loop:{bar,len}|null, wk:[mesure,longueur,%]|null} */
+const CO_FUT={poum:['ta','grosse caisse'],tchak:['ta','caisse claire'],tss:['ton','charley'],tchaa:['ton','charley'],tim:['ton','tom aigu'],
+  doum:['ton','tom médium'],toum:['ton','tom basse'],psch:['ta','crash'],ding:['ta','ride'],pchi:['ta','splash']};
+const coFut=id=>CO_FUT[id]||['ce','pad'];
+const coMed=a=>{const s=a.slice().sort((x,y)=>x-y);return s[s.length>>1];};
+const coBars=(a,b)=>a===b?'la mesure '+a:'les mesures '+a+' à '+b;
+const coCap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+function gmCoach(o){
+  const hitK={perfect:1,good:1,approx:1};
+  /* les notes jugées seulement (une partie arrêtée avant la fin ne compte que jusque-là) */
+  const N=(o.notes||[]).filter(n=>!n.auto&&!n.light&&n.res);
+  const out={lines:[],loop:null,wk:null};
+  if(N.length<12){out.lines.push({k:'info',t:'Trop peu de notes jouées pour un vrai bilan : joue au moins une minute.'});return out;}
+  const ok=n=>!!hitK[n.res],off=n=>(n.at-n.t)*1000;
+  /* par fût */
+  const fut={};N.forEach(n=>{const k=n.id==='tchaa'?'tss':n.id;const f=fut[k]||(fut[k]={id:k,n:0,h:0,offs:[]});f.n++;if(ok(n)){f.h++;f.offs.push(off(n));}});
+  const F=Object.values(fut).filter(f=>f.n>=8),rate=f=>f.h/f.n,all=N.filter(ok).length/N.length;
+  /* par passage de 2 mesures (1 si les mesures sont longues) */
+  const B=(o.bars||[]).length>2?o.bars:null;let pass=null,clean=null,per=null;
+  if(B){
+    const nb=B.length-1,bi=t=>{let lo=0,hi=nb-1;while(lo<hi){const m=(lo+hi+1)>>1;if(B[m]<=t+0.03)lo=m;else hi=m-1;}return lo;};
+    per=Array.from({length:nb},()=>({n:0,h:0,miss:{}}));
+    N.forEach(n=>{const p=per[bi(n.t)];p.n++;if(ok(n))p.h++;else{const k=n.id==='tchaa'?'tss':n.id;p.miss[k]=(p.miss[k]||0)+1;}});
+    const len=(B[1]-B[0])>3.2?1:2;
+    for(let i=0;i+len<=nb;i++){
+      let n=0,h=0;const miss={};for(let j=i;j<i+len;j++){n+=per[j].n;h+=per[j].h;for(const k in per[j].miss)miss[k]=(miss[k]||0)+per[j].miss[k];}
+      if(n<4)continue;const r=h/n;
+      if(!pass||r<pass.r-1e-9)pass={i,len,n,h,r,miss};
+    }
+    if(pass&&!(pass.n-pass.h>=3&&pass.r<=0.85&&pass.r<all-0.08))pass=null;
+    /* le plus long passage presque sans faute (au moins 90 % dans chaque mesure jouée) */
+    let s=-1,e=-1,best=null;
+    for(let i=0;i<=nb;i++){
+      if(i<nb&&per[i].n===0)continue; /* une mesure sans note ne coupe pas le passage */
+      if(i<nb&&per[i].h/per[i].n>=0.9){if(s<0)s=i;e=i;}
+      else if(s>=0){if(!best||e-s+1>best.l)best={s,l:e-s+1};s=-1;}
+    }
+    if(best&&best.l>=4)clean=best;
+  }
+  /* régularité et dérive du tempo (début contre fin) */
+  const hits=N.filter(ok),offs=hits.map(off),med=offs.length?coMed(offs):0,mad=offs.length?coMed(offs.map(x=>Math.abs(x-med)))*1.48:99;
+  const th=Math.floor(hits.length/3),drift=th>=8?coMed(hits.slice(-th).map(off))-coMed(hits.slice(0,th).map(off)):0;
+  /* 1. ce qui était bien */
+  const strong=F.filter(f=>rate(f)>=0.9).sort((a,b)=>b.n-a.n)[0];
+  let good;
+  if(clean)good=coCap(coBars(clean.s+1,clean.s+clean.l))+' presque sans faute, '+clean.l+' mesures d\'affilée.';
+  else if(strong){const [a,w]=coFut(strong.id);good=a.charAt(0).toUpperCase()+a.slice(1)+' '+w+' : '+strong.h+' coups justes sur '+strong.n+'.';}
+  else if(hits.length>=16&&mad<=30)good='Tes coups sont réguliers (±'+Math.round(mad)+' ms d\'un coup à l\'autre).';
+  else if(all>=0.5)good='Tu as joué '+Math.round(all*100)+' % des notes : la base est là.';
+  else good='Tu es allé jusqu\'au bout, et chaque partie compte.';
+  out.lines.push({k:'bien',t:good});
+  /* 2. UN point à travailler, le plus utile d'abord */
+  let work=null;
+  if(pass){
+    const top=Object.entries(pass.miss).sort((a,b)=>b[1]-a[1])[0],m=pass.n-pass.h,[a,w]=top?coFut(top[0]):[];
+    work=coCap(coBars(pass.i+1,pass.i+pass.len))+' : '+m+' coup'+(m>1?'s':'')+' manqué'+(m>1?'s':'')+' sur '+pass.n+(top&&top[1]*2>=m?', surtout '+a+' '+w:'')+'.';
+    out.wk=[pass.i,pass.len,Math.round(pass.r*100)];if(o.loopable)out.loop={bar:pass.i,len:pass.len};
+  }
+  if(!work){const weak=F.filter(f=>rate(f)<0.7&&rate(f)<all-0.15).sort((a,b)=>rate(a)-rate(b))[0];
+    if(weak){const [a,w]=coFut(weak.id);work=a.charAt(0).toUpperCase()+a.slice(1)+' '+w+' : seulement '+weak.h+' coups sur '+weak.n+'. Regarde ses notes un peu plus tôt.';}}
+  if(!work&&Math.abs(drift)>=25)work=drift<0?'Tu accélères en cours de route : à la fin, tes coups arrivent '+Math.round(-drift)+' ms plus tôt qu\'au début. Garde le tempo du départ.'
+    :'Tu ralentis en cours de route : à la fin, tes coups arrivent '+Math.round(drift)+' ms plus tard qu\'au début. Reste avec la musique.';
+  if(!work){const bias=F.filter(f=>f.offs.length>=8).map(f=>({f,m:coMed(f.offs)})).filter(x=>Math.abs(x.m)>=25&&Math.abs(x.m-med)>=15).sort((a,b)=>Math.abs(b.m)-Math.abs(a.m))[0];
+    if(bias){const [a,w]=coFut(bias.f.id);work=a.charAt(0).toUpperCase()+a.slice(1)+' '+w+' arrive '+(bias.m<0?'en avance':'en retard')+' ('+Math.abs(Math.round(bias.m))+' ms) alors que le reste est en place.';}}
+  if(!work&&o.extra>=Math.max(6,N.length*0.15))work=o.extra+' coups en trop : ne frappe que les notes qui passent, même si tu sens le rythme.';
+  if(!work&&hits.length>=16&&mad>45)work='Tes coups varient beaucoup (±'+Math.round(mad)+' ms) : joue un peu moins vite pour être plus régulier.';
+  out.lines.push({k:'travail',t:work||'Rien de net à corriger cette fois : tu peux monter le tempo ou prendre plus de notes.'});
+  /* 3. est-ce que je progresse ? */
+  const P=(o.prev||[]).filter(x=>typeof x.pct==='number');
+  if(!P.length)out.lines.push({k:'progres',t:'Première partie notée sur ce chant : la prochaine fois, je te dirai si tu progresses.'});
+  else{
+    const last=P[P.length-1],first=P[0],d=o.pct-last.pct;
+    let t=(d>=3?'+'+d+' % depuis la dernière fois':d<=-3?d+' % par rapport à la dernière fois (ça arrive, ce n\'est qu\'une partie)':'Comme la dernière fois ('+last.pct+' %)');
+    if(P.length>=2&&o.pct-first.pct>=5)t+='. Depuis ta première partie : '+first.pct+' % → '+o.pct+' %'+(o.bpm&&first.bpm&&o.bpm>first.bpm?', et plus vite ('+first.bpm+' → '+o.bpm+' BPM)':'');
+    /* le passage qui coinçait la dernière fois */
+    const wk=last.wk;
+    if(wk&&per&&wk[0]+wk[1]<=per.length){let n=0,h=0;for(let j=wk[0];j<wk[0]+wk[1];j++){n+=per[j].n;h+=per[j].h;}
+      if(n>=4){const r=Math.round(100*h/n);if(r-wk[2]>=10)t+='. Le passage qui coinçait ('+coBars(wk[0]+1,wk[0]+wk[1])+') : '+wk[2]+' % → '+r+' %';}}
+    out.lines.push({k:'progres',t:t+'.'});
+  }
+  /* 4. quoi faire ensuite */
+  let next;
+  if(out.loop)next='Travaille '+coBars(out.loop.bar+1,out.loop.bar+out.loop.len)+' en boucle 3 ou 4 fois, puis rejoue tout le chant.';
+  else if(out.wk)next='Rejoue en pensant à ces mesures-là, un peu plus lentement s\'il le faut.';
+  else if(o.pct>=90&&work)next='Rejoue en pensant à ce point-là, puis monte un peu le tempo.';
+  else if(o.pct>=90)next='Tu es prêt pour plus : un peu plus vite, ou plus de notes.';
+  else if(o.pct<60)next='Rejoue un peu plus lentement : la justesse d\'abord, la vitesse viendra.';
+  else next='Rejoue en pensant seulement à ce point-là.';
+  out.lines.push({k:'ensuite',t:next});
+  return out;
+}
 const GM_CHEER=['Ça viendra ! On remet ça ?','Pas mal du tout !','Bien joué !','Tchak ! Quel groove !'];
 /* Chants libres : de vraies chansons sous licence Creative Commons, extraits d'une minute tirés du jeu de
    données STAR Drums. Leur batterie est rejouée d'après une notation, donc les notes tombent exactement sur
@@ -4136,6 +4231,7 @@ function sheetOpen(html){
 function sheetClose(){
   const b=$('#mnRes');
   if(b.hidden)return;
+  rjStop();
   b.hidden=true;document.body.classList.remove('res-open');
   [...document.body.children].forEach(c=>{c.inert=false;});
   $('#g-cherche').removeAttribute('aria-current');$('#g-cherche').setAttribute('aria-expanded','false');
@@ -4377,6 +4473,7 @@ async function gmLoadSongs(){
   if(gm.songs.length){const m=$('#gmMine');if(m)m.open=true;}
   if(gmSongId()&&!gmCurSong())gm.rh='rock';
   gmRender();
+  try{dmRender();}catch(e){}
 }
 async function gmImport(files){
   const say=t=>{$('#gmMsg').textContent=t;$('#lpMsg').textContent=t;};
@@ -5048,7 +5145,7 @@ function gmStart(song,buffer,opt={}){
   if(gm.watch)ns.forEach(n=>{if(!n.done)n.light=true;});
   gm.until=gm.watch&&opt.until||null;
   gm.thinOn=false;gm.thinR=[];gm.missRun=0;gm.ambiAt=-99;gm.mix=1;gm.mixR=[];gm.cut=0;gm.cutAt=-99;gm.cutR=[];gmPlLiveRender();
-  gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};gm.acN=0;gm.acDone=0;
+  gm.coach=null;gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};gm.acN=0;gm.acDone=0;
   if(ck)Object.assign(gm.sc,ck.sc,{streak:0,offs:(ck.sc.offs||[]).slice()});
   gm.sx=0;gm.vx=0;gm.sx2=0;gm.vx2=0;gm.tA=-9;gm.tB=-9;gmSides.clear();gm.tilt0=null;gm.tiltSeen=false;gm.fallAt=null;
   gmGaugeSet(1);gm.flash=new Array(c.nLanes).fill(-9);gm.bursts=[];gm.pops=[];gm.ended=false;gm.taps=[];gm.drop=null;gm.lastDrop=0;
@@ -5056,6 +5153,8 @@ function gmStart(song,buffer,opt={}){
   gm.nextMiss=ns.findIndex(n=>!n.done);
   gm.firstT=ns[gm.nextMiss].t;gm.from=from;
   gm.ab=null;gm.seeks=0;
+  if(dmLoop&&song&&c.bars){const L=dmLoop,B=c.bars;if(L.j<B.length&&L.j>L.i)gm.ab={A:B[L.i],B:B[L.j],i:L.i,j:L.j,lead:Math.min(1.5,(B[L.j]-B[L.i])/(L.j-L.i)),laps:0};}
+  dmLoop=null;
   gm.bi=0;gm.cli=0;gm.clipI=0;gm.count=[];gm.sched=[];gm.countBeat=60/gm.curBpm;
   const step=c.ckStep||GM_CK_STEP;
   gm.ckNext=ck?ck.at+step:0;
@@ -5085,7 +5184,7 @@ function gmStart(song,buffer,opt={}){
   gm.c0=gm.t0;gm.g0=0;gm.rate=gm.slowRate=gm.minRate=gm.song&&gm.fixRate||1;gm.recent=[];gm.ffOn=false;gm.ffUi='';
   if(!gm.startCtx||gm.startCtx<ctx.currentTime)gm.startCtx=ctx.currentTime+0.2;
   $('#gmSkip').hidden=true;$('#gmFast').hidden=true;
-  gm.on=true;
+  gm.on=true;gmRecStart();
   try{localStorage.setItem(GM_LIVE_KEY,'1');}catch(e){}
   gm.whyMsg='';
   $('#gmGauge').hidden=!!gm.loop||gmNoFail();
@@ -5097,6 +5196,7 @@ function gmStart(song,buffer,opt={}){
   $('#gmCv').focus({preventScroll:true});
   gm.timer=setInterval(gmTick,25);gmTick();
   gm.raf=requestAnimationFrame(gmFrame);
+  rjReset(song);
   const myChart=gm.chart;
 }
 /* Boucle : les tours se recopient au fil de la partie ; les plus anciens sont oubliés. */
@@ -5189,6 +5289,7 @@ function gmWhySay(){
 }
 function gmHalt(why){
   if(!gm.on)return;
+  dmRec(-1);
   if(gm.paused){gm.paused=false;ctx.resume().catch(()=>{});}
   if(gm.arr){gm.arr=false;gmPlanSave();}
   gmWhySet(typeof why==='string'?why:'quitter');
@@ -5340,7 +5441,7 @@ function gmLoopHere(len){
   gmSeekAny(Math.max(0,A-lead));
 }
 function gmLoopCheck(now){
-  if(gm.ab&&now>=gm.ab.B){gm.ab.laps++;gmSeekAny(Math.max(0,gm.ab.A-gm.ab.lead));return true;}
+  if(gm.ab&&now>=gm.ab.B){gm.ab.laps++;dmRec(gm.ab.B);gmSeekAny(Math.max(0,gm.ab.A-gm.ab.lead));return true;}
   return false;
 }
 function gmSkipNow(){const f=gmFf(gmNow());if(f)gmSeek(f.t);}
@@ -5356,6 +5457,65 @@ function gmScore(){
   const combo=Math.min(4,1+Math.floor(gm.sc.streak/8));
   const speed=gm.ffOn?'×'+GM_RATE_FF:gm.slowRate<1?'vitesse '+Math.round(gm.slowRate*100)+' %':'';
   $('#gmCombo').textContent=speed||(gm.loop?gm.loop.txt:combo>1?'×'+combo:gm.sc.streak>=5?'série '+gm.sc.streak:'');
+  gmRecTrack();
+}
+/* Contre mon record : la meilleure partie de chaque chant garde ses points au fil du chant.
+   En rejouant le même chant, dans le même jeu, au même niveau, avec le même droit à l'erreur et à la même vitesse,
+   on voit en direct si l'on est devant ou derrière elle. Rien à voir avec le batteur de l'Esprit (VR) :
+   ici, on ne voit que des points. Une partie ralentie, reprise en cours ou travaillée en boucle n'est pas comparée. */
+const GM_REC_KEY='poumtchak.record',GM_REC_MAX=80;
+let gmRecs={};try{gmRecs=JSON.parse(localStorage.getItem(GM_REC_KEY)||'{}')||{};}catch(e){}
+const gmRecKey=()=>gmKey()+'|'+Math.round(gm.curBpm*(gm.song&&gm.fixRate||1))+(gmThumbs()?'|2':'');
+function gmRecStart(){
+  gm.rec=null;
+  if(gm.loop||gm.watch||gm.ckFrom||vrMains||vrExo)return;
+  const k=gmRecKey(),b=gmRecs[k];
+  gm.rec={k,r0:gm.minRate,tl:[0,0],last:0,best:b&&b.tl&&b.tl.length?b:null};
+}
+/* chaque changement de points, à l'instant de la partie : [t, points, t, points…] */
+function gmRecTrack(){
+  const r=gm.rec;if(!r||!gm.on||!gm.sc)return;
+  const pts=gm.sc.pts;if(pts===r.last)return;r.last=pts;
+  r.tl.push(Math.round(gmNow()*100)/100,pts);
+}
+/* les points du record à l'instant t de la partie */
+function gmRecAt(tl,t){
+  let lo=0,hi=(tl.length>>1)-1;
+  while(lo<hi){const m=(lo+hi+1)>>1;if(tl[2*m]<=t)lo=m;else hi=m-1;}
+  return tl[2*lo]<=t?tl[2*lo+1]:0;
+}
+/* l'écart en direct (null si rien à comparer) ; le record est regardé un dixième de seconde plus tôt,
+   pour qu'un coup juste mais un poil plus tard que la dernière fois ne fasse pas clignoter « derrière » */
+function gmRecDiff(now){
+  const r=gm.rec;if(!r||!r.best||gm.seeks||gm.minRate<r.r0||!gm.sc)return null;
+  if(now<gm.firstT-0.1)return null;
+  return gm.sc.pts-gmRecAt(r.best.tl,now-0.1);
+}
+function gmRecLabel(now){
+  const r=gm.rec;if(!r||!r.best)return null;
+  if(now<gm.firstT-0.1)return {txt:'Record à battre : '+r.best.pts,kind:''};
+  const d=gmRecDiff(now);if(d==null)return null;
+  return d>0?{txt:'▲ '+d+' devant ton record',kind:'up'}:d<0?{txt:'▼ '+(-d)+' derrière ton record',kind:'down'}:{txt:'= à égalité avec ton record',kind:''};
+}
+function gmRecShow(now){
+  const e=$('#gmRace');if(!e)return;
+  const L=gm.on&&!gm.ended?gmRecLabel(now):null,t=L?L.txt:'';
+  if(t===e.textContent)return;
+  e.textContent=t;e.hidden=!t;e.className='gm-race'+(L&&L.kind?' '+L.kind:'');
+}
+/* fin de partie : garde la partie si elle bat le record, et dit où l'on en est */
+function gmRecEnd(fell,n){
+  const r=gm.rec;gm.rec=null;
+  if(!r)return '';
+  const pts=gm.sc.pts,b=r.best,fair=!fell&&n>0&&!gm.seeks&&gm.minRate>=r.r0;
+  if(!fair)return b&&!fell?'<p class="pr-race">Contre ton record : cette partie ne compte pas (ralentie ou reprise).</p>':'';
+  if(b&&pts<=b.pts)return '<p class="pr-race">Contre ton record : '+(pts===b.pts?'à égalité !':'il te manquait '+(b.pts-pts)+' points.')+'</p>';
+  r.tl.push(Math.round(gmNow()*100)/100,pts);
+  gmRecs[r.k]={pts,p:gmPct(gm.sc),d:Date.now(),tl:r.tl};
+  const ks=Object.keys(gmRecs);
+  if(ks.length>GM_REC_MAX)ks.sort((a,c)=>gmRecs[a].d-gmRecs[c].d).slice(0,ks.length-GM_REC_MAX).forEach(k=>delete gmRecs[k]);
+  try{localStorage.setItem(GM_REC_KEY,JSON.stringify(gmRecs));}catch(e){}
+  return b?'<p class="pr-race up">Record battu de '+(pts-b.pts)+' points ! La prochaine fois, tu joues contre cette partie.</p>':'<p class="pr-race">Partie gardée : rejoue ce chant pour essayer de la battre.</p>';
 }
 function gmGaugeSet(v){
   gm.gauge=Math.max(0,Math.min(1,v));
@@ -5388,7 +5548,7 @@ function gmGaugeMove(kind){
   if(gm.gauge<=0&&!gm.ended){gm.ended=true;gm.fallAt=gmNow();setTimeout(()=>gmFinish(true),700);}
 }
 /* Une frappe : `lane` = colonne ou côté, `at` = l'instant sur l'horloge de la partie. */
-function gmHit(lane,at,withSound){
+function gmHit(lane,at,withSound,pad){
   if(!gm.on||gm.ended||gm.paused||gmSteers())return;
   if(gm.chart.nLanes===1)lane=0; /* une seule zone : tout pad, toute touche compte */
   gm.flash[lane]=gmNow();
@@ -5407,6 +5567,7 @@ function gmHit(lane,at,withSound){
      Avant la première note, ou pendant l'écoute de « Écoute puis rejoue », on entend toujours le pad. */
   const free=!ok&&(at<gm.firstT-win||(gm.chart.rounds&&!gm.chart.rounds.some(x=>at>=x.play-win&&at<=x.end+win)));
   const ms=ok||free?'pad':gm.missSnd;
+  rjRec(at,pad?pad.id:ok?best.id:(GM_LANES[gm.game][lane]||{ids:[]}).ids[0]||'tss',pad?pad.v:best?VEL[best.vel]:0.8);
   if(withSound&&ms==='rate')gmMissSound(ctx.currentTime);
   else if(withSound&&ms!=='muet')voice(ok?best.id:GM_LANES[gm.game][lane].ids[0]||'tss',ctx.currentTime,(best?VEL[best.vel]:0.6)*(gm.song?0.75:1)*(ms==='doux'?0.3:1));
   if(ok){
@@ -5592,10 +5753,10 @@ function gmMidi(e){
   if(note===44&&!gm.hh.length)return;
   let t=ctx.currentTime;
   try{const o=ctx.getOutputTimestamp&&ctx.getOutputTimestamp();if(o&&o.performanceTime)t=o.contextTime+(e.timeStamp-o.performanceTime)/1000;else t=ctx.currentTime-(performance.now()-e.timeStamp)/1000;}catch(err){}
-  if(gm.hh.length&&(id==='tss'||id==='tchaa')){gmHHHit(gmToGame(t-midiLatency()));return;}
+  if(gm.hh.length&&(id==='tss'||id==='tchaa')){const a=gmToGame(t-midiLatency());if(gm.on&&!gm.ended&&!gm.paused&&!gm.watch)rjRec(a,id,vel/127);gmHHHit(a);return;}
   const lanes=GM_LANES[gm.game];let lane=lanes.findIndex(l=>l.ids.includes(id));
   if(lane<0)lane=lanes.length-1; /* Rebonds : tout ce qui n'est pas la grosse caisse va à droite */
-  gmHit(lane,gmToGame(t-midiLatency()),false);
+  gmHit(lane,gmToGame(t-midiLatency()),false,{id,v:Math.max(0.15,vel/127)});
 }
 /* Pendant la partie : si l'horloge du son ne bouge plus (téléphone qui coupe le son), on la relance ;
    si elle reste figée, on arrête proprement et on recrée le son, au lieu d'un écran qui ne bouge plus. */
@@ -5626,7 +5787,7 @@ function gmUpdate(){
 function gmVrStep(){
   if(!gm.on||gm.paused)return;
   gmStallCheck();gmTick();
-  const now=gmUpdate();
+  const now=gmUpdate();gmRecShow(now);
   if(gmLoopCheck(now))return;
   if(gm.watch&&gm.until&&now>gm.until){gmWatchNext();return;}
   if(gm.on&&!gm.ended&&now>gm.chart.dur+0.6){gm.ended=true;gmFinish(false);}
@@ -5640,6 +5801,7 @@ function gmFrame(){
   cx.setTransform(gm.dpr,0,0,gm.dpr,0,0);
   if(gmExoViewOn())gmDrawExo(cx,now);
   else ({couloirs:gmDrawLanes,rebonds:gmDrawHops,orbite:gmDrawOrbit,ecoute:gmDrawEcho})[gm.game](cx,now);
+  gmRecShow(now);
   if(gm.gauge<=0.25&&!gm.ended){
     const gr=cx.createLinearGradient(0,gm.h,0,gm.h*0.72);
     gr.addColorStop(0,'rgba(255,90,60,'+(0.15+0.3*(1-gm.gauge/0.25)).toFixed(2)+')');gr.addColorStop(1,'rgba(255,90,60,0)');
@@ -6450,6 +6612,29 @@ function gmPlLiveRender(){
   const c=plsCur();$('#gmPlTop').hidden=!c;$('#gmPlLive').hidden=!c||c.L.length<2||gm.game==='vr';$('#gmPlBack').hidden=$('#gmPlLive').hidden;
   if(c)$('#gmPlTop').textContent='Playlist · chant '+(c.i+1)+'/'+c.L.length;
 }
+/* Mon coach, branché sur la partie qui vient de finir (voir gmCoach) : les parties d'avant sur le même chant,
+   même jeu, même niveau. Gardé dans gm.coach pour le casque. */
+function gmCoachNow(key,p){
+  const c=gm.chart||{},song=gm.song;
+  const prev=pr.s.filter(x=>x.g==='jeux'&&x.k===key).slice(-20);
+  const loopable=!!(song&&!gm.vr&&c.kind!=='echo'&&c.kind!=='loop'&&(song.notes||[]).length);
+  gm.coach=gmCoach({notes:c.notes,bars:c.kind==='echo'?null:c.bars,pct:p,bpm:Math.round(gm.curBpm),extra:gm.sc.extra,prev,loopable});
+  return gm.coach;
+}
+const CO_ICON={bien:'👍',travail:'🎯',progres:'📈',ensuite:'➡️',info:'ℹ️'};
+const CO_LABEL={bien:'Réussi',travail:'À travailler',progres:'Tes progrès',ensuite:'Ensuite',info:''};
+function gmCoachHtml(co){
+  return '<div class="gm-coach" id="gmCoach"><p class="pr-k">Mon coach</p><ul>'+co.lines.map(l=>'<li class="co-'+l.k+'"><span aria-hidden="true">'+CO_ICON[l.k]+'</span><span>'+
+    (CO_LABEL[l.k]?"<b>"+CO_LABEL[l.k]+" :</b> "+plsEsc(l.t.charAt(0).toLowerCase()+l.t.slice(1)):plsEsc(l.t))+'</span></li>').join('')+'</ul>'+
+    (co.loop?'<button type="button" class="btn" id="gmCoLoop">Travailler ce passage en boucle</button>':'')+'</div>';
+}
+/* le passage à travailler, en boucle (la page Boucle du chant), au même niveau de notes */
+function gmCoachLoop(L){
+  if(!gm.song)return;
+  lp.id=gm.song.id;lp.bar=L.bar;lp.len=LP_LENS.includes(L.len)?L.len:2;lp.lvl=gm.lvl;lpSave();
+  try{lpSet();}catch(e){}
+  $('#lpGo').click();
+}
 function gmFinish(fell){
   if(!gm.on)return;
   if(gm.watch){gmWatchNext();return;}
@@ -6458,9 +6643,12 @@ function gmFinish(fell){
   if(!fell)gmCkDrop(ckKey);
   const ck=fell?gmCkGet(ckKey):null;
   const before=gmBest(key);
-  const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined});
+  const co=gmCoachNow(key,p);
+  const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined,wk:co.wk||undefined});
   prToast(rec.up);
+  const raceH=gmRecEnd(fell,n);gmRecShow(0);
   if(!pc.active)ssDone('jeux');
+  exmAfter();
   {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
   gmRender();
   const stars=fell?0:gmStars(p),offs=sc.offs.slice().sort((a,b)=>a-b),med=offs.length?offs[offs.length>>1]:0;
@@ -6477,27 +6665,173 @@ function gmFinish(fell){
   const star=cheer+'<p class="gm-stars" aria-label="'+stars+' étoile'+(stars>1?'s':'')+' sur 3">'+[0,1,2].map(i=>'<span'+(i<stars?'':' class="off"')+'>★</span>').join('')+'</p>';
   let h='<button type="button" class="ib pr-x" id="gmResX" aria-label="Fermer le bilan"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>';
   h+='<div class="pr-sec pr-top"><div><h3>'+name+' · '+label+'</h3>'+star+
-    '<p class="pr-score"><b>'+sc.pts+'</b> points · '+(before&&sc.pts>before?'<span class="new">nouveau record !</span>':'record : '+Math.max(before,sc.pts))+'</p></div></div>';
+    '<p class="pr-score"><b>'+sc.pts+'</b> points · '+(before&&sc.pts>before?'<span class="new">nouveau record !</span>':'record : '+Math.max(before,sc.pts))+'</p>'+raceH+'</div></div>';
+  h+=gmCoachHtml(co);
   h+='<div class="pr-sec"><p class="pr-k">Précision</p><p class="pr-score"><b>'+p+' %</b> à '+Math.round(gm.curBpm)+' BPM · '+GM_LV_TXT[gm.lvl]+' · droit à l\'erreur : '+GM_TOL[gm.tol].label.toLowerCase()+(gm.game==='rebonds'?' · '+GM_CTL[gm.ctl]:'')+'</p><p class="pr-hint">'+
     (fell?(gm.game==='rebonds'?'La balle est tombée : ':'')+'la jauge d\'erreurs est vide. ':'')+sc.perfect+' parfaits, '+sc.good+' bien, '+sc.approx+' approximatifs, '+sc.miss+' ratés, '+sc.extra+' en trop. Meilleure série : '+sc.best+'.'+
     (offs.length>=8?' '+gmTiming(offs)+'.':'')+gmLaneTip(sc)+
     (slowed?' Ralenti jusqu\'à '+Math.round(gm.minRate*100)+' % : record à part.':'')+(gm.hhSc&&gm.hhSc.n?' Charley : '+Math.round(100*gm.hhSc.ok/(gm.hhSc.n+gm.hhSc.x))+' % de coups justes.':'')+(gm.ckFrom?' Partie reprise à la '+gm.ckFrom+'.':'')+lvMsg+'</p></div>';
-  h+='<div class="row pr-btns">'+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(plP?'<button type="button" class="btn ghost" id="gmResPrev">Chant précédent : '+plsEsc(plsTitle(plP))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button></div>';
+  h+='<div class="row pr-btns">'+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(plP?'<button type="button" class="btn ghost" id="gmResPrev">Chant précédent : '+plsEsc(plsTitle(plP))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button>'+(rjOk()?'<button type="button" class="btn ghost" id="gmResEar">🎧 Réécouter ma partie</button>':'')+'</div>';
   const fixMs=offs.length>=8&&Math.abs(med)>=30&&Math.abs(med)<=200?Math.round(med/5)*5:0;
   if(fixMs)h=h.replace('<div class="row pr-btns">','<div class="row pr-btns"><button type="button" class="btn" id="gmResFix">Corriger le décalage ('+(fixMs<0?'−':'+')+Math.abs(fixMs)+' ms)</button>');
   sheetOpen(h);
+  if(gmIsExo())defiAfter(gm.rh.slice(4),fell?0:p,slowed);
   if(fixMs)$('#gmResFix').addEventListener('click',()=>{gmOffSet(gmOffCur()+fixMs);$('#gmResFix').textContent='Décalage corrigé : rejoue pour voir';$('#gmResFix').disabled=true;});
   if(!fell)gmConfetti(before&&sc.pts>before?Math.max(stars,2):stars);
   if(!fell&&stars>=2)gmCheer(stars>=3?2:1);
   if(!fell&&n)serAdd(5+5*stars);
   if(ck)$('#gmResCk').addEventListener('click',()=>{sheetClose();gmLaunch(ck);});
+  if(co.loop&&$('#gmCoLoop'))$('#gmCoLoop').addEventListener('click',()=>{sheetClose();gmCoachLoop(co.loop);});
   $('#gmResGo').addEventListener('click',()=>{sheetClose();gmSetBpm(next);$('#gmGo').click();});
   $('#gmResBack').addEventListener('click',sheetClose);
   if(plN)$('#gmResNext').addEventListener('click',()=>{sheetClose();if(plsAdvance())gmLaunch(null);});
   if(plP)$('#gmResPrev').addEventListener('click',()=>{sheetClose();if(plsBack())gmLaunch(null);});
   $('#gmResX').addEventListener('click',sheetClose);
+  if(rjOk())$('#gmResEar').addEventListener('click',rjOpen);
 }
-gmRender();padNames();gmLoadSongs().then(gmWhySay);
+/* Réécouter ma partie : pendant la partie, chaque coup est noté tel qu'il a été joué (moment dans le chant,
+   fût, force). À la fin, on réentend le chant avec sa batterie dedans, et on peut l'envoyer en fichier son.
+   gm.take = {v:1,key,title,bpm,start,end,hits:[{t,id,v}]} : t en secondes dans le chant (ou le rythme),
+   déjà corrigé du retard du son, comme les notes de gm.chart.notes ; v = force de 0 à 1.
+   Envoi : un chant importé (YouTube…) n'est jamais diffusé, on envoie la batterie seule ;
+   un chant libre part avec le nom de ses auteurs et sa licence. */
+const rj={on:false,timer:0,src:null,i:0,t0:0,ev:[],end:0,song:true,busy:false};
+function rjReset(song){
+  rjStop();
+  const c=gm.chart;
+  gm.take=null;
+  if(gm.watch||gm.loop||!c||c.kind==='echo')return;
+  const start=song&&gm.buffer?gm.startCtx-gm.t0:gm.from-c.barDur;
+  gm.take={v:1,key:gmKey(),title:song?song.title:gmRhLabel(gm.rh)||'Mon rythme',bpm:Math.round(gm.curBpm),start,end:start,hits:[],
+    song:song?{id:song.id,free:song.free||null}:null,buf:song?gm.buffer:null,backing:song?[]:c.backing.slice()};
+}
+function rjRec(t,id,v){
+  const T=gm.take;if(!T||!id)return;
+  T.hits.push({t,id,v:Math.round(Math.min(1.3,v||0.8)*100)/100});
+}
+const rjOk=()=>!!(gm.take&&gm.take.hits.length);
+const rjFree=T=>!T.song||!!T.song.free; /* chant libre ou rythme : on peut l'envoyer en entier */
+/* tout ce qu'on entend, trié : les coups, et pour un rythme l'accompagnement de l'appli */
+function rjEvents(T){
+  const ev=T.hits.map(h=>({t:h.t,id:h.id,v:h.v}));
+  T.backing.forEach(b=>ev.push({t:b.t,id:b.id,v:(VEL[b.vel]||0.8)*0.6}));
+  ev.sort((a,b)=>a.t-b.t);
+  const last=Math.max(T.hits[T.hits.length-1].t,T.backing.length?T.backing[T.backing.length-1].t:0)+1.8;
+  const end=T.buf?Math.min(T.buf.duration,last):last;
+  return {ev:ev.filter(e=>e.t>=T.start-0.01&&e.t<=end),end};
+}
+const rjClock=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+function rjStop(){
+  if(rj.timer)clearInterval(rj.timer);rj.timer=0;
+  if(rj.src){try{rj.src.stop();}catch(e){}rj.src=null;}
+  if(rj.on){rj.on=false;const b=$('#rjPlay');if(b){b.textContent='▶ Écouter';b.setAttribute('aria-pressed','false');}}
+}
+function rjPlay(){
+  const T=gm.take;if(!T||!ensureAudio())return;
+  rjStop();
+  if(ctx.state==='suspended')ctx.resume();
+  const {ev,end}=rjEvents(T),at=ctx.currentTime+0.15;
+  rj.ev=ev;rj.end=end;rj.i=0;rj.t0=at-T.start;rj.on=true;
+  if(T.buf&&rj.song){const g=ctx.createGain();g.gain.value=0.9;g.connect(master);rj.src=ctx.createBufferSource();rj.src.buffer=T.buf;rj.src.connect(g);rj.src.start(at,Math.max(0,T.start));}
+  const b=$('#rjPlay');if(b){b.textContent='■ Arrêter';b.setAttribute('aria-pressed','true');}
+  const tick=()=>{
+    const lim=ctx.currentTime+0.2;
+    while(rj.i<rj.ev.length&&rj.t0+rj.ev[rj.i].t<lim){const e=rj.ev[rj.i++];voice(e.id,Math.max(ctx.currentTime,rj.t0+e.t),e.v);}
+    const now=ctx.currentTime-rj.t0,tm=$('#rjTime');
+    if(tm)tm.textContent=rjClock(now-T.start)+' / '+rjClock(rj.end-T.start);
+    if(now>=rj.end)rjStop();
+  };
+  rj.timer=setInterval(tick,25);tick();
+}
+/* le fichier : le son rendu hors ligne (plus rapide que le temps réel), en WAV mono avec le titre et les crédits dedans */
+async function rjRender(withSong){
+  const T=gm.take;if(!T||!ensureAudio())return null;
+  const {ev,end}=rjEvents(T),sr=24000,dur=Math.max(0.5,end-T.start+0.5);
+  const keep=[ctx,master,noiseBuf];
+  const oc=new OfflineAudioContext(1,Math.ceil(sr*dur),sr);
+  try{
+    ctx=oc;master=oc.createGain();master.gain.value=0.7;master.connect(oc.destination);
+    noiseBuf=oc.createBuffer(1,sr,sr);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    if(withSong&&T.buf){const g=oc.createGain();g.gain.value=0.9;g.connect(master);const s=oc.createBufferSource();s.buffer=T.buf;s.connect(g);s.start(Math.max(0,-T.start),Math.max(0,T.start));}
+    ev.forEach(e=>voice(e.id,Math.max(0,e.t-T.start),e.v));
+  }finally{[ctx,master,noiseBuf]=keep;}
+  return oc.startRendering();
+}
+function rjWav(buf,info){
+  const x=buf.getChannelData(0),sr=buf.sampleRate,enc=new TextEncoder();
+  let peak=0;for(let i=0;i<x.length;i++)peak=Math.max(peak,Math.abs(x[i]));
+  const k=peak>0.98?0.98/peak:1; /* jamais de son qui sature */
+  const parts=Object.entries(info).filter(([,v])=>v).map(([id,v])=>{const b=enc.encode(v+'\0');return {id,b,n:b.length+(b.length&1)};});
+  const listN=parts.length?4+parts.reduce((a,p)=>a+8+p.n,0):0;
+  const dataN=x.length*2,total=44+dataN+(listN?8+listN:0);
+  const ab=new ArrayBuffer(total),dv=new DataView(ab),u8=new Uint8Array(ab);
+  const str=(o,t)=>{for(let i=0;i<t.length;i++)dv.setUint8(o+i,t.charCodeAt(i));};
+  str(0,'RIFF');dv.setUint32(4,total-8,true);str(8,'WAVE');
+  str(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,sr,true);dv.setUint32(28,sr*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);
+  str(36,'data');dv.setUint32(40,dataN,true);
+  for(let i=0;i<x.length;i++)dv.setInt16(44+i*2,Math.max(-1,Math.min(1,x[i]*k))*32767,true);
+  if(listN){let o=44+dataN;str(o,'LIST');dv.setUint32(o+4,listN,true);str(o+8,'INFO');o+=12;
+    for(const p of parts){str(o,p.id);dv.setUint32(o+4,p.b.length,true);u8.set(p.b,o+8);o+=8+p.n;}}
+  return new Blob([ab],{type:'audio/wav'});
+}
+const RJ_APP='https://vbelleton.github.io/poum-tchak/';
+/* ce qui accompagne le fichier : d'où vient la musique, et qui l'a faite */
+function rjCredits(T){
+  const f=T.song&&T.song.free;
+  if(f)return 'Musique : « '+f.title+' » de '+f.artist+' ('+f.url+'), licence CC '+f.lic.toUpperCase().replace('/',' ')+' ('+f.licUrl+'). Batterie jouée avec Poum Tchak : '+RJ_APP;
+  if(T.song)return 'Batterie seule, jouée avec Poum Tchak sur « '+T.title+' » : '+RJ_APP;
+  return 'Rythme « '+T.title+' » joué avec Poum Tchak : '+RJ_APP;
+}
+async function rjSend(){
+  const T=gm.take,b=$('#rjSend'),note=$('#rjMsg');if(!T||rj.busy)return;
+  rj.busy=true;if(b){b.disabled=true;b.textContent='Préparation du fichier…';}
+  try{
+    const withSong=rjFree(T);
+    const buf=await rjRender(withSong);if(!buf)throw new Error('son');
+    const cred=rjCredits(T);
+    const blob=rjWav(buf,{INAM:(T.song&&!withSong?'Ma batterie · ':'')+T.title,IART:'Poum Tchak',ICMT:cred});
+    const name='poum-tchak-'+(T.title||'partie').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)+(withSong?'':'-batterie')+'.wav';
+    const file=new File([blob],name,{type:'audio/wav'});
+    window.__rjLast={name,size:blob.size,dur:buf.duration,withSong,cred};
+    const txt='Écoute ce que j\'ai joué ! '+cred;
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:'Ma partie de batterie',text:txt});if(note)note.textContent='Envoyé.';}
+      catch(e){if(e&&e.name!=='AbortError')throw e;}
+    }else{
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      if(note)note.textContent='Fichier « '+name+' » enregistré : tu peux le joindre à un message. Pense à recopier les crédits ci-dessus.';
+    }
+  }catch(e){if(note)note.textContent='Le fichier n\'a pas pu être préparé sur cet appareil.';}
+  finally{rj.busy=false;if(b){b.disabled=false;b.textContent='📤 Envoyer';}}
+}
+function rjOpen(){
+  const T=gm.take,btn=$('#gmResEar');if(!T||!btn)return;
+  let box=$('#rjBox');
+  if(!box){
+    const f=T.song&&T.song.free,dur=rjEvents(T).end-T.start;
+    const why=!T.song?'':f?'Le chant est sous licence libre : il part avec le nom de ses auteurs.':'Pour respecter les droits du chant, on envoie seulement ta batterie (tu l\'entends ici avec le chant).';
+    box=el('div','rj');box.id='rjBox';
+    box.innerHTML='<p class="pr-k">Ta partie, telle que tu l\'as jouée · '+T.hits.length+' coups</p>'+
+      '<div class="row rj-row"><button type="button" class="btn" id="rjPlay" aria-pressed="false">▶ Écouter</button>'+
+      (T.buf?'<button type="button" class="btn ghost" id="rjMix" aria-pressed="true">Avec le chant</button>':'')+
+      '<span class="rj-t" id="rjTime" aria-live="off">0:00 / '+rjClock(dur)+'</span></div>'+
+      '<div class="row rj-row"><button type="button" class="btn ghost" id="rjSend">📤 Envoyer</button></div>'+
+      (why?'<p class="pr-hint">'+why+'</p>':'')+'<p class="pr-hint rj-cred"></p><p class="pr-hint" id="rjMsg" aria-live="polite"></p>';
+    box.querySelector('.rj-cred').textContent=rjCredits(T);
+    btn.closest('.pr-btns').after(box);
+    $('#rjPlay').addEventListener('click',()=>{rj.on?rjStop():rjPlay();});
+    if(T.buf)$('#rjMix').addEventListener('click',e=>{rj.song=!rj.song;e.currentTarget.setAttribute('aria-pressed',String(rj.song));e.currentTarget.textContent=rj.song?'Avec le chant':'Batterie seule';if(rj.on)rjPlay();});
+    $('#rjSend').addEventListener('click',rjSend);
+  }
+  rj.song=true;const m=$('#rjMix');if(m){m.setAttribute('aria-pressed','true');m.textContent='Avec le chant';}
+  box.scrollIntoView({block:'nearest',behavior:'smooth'});
+  rjPlay();
+}
+if(navigator.webdriver)window.__rj={take:()=>gm.take&&{...gm.take,buf:!!gm.take.buf,backing:gm.take.backing.length},on:()=>rj.on,
+  render:async w=>{const b=await rjRender(w);const x=b.getChannelData(0);let p=0;for(let i=0;i<x.length;i++)p=Math.max(p,Math.abs(x[i]));return {dur:b.duration,peak:p,size:rjWav(b,{ICMT:'x'}).size};},
+  last:()=>window.__rjLast||null};
+gmRender();padNames();gmLoadSongs().then(gmWhySay).then(()=>exmFill());
 /* Réalité virtuelle : « Jouer en VR » ouvre la partie dans un casque (Meta Quest…), avec le jeu « vr » :
    un pad par fût, les manettes comme baguettes, la gâchette pour la grosse caisse, et la batterie MIDI si
    elle est allumée. Le dessin 3D et les manettes sont dans vr/vr.js, chargé seulement si le casque est là.
@@ -6965,6 +7299,8 @@ async function gmExplainGo(){
 if(navigator.webdriver)window.__esp={tag(id){const x=gmAllSongs().find(y=>y.id===id);if(x)x.tags=['enregistrement-perso'];return !!x;},pick:id=>gmSetRh('chant:'+id),list:()=>{const x=gmCurSong();return x?gmRecAnalyse(x):null;},song:id=>gmAllSongs().find(y=>y.id===id)||null,load:async id=>{const x=gmAllSongs().find(y=>y.id===id);if(x)await gmDecode(x);return !!(x&&x.notes.length);},watch:()=>gm.watch&&gm.watch.kind};
 const vrApi={
   gm,
+  /* Contre mon record : « ▲ 120 devant ton record »… (null s'il n'y a rien à comparer) */
+  race:now=>gmRecLabel(now),
   word:id=>singleWord(dict,id),
   now:()=>gmNow(),
   /* l'instant d'un geste, donné sur l'horloge de la page (ms), ramené sur l'horloge de la partie */
@@ -7092,6 +7428,8 @@ const vrApi={
     return L;
   },
   /* les dernières parties de ce chant (même jeu, même niveau de notes), la plus récente à la fin */
+  /* Mon coach de la partie qui vient de finir (gmCoach) : les phrases, pour le panneau du casque */
+  coach(){return gm.coach&&!gm.on?gm.coach.lines.filter(l=>l.k!=='progres'||!/^Première/.test(l.t)):null;},
   history(){
     return pr.s.filter(x=>x.g==='jeux'&&x.game===gm.game&&x.rh===gm.rh&&x.lvl===gm.lvl).slice(-12)
       .map(x=>({pct:x.pct,score:x.score,d:x.d,lent:!!x.lent}));
@@ -7267,7 +7605,7 @@ $('#gmVR').addEventListener('click',async()=>{
   }catch(e){say('Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.');}
 });
 /* Tests automatiques : lire la partie en cours. */
-if(navigator.webdriver)window.__gm={exoHits:()=>(gm.exoHits||[]).map(p=>({id:p.id,h:p.h,X:p.X,Y:p.Y,R:p.R})),pause:()=>!!gm.paused,micHit:dt=>{const n=gm.chart.notes.find(x=>!x.done&&!x.auto&&!x.light&&x.t>gmNow());if(n)gmMicHit(n.t+(dt||0));return n?{lane:n.lane,t:n.t}:null;},relais:()=>({role:rl.role,code:rl.code,linked:!!rl.conn||!!(rl.conns&&rl.conns.length),n:rl.n}),laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,balle:()=>({sx:gm.sx,vx:gm.vx,sx2:gm.sx2,vx2:gm.vx2}),notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
+if(navigator.webdriver)window.__gm={exoHits:()=>(gm.exoHits||[]).map(p=>({id:p.id,h:p.h,X:p.X,Y:p.Y,R:p.R})),pause:()=>!!gm.paused,micHit:dt=>{const n=gm.chart.notes.find(x=>!x.done&&!x.auto&&!x.light&&x.t>gmNow());if(n)gmMicHit(n.t+(dt||0));return n?{lane:n.lane,t:n.t}:null;},relais:()=>({role:rl.role,code:rl.code,linked:!!rl.conn||!!(rl.conns&&rl.conns.length),n:rl.n}),laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},coach:o=>gmCoach(o),legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,balle:()=>({sx:gm.sx,vx:gm.vx,sx2:gm.sx2,vx2:gm.vx2}),notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
   debut:()=>gm.from,chart:()=>gm.chart,taps:()=>gm.taps,clics:()=>gm.chart.beats.map(b=>({t:b.t,mute:!!b.mute})),sons:()=>gm.clipSrcs.length,crete:()=>{const d=gm.buffer?gm.buffer.getChannelData(0):[];let m=0;for(let i=0;i<d.length;i+=50)m=Math.max(m,Math.abs(d[i]));return m;},vitesse:()=>gm.rate,pops:()=>gm.pops,bloquerSon:(figé)=>{if(figé)ctx.resume=()=>Promise.resolve();return ctx.suspend();},charley:()=>gm.hh.map(n=>n.t),aides:()=>gmEPref(),impacts:()=>gm.chart.notes.filter(n=>n.dx!=null).map(n=>n.dx),padCharley:()=>gmHHPad(),hhSc:()=>gm.hhSc,chute:()=>!!gm.drop,vr:()=>vrMod,vrApi,
   pls:{start:id=>plsStart(id),fin:()=>gmFinish(false),end:()=>{gm.ended=true;gmFinish(false);},rh:()=>gm.rh,sel:()=>gm.plSel,render:()=>gmRender()}};
 /* ---------- Test du jour : ta forme, pour régler la séance ----------
@@ -7749,6 +8087,7 @@ $('#grooveLink').addEventListener('click',()=>{
 function readHash(){
   const h=location.hash||'';
   if(h.indexOf('#x=')===0){history.replaceState(null,'',location.pathname+location.search);return exoReceive(h.slice(3));}
+  if(h.indexOf('#r=')===0){history.replaceState(null,'',location.pathname+location.search);return defiReply(h.slice(3));}
   if(h.indexOf('#g=')!==0)return false;
   let gr=null;
   try{gr=sanitizeGroove(JSON.parse(unb64(h.slice(3))));}catch(e){}
@@ -7785,6 +8124,9 @@ function exoRender(){
     const li=document.createElement('li'),d=document.createElement('div');
     const b=el('b',null,e.name),sm=el('small',null,exoTokens(e).map(x=>x.map(y=>y.w).join(' ')).join('  |  '));
     d.appendChild(b);d.appendChild(sm);li.appendChild(d);
+    const df=defiAll()[e.name],dl=df&&defiLine(df);
+    if(dl){const p=el('small','defi-l',dl);d.appendChild(p);}
+    if(df&&df.by){const go=el('button','btn','Relever le défi');go.type='button';go.setAttribute('aria-label','Relever le défi de '+df.by+' sur '+e.name);go.addEventListener('click',()=>defiPlay(e.name));li.appendChild(go);}
     const pl=el('button','btn','Jouer sur l\'ordi');pl.type='button';pl.setAttribute('aria-label','Jouer l\'exercice '+e.name+' sur l\'ordinateur');
     pl.addEventListener('click',()=>exoPlay(e.name));li.appendChild(pl);
     const sh=el('button','btn ghost','Envoyer');sh.type='button';sh.setAttribute('aria-label','Envoyer l\'exercice '+e.name+' par un lien');
@@ -7793,34 +8135,239 @@ function exoRender(){
     x.addEventListener('click',()=>{const L=exoSaved();L.splice(i,1);try{localStorage.setItem(EXOS_KEY,JSON.stringify(L));}catch(err){}exoRender();});
     li.appendChild(x);host.appendChild(li);
   });
+  exmFill();
+}
+/* ---------- Un exercice du prof, et le passage d'un chant qui lui ressemble ----------
+   Chaque mesure devient un ensemble de frappes (famille de fût + double croche). Les fûts proches comptent ensemble
+   (charley/ride, les trois toms, crash/splash) car la transcription d'un chant les confond souvent, et on ne regarde
+   dans le chant que les familles que l'exercice utilise. Ressemblance = F1 des frappes, moyenne sur les mesures.
+   Testé sur les chants libres : 0 lien sur 400 exercices au hasard (médiane 0,38), les vrais rythmes trouvés à 0,9-1,
+   même avec 15 % de notes perdues et 10 % ajoutées. Sous EXM_OK, ou avec une seule famille, l'appli ne dit rien. */
+const EXM_FAM={poum:'K',tchak:'S',tim:'T',doum:'T',toum:'T',tss:'H',tchaa:'H',ding:'H',psch:'C',pchi:'C'};
+const EXM_OK=0.8,exmCache=new Map();
+let exmNext=null;
+function exmSongBars(song){
+  const bars=gmSongBars(song),nb=bars.length-1,out=[];for(let b=0;b<nb;b++)out.push(new Set());
+  let b=0;
+  song.notes.forEach(([t,,id])=>{
+    while(b<nb-1&&t>=bars[b+1]-(bars[b+2]-bars[b+1])/32)b++;
+    const x=(t-bars[b])/(bars[b+1]-bars[b])*16;if(x<-0.5)return;
+    const st=Math.round(x);if(Math.abs(x-st)>0.3||st>15||!EXM_FAM[id])return;
+    out[b].add(EXM_FAM[id]+st);
+  });
+  return out;
+}
+function exmExoBars(e){
+  if(!METERS[e.meter]||METERS[e.meter].steps!==16)return null;
+  const fams=new Set();
+  const bars=e.bars.map(g=>{const s=new Set();Object.keys(g).forEach(id=>{const f=EXM_FAM[id];if(f&&Array.isArray(g[id]))g[id].forEach((v,i)=>{if(v){s.add(f+i);fams.add(f);}});});return s;});
+  return {bars,fams};
+}
+function exmScore(a,b,fams){
+  let n=0,inter=0;
+  b.forEach(k=>{if(fams.has(k[0])){n++;if(a.has(k))inter++;}});
+  return a.size+n?2*inter/(a.size+n):0;
+}
+/* le passage le plus proche d'un chant : {score, bar, len, n = mesures où ce rythme revient} ; null si pas comparable */
+function exmMatch(e,song){
+  const X=exmExoBars(e);if(!X||X.fams.size<2)return null;
+  if(X.bars.reduce((t,s)=>t+s.size,0)<4)return null;
+  let S=exmCache.get(song.id);if(!S){S=exmSongBars(song);exmCache.set(song.id,S);}
+  const L=X.bars.length;if(S.length<L)return null;
+  let best=null,n=0;
+  for(let i=0;i+L<=S.length;i++){
+    let s=0;for(let k=0;k<L;k++)s+=exmScore(X.bars[k],S[i+k],X.fams);s/=L;
+    if(s>=EXM_OK)n++;
+    if(!best||s>best.score+1e-9)best={score:s,bar:i,len:L};
+  }
+  return best&&{...best,n};
+}
+/* les chants qui comptent le plus : ceux du prochain culte, puis les réguliers (fil « dimanche »), puis ceux des playlists */
+function exmRank(song){
+  const id=song.id,nx=typeof dmNext==='function'?dmNext()||[]:[],rg=typeof dmRegular==='function'?dmRegular()||[]:[];
+  const inPl=gmPls.filter(p=>(p.items||[]).includes('chant:'+id)).length;
+  return (nx.includes(id)?100:0)+(rg.includes(id)?50:0)+Math.min(inPl,10)*2+(gmCulte(song)?1:0)+(song.free?0:1);
+}
+async function exmNotes(song){
+  if(song.notes.length||!song.free)return song;
+  const r=await fetch('chants/'+song.id+'.poumtchak');if(!r.ok)throw new Error('absent');
+  song.notes=gmParseSong(await r.arrayBuffer()).notes;return song;
+}
+/* le meilleur lien pour un exercice, ou null : on n'affirme rien sous le seuil */
+async function exmFind(e){
+  let best=null;
+  for(const song of gmAllSongs()){
+    try{await exmNotes(song);}catch(err){continue;}
+    const m=exmMatch(e,song);if(!m||m.score<EXM_OK)continue;
+    const c={song,...m,rank:exmRank(song)};
+    if(!best||c.rank>best.rank||c.rank===best.rank&&(c.score>best.score+0.02||Math.abs(c.score-best.score)<=0.02&&c.n>best.n))best=c;
+  }
+  return best;
+}
+let exmGen=0;
+async function exmFill(){
+  const gen=++exmGen,host=$('#exoList');if(!host)return;
+  const L=exoSaved();
+  for(let i=0;i<L.length;i++){
+    const m=await exmFind(L[i]);
+    if(gen!==exmGen)return;
+    const li=host.children[i];if(!li||!m)continue;
+    const e=L[i],to=m.bar+m.len,where=m.len>1?'mesures '+(m.bar+1)+' à '+to:'mesure '+(m.bar+1);
+    const box=el('div','exm');
+    box.appendChild(el('span',null,'Te sert pour « '+m.song.title+' », '+where+(m.n>1?' : ce rythme revient '+m.n+' fois dans le chant.':'.')));
+    const go=el('button','btn','Exercice puis passage ›');go.type='button';go.setAttribute('aria-label','Jouer l\'exercice '+e.name+' puis le passage du chant '+m.song.title);
+    go.addEventListener('click',()=>{exmNext={exo:e.name,id:m.song.id,bar:m.bar,len:LP_LENS.find(x=>x>=Math.max(2,m.len))||8};exoPlay(e.name);});
+    box.appendChild(go);li.appendChild(box);
+  }
+}
+/* fin de l'exercice : le passage du chant tout de suite (Pratique, en boucle) */
+function exmAfter(){
+  const x=exmNext;if(!x||gm.rh!=='exo:'+x.exo)return;
+  setTimeout(()=>{
+    const box=$('#mnRes');if(box.hidden||box.querySelector('#exmGo'))return;
+    const host=box.querySelector('.pr-btns')||box.querySelector('.pr-in');if(!host)return;
+    const b=el('button','btn ss-cont','Maintenant, le passage du chant ›');b.type='button';b.id='exmGo';
+    b.addEventListener('click',()=>{exmNext=null;sheetClose();lp.id=x.id;lp.bar=x.bar;lp.len=x.len;lpSave();showTab('pratique');lpRender();$('#lpGo').click();});
+    host.prepend(b);
+  },120);
 }
 /* Le prof écrit l'exercice sur son appareil et l'envoie par un lien (message, mail) : l'élève l'ouvre et l'exercice est gardé chez lui. */
-function exoShare(e){
-  const url=location.origin+location.pathname+'#x='+b64(JSON.stringify({name:e.name,meter:e.meter,swing:!!e.swing,bars:e.bars}));
-  if(url.length>8000){msg('L\'exercice est trop long pour un lien.',true);return;}
-  const txt='Exercice de batterie « '+e.name+' » : ouvre ce lien pour le garder dans Poum Tchak.';
-  if(navigator.share){navigator.share({title:'Poum Tchak : '+e.name,text:txt,url}).catch(()=>{});return;}
+function exoShare(e,d,say){
+  if(d===undefined){const me=(defiAll()[e.name]||{}).me;if(me){defiAsk(e,me);return;}}
+  const url=location.origin+location.pathname+'#x='+b64(JSON.stringify({name:e.name,meter:e.meter,swing:!!e.swing,bars:e.bars,...(d?{d}:{})}));
+  const txt=d?d.by+' te lance un défi de batterie « '+e.name+' » : '+d.s+' % à '+d.b+' BPM. Ouvre ce lien et essaie de faire mieux !':'Exercice de batterie « '+e.name+' » : ouvre ce lien pour le garder dans Poum Tchak.';
+  linkShare(url,'Poum Tchak : '+e.name,txt,say||msg,'L\'exercice est trop long pour un lien.');
+}
+function linkShare(url,title,text,say,tooLong){
+  if(url.length>8000){say(tooLong,true);return;}
+  if(navigator.share){navigator.share({title,text,url}).catch(()=>{});return;}
   if(navigator.clipboard&&navigator.clipboard.writeText)
-    navigator.clipboard.writeText(url).then(()=>msg('Lien copié : colle-le dans un message pour l\'envoyer.'),()=>msg('Lien : '+url));
-  else msg('Lien : '+url);
+    navigator.clipboard.writeText(url).then(()=>say('Lien copié : colle-le dans un message pour l\'envoyer.'),()=>say('Lien : '+url));
+  else say('Lien : '+url);
 }
 function exoFromLink(raw){
   let o=null;try{o=JSON.parse(unb64(raw));}catch(err){}
   if(!o||typeof o.name!=='string'||!METERS[o.meter]||!Array.isArray(o.bars)||!o.bars.length||o.bars.length>64)return null;
   const n=METERS[o.meter].steps,name=o.name.trim().slice(0,40)||'Exercice reçu';
   const bars=o.bars.map(g=>{const c={};IDS.forEach(id=>{const a=g&&Array.isArray(g[id])?g[id]:[];c[id]=Array.from({length:n},(_,k)=>{const v=Math.round(+a[k]||0);return v<0?0:v>3?3:v;});});return c;});
-  return {name,meter:o.meter,swing:!!o.swing,bars};
+  return {name,meter:o.meter,swing:!!o.swing,bars,defi:defiClean(o.d)};
 }
 function exoReceive(raw){
   const e=exoFromLink(raw);
   if(!e){msg('Ce lien ne contient pas d\'exercice lisible.',true);return false;}
+  const dfi=e.defi,on=e.name;delete e.defi;
   const L=exoSaved(),same=L.find(x=>x.name===e.name);
-  if(same&&JSON.stringify(same.bars)===JSON.stringify(e.bars)&&same.meter===e.meter){showTab('mots');msg('« '+e.name+' » est déjà dans tes exercices.');return true;}
+  if(same&&JSON.stringify(same.bars)===JSON.stringify(e.bars)&&same.meter===e.meter){showTab('mots');if(dfi){defiKeep(e.name,dfi,on);exoRender();defiInvite(e.name);}else msg('« '+e.name+' » est déjà dans tes exercices.');return true;}
   if(same){let k=2;while(L.some(x=>x.name===e.name+' ('+k+')'))k++;e.name=(e.name.slice(0,34)+' ('+k+')');}
   L.push(e);if(L.length>40)L.shift();
   try{localStorage.setItem(EXOS_KEY,JSON.stringify(L));}catch(err){msg('Impossible de garder l\'exercice sur cet appareil.',true);return false;}
+  if(dfi)defiKeep(e.name,dfi,on);
   exoRender();showTab('mots');
   msg('Exercice reçu : « '+e.name+' ». Tu le trouves ici, dans Jeux et dans le casque (menu Exercices).');
+  if(dfi)defiInvite(e.name);
+  return true;
+}
+/* Le défi du prof : le lien d'un exercice peut porter un score à battre (d:{s,b,by}). L'élève joue,
+   puis renvoie son score par un autre lien (#r=). Tout est gardé dans poumtchak.defis, par nom d'exercice :
+   {by,s,b,on} = défi reçu (on : son nom chez le prof), me = mon meilleur score, rep = scores reçus des élèves.
+   Ce qui vient d'un lien n'est jamais sûr : on garde des nombres bornés et du texte court, affiché comme du texte. */
+const DEFI_KEY='poumtchak.defis',DEFI_NOM='poumtchak.defi.nom';
+function defiAll(){try{const o=JSON.parse(localStorage.getItem(DEFI_KEY)||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{};}catch(e){return {};}}
+function defiPut(name,f){
+  const A=defiAll(),o=A[name]&&typeof A[name]==='object'?A[name]:{};f(o);
+  delete A[name];A[name]=o;const K=Object.keys(A);if(K.length>60)K.slice(0,K.length-60).forEach(k=>delete A[k]);
+  try{localStorage.setItem(DEFI_KEY,JSON.stringify(A));}catch(e){}
+}
+const defiTxt=(x,n)=>typeof x==='string'?x.replace(/[\u0000-\u001f\u007f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,n):'';
+function defiClean(d){
+  if(!d||typeof d!=='object')return null;
+  const s=Math.round(+d.s),b=Math.round(+d.b);
+  if(!(s>=0&&s<=100)||!(b>=40&&b<=220))return null;
+  return {s,b,by:defiTxt(d.by,30)||'Ton prof'};
+}
+const defiBeat=(me,df)=>!!me&&me.s>=df.s&&me.b>=df.b;
+function defiLine(df){
+  const r=Array.isArray(df.rep)&&df.rep.length?df.rep[df.rep.length-1]:null,out=[];
+  if(df.by)out.push('Défi de '+df.by+' : '+df.s+' % à '+df.b+' BPM'+(df.me?' · ton meilleur : '+df.me.s+' % à '+df.me.b+' BPM'+(defiBeat(df.me,df)?', défi relevé ✓':''):''));
+  else if(df.me)out.push('Ton score à battre : '+df.me.s+' % à '+df.me.b+' BPM');
+  if(r)out.push('Score reçu de '+r.by+' : '+r.s+' % à '+r.b+' BPM');
+  return out.join(' · ');
+}
+function defiKeep(name,d,on){defiPut(name,o=>{o.by=d.by;o.s=d.s;o.b=d.b;o.on=on;});}
+function defiNameGet(){try{return defiTxt(localStorage.getItem(DEFI_NOM)||'',30);}catch(e){return '';}}
+function defiNameSet(v){const n=defiTxt(v,30);try{if(n)localStorage.setItem(DEFI_NOM,n);}catch(e){}return n;}
+function defiPlay(name){const df=defiAll()[name];if(df&&df.b)gmSetBpm(df.b);exoPlay(name);}
+/* une petite fenêtre : le texte qui vient d'un lien est mis avec textContent, jamais en HTML */
+function defiSheet(title,lines,btns){
+  sheetOpen('<button type="button" class="ib pr-x" id="defiX" aria-label="Fermer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button><div class="pr-sec defi"><h3></h3></div><div class="row pr-btns"></div>');
+  const sec=$('#mnRes .defi'),row=$('#mnRes .pr-btns');sec.querySelector('h3').textContent=title;
+  lines.forEach(t=>{if(typeof t==='string')sec.appendChild(el('p','pr-hint',t));else sec.appendChild(t);});
+  btns.forEach(([t,f,ghost])=>{const b=el('button','btn'+(ghost?' ghost':''),t);b.type='button';b.addEventListener('click',f);row.appendChild(b);});
+  $('#defiX').addEventListener('click',sheetClose);
+  return sec;
+}
+function defiNameBox(id){
+  const w=el('div','defi-nom'),lb=el('label','f','Ton prénom'),i=el('input');
+  lb.htmlFor=id;i.id=id;i.type='text';i.maxLength=30;i.autocomplete='given-name';i.value=defiNameGet();i.placeholder='Par exemple Alexis';
+  w.append(lb,i);return w;
+}
+function defiSay(sec){const p=el('p','msg');p.setAttribute('role','status');sec.appendChild(p);return (t,err)=>{p.textContent=(err?'Erreur : ':'')+t;p.className='msg'+(err?' err':'');};}
+function defiInvite(name){
+  const df=defiAll()[name];if(!df||!df.by)return;
+  defiSheet('Défi de '+df.by,['« '+name+' » : '+df.by+' a fait '+df.s+' % à '+df.b+' BPM. À toi de faire au moins aussi bien, au même tempo !','L\'exercice est gardé dans Mots : tu peux le relever plus tard.'],
+    [['Relever le défi',()=>{sheetClose();defiPlay(name);}],['Plus tard',sheetClose,true]]);
+}
+/* le prof a joué son exercice : il l'envoie avec son score comme score à battre */
+function defiAsk(e,me){
+  const sec=defiSheet('Lancer un défi',['Ton meilleur score sur « '+e.name+' » : '+me.s+' % à '+me.b+' BPM. Il sera le score à battre.',defiNameBox('defiNom')],[]);
+  const say=defiSay(sec),row=$('#mnRes .pr-btns');
+  const go=el('button','btn','Envoyer le défi'),plain=el('button','btn ghost','Envoyer sans score');go.type=plain.type='button';
+  go.addEventListener('click',()=>{const by=defiNameSet($('#defiNom').value);if(!by){say('Écris ton prénom : l\'élève saura qui le défie.',true);$('#defiNom').focus();return;}exoShare(e,{s:me.s,b:me.b,by},say);});
+  plain.addEventListener('click',()=>exoShare(e,null,say));
+  row.append(go,plain);
+}
+/* fin d'une partie sur un exercice : meilleur score, et le défi s'il y en a un */
+function defiAfter(name,p,slowed){
+  const bpm=Math.round(gm.curBpm),A=defiAll(),df0=A[name]||{},me0=df0.me;
+  const counts=p>0&&!slowed,better=counts&&(!me0||p>me0.s||(p===me0.s&&bpm>me0.b));
+  if(better)defiPut(name,o=>{o.me={s:p,b:bpm};});
+  const df=defiAll()[name]||{},inn=$('#mnRes .pr-in'),top=inn&&inn.querySelector('.pr-top');if(!top)return;
+  const sec=el('div','pr-sec defi');
+  if(df.by){
+    sec.appendChild(el('p','pr-k','Défi de '+df.by));
+    const ok=counts&&bpm>=df.b&&p>=df.s;
+    sec.appendChild(el('p','pr-score',ok?'Défi relevé ! '+p+' % contre '+df.s+' %.':'À battre : '+df.s+' % à '+df.b+' BPM. Toi : '+p+' % à '+bpm+' BPM.'));
+    sec.appendChild(el('p','pr-hint',slowed?'Partie ralentie : elle ne compte pas pour le défi.':bpm<df.b?'Tu as joué plus lentement : rejoue à '+df.b+' BPM pour que ça compte.':ok?'Envoie ton score à '+df.by+' :':'Encore un effort : il te manque '+(df.s-p)+' %. Tu peux quand même envoyer ton score.'));
+    if(!slowed&&p>0){
+      sec.appendChild(defiNameBox('defiNomR'));const say=defiSay(sec);
+      const b=el('button','btn'+(ok?'':' ghost'),'Envoyer mon score à '+df.by);b.type='button';
+      b.addEventListener('click',()=>{const by=defiNameSet($('#defiNomR').value);if(!by){say('Écris ton prénom : '+df.by+' saura qui a joué.',true);$('#defiNomR').focus();return;}
+        const url=location.origin+location.pathname+'#r='+b64(JSON.stringify({n:df.on||name,s:p,b:bpm,by}));
+        linkShare(url,'Poum Tchak : '+(df.on||name),'Mon score au défi « '+(df.on||name)+' » : '+p+' % à '+bpm+' BPM. Ouvre ce lien pour le voir dans Poum Tchak.',say,'Lien trop long.');});
+      sec.appendChild(b);
+    }
+  }else if(df.me){
+    const e=exoSaved().find(x=>x.name===name);if(!e)return;
+    sec.appendChild(el('p','pr-k','Défier un élève'));
+    sec.appendChild(el('p','pr-hint',(better?'Nouveau score à battre : ':'Ton score à battre : ')+df.me.s+' % à '+df.me.b+' BPM. Envoie cet exercice avec ton score.'));
+    const b=el('button','btn ghost','Lancer un défi');b.type='button';b.addEventListener('click',()=>defiAsk(e,df.me));sec.appendChild(b);
+  }else return;
+  top.after(sec);exoRender();
+}
+if(navigator.webdriver)window.__defi={bpm:()=>gm.bpm,fin:(sc,bpm)=>{Object.assign(gm.sc,sc);gm.curBpm=bpm;gmFinish(false);}};
+/* le prof reçoit le score d'un élève */
+function defiReply(raw){
+  let o=null;try{o=JSON.parse(unb64(raw));}catch(e){}
+  const n=o&&defiTxt(o.n,40),r=o&&defiClean(o);
+  if(!n||!r){showTab('mots');msg('Ce lien ne contient pas de score lisible.',true);return false;}
+  const by=defiTxt(o.by,30)||'Ton élève';
+  defiPut(n,x=>{const L=Array.isArray(x.rep)?x.rep.filter(y=>y&&typeof y==='object'):[];L.push({by,s:r.s,b:r.b,d:Date.now()});x.rep=L.slice(-10);});
+  showTab('mots');exoRender();
+  const me=(defiAll()[n]||{}).me,has=exoSaved().some(e=>e.name===n);
+  const lines=[by+' a fait '+r.s+' % à '+r.b+' BPM sur « '+n+' ».'];
+  if(me)lines.push('Ton score : '+me.s+' % à '+me.b+' BPM. '+(defiBeat(r,me)?by+' a relevé ton défi !':'Ton score tient toujours.'));
+  if(!has)lines.push('Cet exercice n\'est pas sur cet appareil.');
+  defiSheet('Score reçu',lines,[['Fermer',sheetClose]]);
   return true;
 }
 $('#exoSave').addEventListener('click',()=>{
@@ -9629,6 +10176,103 @@ $('#ssX').addEventListener('click',()=>{ssStop();showTab('accueil');});
 if(navigator.webdriver)window.__ss={state:()=>JSON.parse(JSON.stringify(ss)),done:k=>ssDone(k),cur:()=>ssCur(),rh:()=>ssRh()};
 ssReady=true;ssRender();
 /* Accueil : la leçon à reprendre et quatre grandes portes. */
+/* ---------- Prêt pour dimanche ----------
+   Les chants du prochain culte (une playlist) et mes chants réguliers (ceux qui reviennent souvent), avec pour
+   chacun où j'en suis. Chaque mesure garde le score de la dernière fois qu'elle a été jouée en entier (au ralenti :
+   70 au plus). Le % d'un chant = la moyenne de ses mesures qui ont des notes (jamais jouée = 0) ; le passage à
+   travailler = les 4 mesures de suite les plus faibles. Tout vient de parties vraiment jouées.
+   Donnée partagée (lue aussi par le lien exercices du prof → chants) : poumtchak.dimanche
+   {pl: playlist du prochain culte, reg: [ids des chants réguliers], s: {id: {n, w: [mesures avec notes], b: {mesure: score}}}} */
+var dmOk=false;/* var : l'accueil peut se dessiner avant ce bloc */
+const DM_KEY='poumtchak.dimanche',DM_OK=80,DM_LEN=4;
+let dm={pl:null,reg:null,s:{}};
+try{const o=JSON.parse(localStorage.getItem(DM_KEY)||'null');if(o&&typeof o==='object')dm={pl:o.pl||null,reg:Array.isArray(o.reg)?o.reg.filter(x=>typeof x==='string'):null,s:o.s&&typeof o.s==='object'?o.s:{}};}catch(e){}
+const dmSave=()=>{try{localStorage.setItem(DM_KEY,JSON.stringify(dm));}catch(e){}};
+let dmLoop=null;
+/* lim : dans une boucle, les notes du passage pas encore jugées au moment de repartir comptent comme ratées */
+function dmRec(lim){
+  const c=gm.chart,song=gm.song;if(!c||!song||gm.watch||!Array.isArray(c.bars)||c.bars.length<2||!c.notes)return;
+  const B=c.bars,nb=B.length-1,slow=(gm.rate||1)<0.95,acc={};
+  let k=0;
+  for(const n of c.notes){
+    if(n.auto||n.light||n.t<B[0]-0.001)continue;
+    while(k<nb-1&&B[k+1]<=n.t+0.001)k++;
+    const a=acc[k]||(acc[k]={v:0,t:0,ok:true});a.t++;
+    const r=n.res||(n.t<lim?'miss':'');
+    if(r==='perfect'||r==='good')a.v++;else if(r==='approx')a.v+=0.5;else if(r!=='miss')a.ok=false;
+  }
+  const w=Object.keys(acc).map(Number).sort((x,y)=>x-y);if(!w.length)return;
+  const o=dm.s[song.id]||(dm.s[song.id]={b:{}});o.n=nb;o.w=w;let got=false;
+  for(const i of w){const a=acc[i];if(!a.ok)continue;let v=Math.round(100*a.v/a.t);if(slow)v=Math.min(70,v);o.b[i]=v;got=true;}
+  if(got){o.d=Date.now();dmSave();}
+}
+function dmStat(id){
+  const o=dm.s[id];if(!o||!Array.isArray(o.w)||!o.w.length)return {pct:0,played:false,ready:false,a:null,z:null};
+  const W=o.w,V=W.map(i=>typeof o.b[i]==='number'?o.b[i]:-1),val=v=>Math.max(0,v);
+  const pct=Math.round(V.reduce((t,v)=>t+val(v),0)/V.length),ready=V.every(v=>v>=DM_OK);
+  let best=null;
+  if(!ready){const L=Math.min(DM_LEN,W.length);
+    for(let i=0;i+L<=W.length;i++){const sl=V.slice(i,i+L);if(sl.every(v=>v>=DM_OK))continue;const m=sl.reduce((t,v)=>t+val(v),0)/L;if(!best||m<best.m)best={m,i,L};}}
+  return {pct,played:V.some(v=>v>=0),ready,a:best?W[best.i]:null,z:best?W[best.i+best.L-1]:null};
+}
+const dmSongs=()=>gmAllSongs();
+const dmHas=id=>dmSongs().some(x=>x.id===id);
+/* le prochain culte : seulement s'il a été choisi (une vieille playlist n'est pas le prochain culte) */
+function dmPlaylist(){return dm.pl&&plsGet(dm.pl)||null;}
+function dmNext(){const p=dmPlaylist();return p?plsItems(p).map(x=>x.slice(6)):[];}
+/* chants réguliers : ceux que Victor a marqués (reg: null tant qu'il n'a rien touché) ; à défaut, ceux de 2 playlists ou plus, ou d'un enregistrement de culte */
+function dmRegular(){
+  if(dm.reg)return dm.reg.filter(dmHas);
+  const cnt={};gmPls.forEach(p=>new Set(plsItems(p)).forEach(x=>{cnt[x]=(cnt[x]||0)+1;}));
+  return dmSongs().filter(x=>cnt['chant:'+x.id]>=2||(x.tags||[]).some(t=>/^culte-/.test(t))).map(x=>x.id);
+}
+function dmGo(id){
+  const st=dmStat(id);
+  if(gm.game==='ecoute'||gm.game==='vr')gm.game='couloirs';
+  gm.rh='chant:'+id;gm.pl=null;gmSave();
+  dmLoop=st.a!=null?{i:st.a,j:st.z+1}:null;
+  gmLaunch(dmLoop?{at:st.a,unit:'mesure',sc:{perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]}}:null);
+}
+function dmRow(x,reg){
+  const st=dmStat(x.id),li=el('li'),b=el('button','dm-row');b.type='button';
+  b.innerHTML='<span class="dm-t"></span><span class="dm-p">'+st.pct+' %</span><span class="dm-bar"><i style="width:'+st.pct+'%"></i></span><small></small>';
+  b.querySelector('.dm-t').textContent=x.title;
+  b.querySelector('small').textContent=st.ready?'Prêt ✓ Appuie pour le rejouer en entier.':!st.played?'Pas encore joué : appuie pour le jouer en entier.':
+    'À travailler : mesures '+(st.a+1)+' à '+(st.z+1)+'. Appuie pour les jouer en boucle.';
+  if(st.ready)b.classList.add('ok');
+  b.addEventListener('click',()=>dmGo(x.id));
+  const s=el('button','dm-star'+(reg?' on':''),reg?'★':'☆');s.type='button';
+  s.setAttribute('aria-label',(reg?'Retirer de':'Ajouter à')+' mes chants réguliers : '+x.title);s.setAttribute('aria-pressed',reg?'true':'false');
+  s.addEventListener('click',()=>{if(!dm.reg)dm.reg=dmRegular();const i=dm.reg.indexOf(x.id);if(i<0)dm.reg.push(x.id);else dm.reg.splice(i,1);dmSave();dmRender();});
+  li.append(b,s);return li;
+}
+function dmRender(){
+  const card=$('#dmCard');if(!card||!dmOk)return;
+  const songs=dmSongs(),by=id=>songs.find(x=>x.id===id);
+  const sel=$('#dmPl'),p=dmPlaylist();sel.textContent='';
+  sel.appendChild(new Option(p?'Pas de culte prévu':'Je joue au prochain culte…',''));
+  gmPls.forEach(q=>sel.appendChild(new Option(q.name,q.id)));
+    sel.value=p?p.id:'';sel.hidden=!gmPls.length;
+  const next=dmNext().map(by).filter(Boolean),regIds=dmRegular(),reg=regIds.filter(id=>!dmNext().includes(id)).map(by).filter(Boolean);
+  const L=$('#dmList');L.textContent='';
+  const head=t=>{const h=el('li','dm-sec',t);L.appendChild(h);};
+  if(next.length){head('Au prochain culte : '+p.name);next.forEach(x=>L.appendChild(dmRow(x,regIds.includes(x.id))));}
+  if(reg.length){head('Mes chants réguliers');reg.forEach(x=>L.appendChild(dmRow(x,true)));}
+  const all=next.concat(reg),mean=all.length?Math.round(all.reduce((t,x)=>t+dmStat(x.id).pct,0)/all.length):0;
+  $('#dmS').textContent=!songs.some(x=>!x.free)&&!all.length?'Importe les chants du culte, puis choisis-les ici : tu verras où tu en es sur chacun.':
+    !all.length?(gmPls.length?'Ajoute ci-dessous les chants qui reviennent souvent. Si tu joues au prochain culte, choisis sa playlist en haut.':'Fais une playlist avec les chants du culte (Jeux › Mes chants et playlists), ou ajoute ci-dessous les chants qui reviennent souvent.'):
+    'Prêt à '+mean+' % sur '+all.length+' chant'+(all.length>1?'s':'')+'. Chaque partie jouée compte.';
+  /* pour ajouter un chant régulier qui n'est dans aucune liste */
+  const rest=songs.filter(x=>!x.free&&!all.some(y=>y.id===x.id));
+  if(rest.length){const li=el('li','dm-add'),s=document.createElement('select');s.setAttribute('aria-label','Ajouter un chant régulier');
+    s.appendChild(new Option('☆ Ajouter un chant qui revient souvent…',''));rest.forEach(x=>s.appendChild(new Option(x.title,x.id)));
+    s.addEventListener('change',()=>{if(!s.value)return;if(!dm.reg)dm.reg=dmRegular();dm.reg.push(s.value);dmSave();dmRender();});
+    li.appendChild(s);L.appendChild(li);}
+}
+$('#dmPl').addEventListener('change',e=>{dm.pl=e.target.value||null;dmSave();dmRender();});
+dmOk=true;dmRender();
+if(navigator.webdriver)window.__dm={stat:dmStat,ab:()=>gm.ab&&[gm.ab.i,gm.ab.j],addPl:(id,name,items)=>{gmPls.push({id,name,items});plsSave();},
+  jouer:(ok,rate)=>{const B=gm.chart.bars;gm.chart.notes.forEach(n=>{n.res=n.t<B[ok]?'perfect':n.t<B[ok+1]?'miss':'';});if(rate)gm.rate=rate;dmRec(-1);}};
 function acRender(){
   const st=pcStep(pc.cur),i=pcIdx(pc.cur),n=Object.keys(pc.done).length;
   $('#acCont').querySelector('.ac-k').textContent=n?'Continuer ma leçon':'Ma première leçon';
@@ -9637,6 +10281,7 @@ function acRender(){
   serRender();
   $('#acLevel').hidden=n>=PC_STEPS.length;
   if(ssReady)ssRender();
+  dmRender();
 }
 $('#acCont').addEventListener('click',()=>pcStart(pc.cur));
 $('#acLevel').addEventListener('click',pcLevelOpen);
@@ -10061,4 +10706,5 @@ $('#zbBox').addEventListener('keydown',e=>{
 });
 window.__zb={zones:()=>zbZones().map(z=>z.t),refresh:zbLayout};
 window.__fs={search:q=>{fsAll=fsIndex();return fsSearch(q).map(x=>({t:x.t,path:x.path}));}};
+if(navigator.webdriver)window.__exm={halt:()=>gmHalt('fin'),sheet:h=>sheetOpen(h),notes:s=>exmNotes(s),findSong:async e=>{const m=await exmFind(e);return m&&m.song.id;},addSong:s=>gm.songs.push(s),songs:()=>gmAllSongs(),next:()=>exmNext,after:exmAfter,find:async e=>{const m=await exmFind(e);return m&&{id:m.song.id,bar:m.bar,score:m.score,n:m.n};}};
 })();
