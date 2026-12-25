@@ -4377,6 +4377,7 @@ async function gmLoadSongs(){
   if(gm.songs.length){const m=$('#gmMine');if(m)m.open=true;}
   if(gmSongId()&&!gmCurSong())gm.rh='rock';
   gmRender();
+  try{dmRender();}catch(e){}
 }
 async function gmImport(files){
   const say=t=>{$('#gmMsg').textContent=t;$('#lpMsg').textContent=t;};
@@ -5056,6 +5057,8 @@ function gmStart(song,buffer,opt={}){
   gm.nextMiss=ns.findIndex(n=>!n.done);
   gm.firstT=ns[gm.nextMiss].t;gm.from=from;
   gm.ab=null;gm.seeks=0;
+  if(dmLoop&&song&&c.bars){const L=dmLoop,B=c.bars;if(L.j<B.length&&L.j>L.i)gm.ab={A:B[L.i],B:B[L.j],i:L.i,j:L.j,lead:Math.min(1.5,(B[L.j]-B[L.i])/(L.j-L.i)),laps:0};}
+  dmLoop=null;
   gm.bi=0;gm.cli=0;gm.clipI=0;gm.count=[];gm.sched=[];gm.countBeat=60/gm.curBpm;
   const step=c.ckStep||GM_CK_STEP;
   gm.ckNext=ck?ck.at+step:0;
@@ -5189,6 +5192,7 @@ function gmWhySay(){
 }
 function gmHalt(why){
   if(!gm.on)return;
+  dmRec(-1);
   if(gm.paused){gm.paused=false;ctx.resume().catch(()=>{});}
   if(gm.arr){gm.arr=false;gmPlanSave();}
   gmWhySet(typeof why==='string'?why:'quitter');
@@ -5340,7 +5344,7 @@ function gmLoopHere(len){
   gmSeekAny(Math.max(0,A-lead));
 }
 function gmLoopCheck(now){
-  if(gm.ab&&now>=gm.ab.B){gm.ab.laps++;gmSeekAny(Math.max(0,gm.ab.A-gm.ab.lead));return true;}
+  if(gm.ab&&now>=gm.ab.B){gm.ab.laps++;dmRec(gm.ab.B);gmSeekAny(Math.max(0,gm.ab.A-gm.ab.lead));return true;}
   return false;
 }
 function gmSkipNow(){const f=gmFf(gmNow());if(f)gmSeek(f.t);}
@@ -9629,6 +9633,103 @@ $('#ssX').addEventListener('click',()=>{ssStop();showTab('accueil');});
 if(navigator.webdriver)window.__ss={state:()=>JSON.parse(JSON.stringify(ss)),done:k=>ssDone(k),cur:()=>ssCur(),rh:()=>ssRh()};
 ssReady=true;ssRender();
 /* Accueil : la leçon à reprendre et quatre grandes portes. */
+/* ---------- Prêt pour dimanche ----------
+   Les chants du prochain culte (une playlist) et mes chants réguliers (ceux qui reviennent souvent), avec pour
+   chacun où j'en suis. Chaque mesure garde le score de la dernière fois qu'elle a été jouée en entier (au ralenti :
+   70 au plus). Le % d'un chant = la moyenne de ses mesures qui ont des notes (jamais jouée = 0) ; le passage à
+   travailler = les 4 mesures de suite les plus faibles. Tout vient de parties vraiment jouées.
+   Donnée partagée (lue aussi par le lien exercices du prof → chants) : poumtchak.dimanche
+   {pl: playlist du prochain culte, reg: [ids des chants réguliers], s: {id: {n, w: [mesures avec notes], b: {mesure: score}}}} */
+var dmOk=false;/* var : l'accueil peut se dessiner avant ce bloc */
+const DM_KEY='poumtchak.dimanche',DM_OK=80,DM_LEN=4;
+let dm={pl:null,reg:null,s:{}};
+try{const o=JSON.parse(localStorage.getItem(DM_KEY)||'null');if(o&&typeof o==='object')dm={pl:o.pl||null,reg:Array.isArray(o.reg)?o.reg.filter(x=>typeof x==='string'):null,s:o.s&&typeof o.s==='object'?o.s:{}};}catch(e){}
+const dmSave=()=>{try{localStorage.setItem(DM_KEY,JSON.stringify(dm));}catch(e){}};
+let dmLoop=null;
+/* lim : dans une boucle, les notes du passage pas encore jugées au moment de repartir comptent comme ratées */
+function dmRec(lim){
+  const c=gm.chart,song=gm.song;if(!c||!song||gm.watch||!Array.isArray(c.bars)||c.bars.length<2||!c.notes)return;
+  const B=c.bars,nb=B.length-1,slow=(gm.rate||1)<0.95,acc={};
+  let k=0;
+  for(const n of c.notes){
+    if(n.auto||n.light||n.t<B[0]-0.001)continue;
+    while(k<nb-1&&B[k+1]<=n.t+0.001)k++;
+    const a=acc[k]||(acc[k]={v:0,t:0,ok:true});a.t++;
+    const r=n.res||(n.t<lim?'miss':'');
+    if(r==='perfect'||r==='good')a.v++;else if(r==='approx')a.v+=0.5;else if(r!=='miss')a.ok=false;
+  }
+  const w=Object.keys(acc).map(Number).sort((x,y)=>x-y);if(!w.length)return;
+  const o=dm.s[song.id]||(dm.s[song.id]={b:{}});o.n=nb;o.w=w;let got=false;
+  for(const i of w){const a=acc[i];if(!a.ok)continue;let v=Math.round(100*a.v/a.t);if(slow)v=Math.min(70,v);o.b[i]=v;got=true;}
+  if(got){o.d=Date.now();dmSave();}
+}
+function dmStat(id){
+  const o=dm.s[id];if(!o||!Array.isArray(o.w)||!o.w.length)return {pct:0,played:false,ready:false,a:null,z:null};
+  const W=o.w,V=W.map(i=>typeof o.b[i]==='number'?o.b[i]:-1),val=v=>Math.max(0,v);
+  const pct=Math.round(V.reduce((t,v)=>t+val(v),0)/V.length),ready=V.every(v=>v>=DM_OK);
+  let best=null;
+  if(!ready){const L=Math.min(DM_LEN,W.length);
+    for(let i=0;i+L<=W.length;i++){const sl=V.slice(i,i+L);if(sl.every(v=>v>=DM_OK))continue;const m=sl.reduce((t,v)=>t+val(v),0)/L;if(!best||m<best.m)best={m,i,L};}}
+  return {pct,played:V.some(v=>v>=0),ready,a:best?W[best.i]:null,z:best?W[best.i+best.L-1]:null};
+}
+const dmSongs=()=>gmAllSongs();
+const dmHas=id=>dmSongs().some(x=>x.id===id);
+/* le prochain culte : seulement s'il a été choisi (une vieille playlist n'est pas le prochain culte) */
+function dmPlaylist(){return dm.pl&&plsGet(dm.pl)||null;}
+function dmNext(){const p=dmPlaylist();return p?plsItems(p).map(x=>x.slice(6)):[];}
+/* chants réguliers : ceux que Victor a marqués (reg: null tant qu'il n'a rien touché) ; à défaut, ceux de 2 playlists ou plus, ou d'un enregistrement de culte */
+function dmRegular(){
+  if(dm.reg)return dm.reg.filter(dmHas);
+  const cnt={};gmPls.forEach(p=>new Set(plsItems(p)).forEach(x=>{cnt[x]=(cnt[x]||0)+1;}));
+  return dmSongs().filter(x=>cnt['chant:'+x.id]>=2||(x.tags||[]).some(t=>/^culte-/.test(t))).map(x=>x.id);
+}
+function dmGo(id){
+  const st=dmStat(id);
+  if(gm.game==='ecoute'||gm.game==='vr')gm.game='couloirs';
+  gm.rh='chant:'+id;gm.pl=null;gmSave();
+  dmLoop=st.a!=null?{i:st.a,j:st.z+1}:null;
+  gmLaunch(dmLoop?{at:st.a,unit:'mesure',sc:{perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]}}:null);
+}
+function dmRow(x,reg){
+  const st=dmStat(x.id),li=el('li'),b=el('button','dm-row');b.type='button';
+  b.innerHTML='<span class="dm-t"></span><span class="dm-p">'+st.pct+' %</span><span class="dm-bar"><i style="width:'+st.pct+'%"></i></span><small></small>';
+  b.querySelector('.dm-t').textContent=x.title;
+  b.querySelector('small').textContent=st.ready?'Prêt ✓ Appuie pour le rejouer en entier.':!st.played?'Pas encore joué : appuie pour le jouer en entier.':
+    'À travailler : mesures '+(st.a+1)+' à '+(st.z+1)+'. Appuie pour les jouer en boucle.';
+  if(st.ready)b.classList.add('ok');
+  b.addEventListener('click',()=>dmGo(x.id));
+  const s=el('button','dm-star'+(reg?' on':''),reg?'★':'☆');s.type='button';
+  s.setAttribute('aria-label',(reg?'Retirer de':'Ajouter à')+' mes chants réguliers : '+x.title);s.setAttribute('aria-pressed',reg?'true':'false');
+  s.addEventListener('click',()=>{if(!dm.reg)dm.reg=dmRegular();const i=dm.reg.indexOf(x.id);if(i<0)dm.reg.push(x.id);else dm.reg.splice(i,1);dmSave();dmRender();});
+  li.append(b,s);return li;
+}
+function dmRender(){
+  const card=$('#dmCard');if(!card||!dmOk)return;
+  const songs=dmSongs(),by=id=>songs.find(x=>x.id===id);
+  const sel=$('#dmPl'),p=dmPlaylist();sel.textContent='';
+  sel.appendChild(new Option(p?'Pas de culte prévu':'Je joue au prochain culte…',''));
+  gmPls.forEach(q=>sel.appendChild(new Option(q.name,q.id)));
+    sel.value=p?p.id:'';sel.hidden=!gmPls.length;
+  const next=dmNext().map(by).filter(Boolean),regIds=dmRegular(),reg=regIds.filter(id=>!dmNext().includes(id)).map(by).filter(Boolean);
+  const L=$('#dmList');L.textContent='';
+  const head=t=>{const h=el('li','dm-sec',t);L.appendChild(h);};
+  if(next.length){head('Au prochain culte : '+p.name);next.forEach(x=>L.appendChild(dmRow(x,regIds.includes(x.id))));}
+  if(reg.length){head('Mes chants réguliers');reg.forEach(x=>L.appendChild(dmRow(x,true)));}
+  const all=next.concat(reg),mean=all.length?Math.round(all.reduce((t,x)=>t+dmStat(x.id).pct,0)/all.length):0;
+  $('#dmS').textContent=!songs.some(x=>!x.free)&&!all.length?'Importe les chants du culte, puis choisis-les ici : tu verras où tu en es sur chacun.':
+    !all.length?(gmPls.length?'Ajoute ci-dessous les chants qui reviennent souvent. Si tu joues au prochain culte, choisis sa playlist en haut.':'Fais une playlist avec les chants du culte (Jeux › Mes chants et playlists), ou ajoute ci-dessous les chants qui reviennent souvent.'):
+    'Prêt à '+mean+' % sur '+all.length+' chant'+(all.length>1?'s':'')+'. Chaque partie jouée compte.';
+  /* pour ajouter un chant régulier qui n'est dans aucune liste */
+  const rest=songs.filter(x=>!x.free&&!all.some(y=>y.id===x.id));
+  if(rest.length){const li=el('li','dm-add'),s=document.createElement('select');s.setAttribute('aria-label','Ajouter un chant régulier');
+    s.appendChild(new Option('☆ Ajouter un chant qui revient souvent…',''));rest.forEach(x=>s.appendChild(new Option(x.title,x.id)));
+    s.addEventListener('change',()=>{if(!s.value)return;if(!dm.reg)dm.reg=dmRegular();dm.reg.push(s.value);dmSave();dmRender();});
+    li.appendChild(s);L.appendChild(li);}
+}
+$('#dmPl').addEventListener('change',e=>{dm.pl=e.target.value||null;dmSave();dmRender();});
+dmOk=true;dmRender();
+if(navigator.webdriver)window.__dm={stat:dmStat,ab:()=>gm.ab&&[gm.ab.i,gm.ab.j],addPl:(id,name,items)=>{gmPls.push({id,name,items});plsSave();},
+  jouer:(ok,rate)=>{const B=gm.chart.bars;gm.chart.notes.forEach(n=>{n.res=n.t<B[ok]?'perfect':n.t<B[ok+1]?'miss':'';});if(rate)gm.rate=rate;dmRec(-1);}};
 function acRender(){
   const st=pcStep(pc.cur),i=pcIdx(pc.cur),n=Object.keys(pc.done).length;
   $('#acCont').querySelector('.ac-k').textContent=n?'Continuer ma leçon':'Ma première leçon';
@@ -9637,6 +9738,7 @@ function acRender(){
   serRender();
   $('#acLevel').hidden=n>=PC_STEPS.length;
   if(ssReady)ssRender();
+  dmRender();
 }
 $('#acCont').addEventListener('click',()=>pcStart(pc.cur));
 $('#acLevel').addEventListener('click',pcLevelOpen);
