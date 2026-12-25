@@ -194,6 +194,8 @@ textarea{resize:vertical;min-height:64px}
 .exo-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
 .exo-list li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--edge);border-radius:10px;padding:6px 10px}
 .exo-list small{display:block;color:var(--mute,#97A1B2);font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.exo-list small.defi-l{font-family:inherit;color:var(--acc,#F2BB4A)}
+.defi-nom{margin:8px 0}.defi-nom input{width:100%;max-width:18em}
 .row>*{min-width:0}
 .btn{appearance:none;border:1px solid var(--ink);background:var(--ink);color:var(--ink-inv);border-radius:9px;padding:9px 14px;min-height:42px;font-weight:600;font-size:14px;cursor:pointer;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .btn.ghost{background:transparent;color:var(--ink);border-color:var(--edge)}
