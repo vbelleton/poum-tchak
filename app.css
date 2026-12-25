@@ -1454,3 +1454,10 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .eu-k{font-variant-numeric:tabular-nums;font-weight:700;min-width:4.4em;text-align:right;white-space:nowrap}
 .eu-st{display:inline-flex;gap:3px}
 .eu-n{display:flex;margin:4px 0}
+/* Réécouter ma partie (bilan d'un jeu) */
+.rj{padding:12px 14px;border-top:1px solid var(--line)}
+.rj .pr-k{margin:0 0 8px}
+.rj-row{flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0}
+.rj-row .btn{min-height:46px}
+.rj-t{font-variant-numeric:tabular-nums;font-weight:700;margin-left:auto}
+.rj-cred{font-size:13px;overflow-wrap:anywhere}

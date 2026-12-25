@@ -4136,6 +4136,7 @@ function sheetOpen(html){
 function sheetClose(){
   const b=$('#mnRes');
   if(b.hidden)return;
+  rjStop();
   b.hidden=true;document.body.classList.remove('res-open');
   [...document.body.children].forEach(c=>{c.inert=false;});
   $('#g-cherche').removeAttribute('aria-current');$('#g-cherche').setAttribute('aria-expanded','false');
@@ -5097,6 +5098,7 @@ function gmStart(song,buffer,opt={}){
   $('#gmCv').focus({preventScroll:true});
   gm.timer=setInterval(gmTick,25);gmTick();
   gm.raf=requestAnimationFrame(gmFrame);
+  rjReset(song);
   const myChart=gm.chart;
 }
 /* Boucle : les tours se recopient au fil de la partie ; les plus anciens sont oubliés. */
@@ -5388,7 +5390,7 @@ function gmGaugeMove(kind){
   if(gm.gauge<=0&&!gm.ended){gm.ended=true;gm.fallAt=gmNow();setTimeout(()=>gmFinish(true),700);}
 }
 /* Une frappe : `lane` = colonne ou côté, `at` = l'instant sur l'horloge de la partie. */
-function gmHit(lane,at,withSound){
+function gmHit(lane,at,withSound,pad){
   if(!gm.on||gm.ended||gm.paused||gmSteers())return;
   if(gm.chart.nLanes===1)lane=0; /* une seule zone : tout pad, toute touche compte */
   gm.flash[lane]=gmNow();
@@ -5407,6 +5409,7 @@ function gmHit(lane,at,withSound){
      Avant la première note, ou pendant l'écoute de « Écoute puis rejoue », on entend toujours le pad. */
   const free=!ok&&(at<gm.firstT-win||(gm.chart.rounds&&!gm.chart.rounds.some(x=>at>=x.play-win&&at<=x.end+win)));
   const ms=ok||free?'pad':gm.missSnd;
+  rjRec(at,pad?pad.id:ok?best.id:(GM_LANES[gm.game][lane]||{ids:[]}).ids[0]||'tss',pad?pad.v:best?VEL[best.vel]:0.8);
   if(withSound&&ms==='rate')gmMissSound(ctx.currentTime);
   else if(withSound&&ms!=='muet')voice(ok?best.id:GM_LANES[gm.game][lane].ids[0]||'tss',ctx.currentTime,(best?VEL[best.vel]:0.6)*(gm.song?0.75:1)*(ms==='doux'?0.3:1));
   if(ok){
@@ -5592,10 +5595,10 @@ function gmMidi(e){
   if(note===44&&!gm.hh.length)return;
   let t=ctx.currentTime;
   try{const o=ctx.getOutputTimestamp&&ctx.getOutputTimestamp();if(o&&o.performanceTime)t=o.contextTime+(e.timeStamp-o.performanceTime)/1000;else t=ctx.currentTime-(performance.now()-e.timeStamp)/1000;}catch(err){}
-  if(gm.hh.length&&(id==='tss'||id==='tchaa')){gmHHHit(gmToGame(t-midiLatency()));return;}
+  if(gm.hh.length&&(id==='tss'||id==='tchaa')){const a=gmToGame(t-midiLatency());if(gm.on&&!gm.ended&&!gm.paused&&!gm.watch)rjRec(a,id,vel/127);gmHHHit(a);return;}
   const lanes=GM_LANES[gm.game];let lane=lanes.findIndex(l=>l.ids.includes(id));
   if(lane<0)lane=lanes.length-1; /* Rebonds : tout ce qui n'est pas la grosse caisse va à droite */
-  gmHit(lane,gmToGame(t-midiLatency()),false);
+  gmHit(lane,gmToGame(t-midiLatency()),false,{id,v:Math.max(0.15,vel/127)});
 }
 /* Pendant la partie : si l'horloge du son ne bouge plus (téléphone qui coupe le son), on la relance ;
    si elle reste figée, on arrête proprement et on recrée le son, au lieu d'un écran qui ne bouge plus. */
@@ -6482,7 +6485,7 @@ function gmFinish(fell){
     (fell?(gm.game==='rebonds'?'La balle est tombée : ':'')+'la jauge d\'erreurs est vide. ':'')+sc.perfect+' parfaits, '+sc.good+' bien, '+sc.approx+' approximatifs, '+sc.miss+' ratés, '+sc.extra+' en trop. Meilleure série : '+sc.best+'.'+
     (offs.length>=8?' '+gmTiming(offs)+'.':'')+gmLaneTip(sc)+
     (slowed?' Ralenti jusqu\'à '+Math.round(gm.minRate*100)+' % : record à part.':'')+(gm.hhSc&&gm.hhSc.n?' Charley : '+Math.round(100*gm.hhSc.ok/(gm.hhSc.n+gm.hhSc.x))+' % de coups justes.':'')+(gm.ckFrom?' Partie reprise à la '+gm.ckFrom+'.':'')+lvMsg+'</p></div>';
-  h+='<div class="row pr-btns">'+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(plP?'<button type="button" class="btn ghost" id="gmResPrev">Chant précédent : '+plsEsc(plsTitle(plP))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button></div>';
+  h+='<div class="row pr-btns">'+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(plP?'<button type="button" class="btn ghost" id="gmResPrev">Chant précédent : '+plsEsc(plsTitle(plP))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button>'+(rjOk()?'<button type="button" class="btn ghost" id="gmResEar">🎧 Réécouter ma partie</button>':'')+'</div>';
   const fixMs=offs.length>=8&&Math.abs(med)>=30&&Math.abs(med)<=200?Math.round(med/5)*5:0;
   if(fixMs)h=h.replace('<div class="row pr-btns">','<div class="row pr-btns"><button type="button" class="btn" id="gmResFix">Corriger le décalage ('+(fixMs<0?'−':'+')+Math.abs(fixMs)+' ms)</button>');
   sheetOpen(h);
@@ -6496,7 +6499,150 @@ function gmFinish(fell){
   if(plN)$('#gmResNext').addEventListener('click',()=>{sheetClose();if(plsAdvance())gmLaunch(null);});
   if(plP)$('#gmResPrev').addEventListener('click',()=>{sheetClose();if(plsBack())gmLaunch(null);});
   $('#gmResX').addEventListener('click',sheetClose);
+  if(rjOk())$('#gmResEar').addEventListener('click',rjOpen);
 }
+/* Réécouter ma partie : pendant la partie, chaque coup est noté tel qu'il a été joué (moment dans le chant,
+   fût, force). À la fin, on réentend le chant avec sa batterie dedans, et on peut l'envoyer en fichier son.
+   gm.take = {v:1,key,title,bpm,start,end,hits:[{t,id,v}]} : t en secondes dans le chant (ou le rythme),
+   déjà corrigé du retard du son, comme les notes de gm.chart.notes ; v = force de 0 à 1.
+   Envoi : un chant importé (YouTube…) n'est jamais diffusé, on envoie la batterie seule ;
+   un chant libre part avec le nom de ses auteurs et sa licence. */
+const rj={on:false,timer:0,src:null,i:0,t0:0,ev:[],end:0,song:true,busy:false};
+function rjReset(song){
+  rjStop();
+  const c=gm.chart;
+  gm.take=null;
+  if(gm.watch||gm.loop||!c||c.kind==='echo')return;
+  const start=song&&gm.buffer?gm.startCtx-gm.t0:gm.from-c.barDur;
+  gm.take={v:1,key:gmKey(),title:song?song.title:gmRhLabel(gm.rh)||'Mon rythme',bpm:Math.round(gm.curBpm),start,end:start,hits:[],
+    song:song?{id:song.id,free:song.free||null}:null,buf:song?gm.buffer:null,backing:song?[]:c.backing.slice()};
+}
+function rjRec(t,id,v){
+  const T=gm.take;if(!T||!id)return;
+  T.hits.push({t,id,v:Math.round(Math.min(1.3,v||0.8)*100)/100});
+}
+const rjOk=()=>!!(gm.take&&gm.take.hits.length);
+const rjFree=T=>!T.song||!!T.song.free; /* chant libre ou rythme : on peut l'envoyer en entier */
+/* tout ce qu'on entend, trié : les coups, et pour un rythme l'accompagnement de l'appli */
+function rjEvents(T){
+  const ev=T.hits.map(h=>({t:h.t,id:h.id,v:h.v}));
+  T.backing.forEach(b=>ev.push({t:b.t,id:b.id,v:(VEL[b.vel]||0.8)*0.6}));
+  ev.sort((a,b)=>a.t-b.t);
+  const last=Math.max(T.hits[T.hits.length-1].t,T.backing.length?T.backing[T.backing.length-1].t:0)+1.8;
+  const end=T.buf?Math.min(T.buf.duration,last):last;
+  return {ev:ev.filter(e=>e.t>=T.start-0.01&&e.t<=end),end};
+}
+const rjClock=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+function rjStop(){
+  if(rj.timer)clearInterval(rj.timer);rj.timer=0;
+  if(rj.src){try{rj.src.stop();}catch(e){}rj.src=null;}
+  if(rj.on){rj.on=false;const b=$('#rjPlay');if(b){b.textContent='▶ Écouter';b.setAttribute('aria-pressed','false');}}
+}
+function rjPlay(){
+  const T=gm.take;if(!T||!ensureAudio())return;
+  rjStop();
+  if(ctx.state==='suspended')ctx.resume();
+  const {ev,end}=rjEvents(T),at=ctx.currentTime+0.15;
+  rj.ev=ev;rj.end=end;rj.i=0;rj.t0=at-T.start;rj.on=true;
+  if(T.buf&&rj.song){const g=ctx.createGain();g.gain.value=0.9;g.connect(master);rj.src=ctx.createBufferSource();rj.src.buffer=T.buf;rj.src.connect(g);rj.src.start(at,Math.max(0,T.start));}
+  const b=$('#rjPlay');if(b){b.textContent='■ Arrêter';b.setAttribute('aria-pressed','true');}
+  const tick=()=>{
+    const lim=ctx.currentTime+0.2;
+    while(rj.i<rj.ev.length&&rj.t0+rj.ev[rj.i].t<lim){const e=rj.ev[rj.i++];voice(e.id,Math.max(ctx.currentTime,rj.t0+e.t),e.v);}
+    const now=ctx.currentTime-rj.t0,tm=$('#rjTime');
+    if(tm)tm.textContent=rjClock(now-T.start)+' / '+rjClock(rj.end-T.start);
+    if(now>=rj.end)rjStop();
+  };
+  rj.timer=setInterval(tick,25);tick();
+}
+/* le fichier : le son rendu hors ligne (plus rapide que le temps réel), en WAV mono avec le titre et les crédits dedans */
+async function rjRender(withSong){
+  const T=gm.take;if(!T||!ensureAudio())return null;
+  const {ev,end}=rjEvents(T),sr=24000,dur=Math.max(0.5,end-T.start+0.5);
+  const keep=[ctx,master,noiseBuf];
+  const oc=new OfflineAudioContext(1,Math.ceil(sr*dur),sr);
+  try{
+    ctx=oc;master=oc.createGain();master.gain.value=0.7;master.connect(oc.destination);
+    noiseBuf=oc.createBuffer(1,sr,sr);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    if(withSong&&T.buf){const g=oc.createGain();g.gain.value=0.9;g.connect(master);const s=oc.createBufferSource();s.buffer=T.buf;s.connect(g);s.start(Math.max(0,-T.start),Math.max(0,T.start));}
+    ev.forEach(e=>voice(e.id,Math.max(0,e.t-T.start),e.v));
+  }finally{[ctx,master,noiseBuf]=keep;}
+  return oc.startRendering();
+}
+function rjWav(buf,info){
+  const x=buf.getChannelData(0),sr=buf.sampleRate,enc=new TextEncoder();
+  let peak=0;for(let i=0;i<x.length;i++)peak=Math.max(peak,Math.abs(x[i]));
+  const k=peak>0.98?0.98/peak:1; /* jamais de son qui sature */
+  const parts=Object.entries(info).filter(([,v])=>v).map(([id,v])=>{const b=enc.encode(v+'\0');return {id,b,n:b.length+(b.length&1)};});
+  const listN=parts.length?4+parts.reduce((a,p)=>a+8+p.n,0):0;
+  const dataN=x.length*2,total=44+dataN+(listN?8+listN:0);
+  const ab=new ArrayBuffer(total),dv=new DataView(ab),u8=new Uint8Array(ab);
+  const str=(o,t)=>{for(let i=0;i<t.length;i++)dv.setUint8(o+i,t.charCodeAt(i));};
+  str(0,'RIFF');dv.setUint32(4,total-8,true);str(8,'WAVE');
+  str(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,sr,true);dv.setUint32(28,sr*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);
+  str(36,'data');dv.setUint32(40,dataN,true);
+  for(let i=0;i<x.length;i++)dv.setInt16(44+i*2,Math.max(-1,Math.min(1,x[i]*k))*32767,true);
+  if(listN){let o=44+dataN;str(o,'LIST');dv.setUint32(o+4,listN,true);str(o+8,'INFO');o+=12;
+    for(const p of parts){str(o,p.id);dv.setUint32(o+4,p.b.length,true);u8.set(p.b,o+8);o+=8+p.n;}}
+  return new Blob([ab],{type:'audio/wav'});
+}
+const RJ_APP='https://vbelleton.github.io/poum-tchak/';
+/* ce qui accompagne le fichier : d'où vient la musique, et qui l'a faite */
+function rjCredits(T){
+  const f=T.song&&T.song.free;
+  if(f)return 'Musique : « '+f.title+' » de '+f.artist+' ('+f.url+'), licence CC '+f.lic.toUpperCase().replace('/',' ')+' ('+f.licUrl+'). Batterie jouée avec Poum Tchak : '+RJ_APP;
+  if(T.song)return 'Batterie seule, jouée avec Poum Tchak sur « '+T.title+' » : '+RJ_APP;
+  return 'Rythme « '+T.title+' » joué avec Poum Tchak : '+RJ_APP;
+}
+async function rjSend(){
+  const T=gm.take,b=$('#rjSend'),note=$('#rjMsg');if(!T||rj.busy)return;
+  rj.busy=true;if(b){b.disabled=true;b.textContent='Préparation du fichier…';}
+  try{
+    const withSong=rjFree(T);
+    const buf=await rjRender(withSong);if(!buf)throw new Error('son');
+    const cred=rjCredits(T);
+    const blob=rjWav(buf,{INAM:(T.song&&!withSong?'Ma batterie · ':'')+T.title,IART:'Poum Tchak',ICMT:cred});
+    const name='poum-tchak-'+(T.title||'partie').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)+(withSong?'':'-batterie')+'.wav';
+    const file=new File([blob],name,{type:'audio/wav'});
+    window.__rjLast={name,size:blob.size,dur:buf.duration,withSong,cred};
+    const txt='Écoute ce que j\'ai joué ! '+cred;
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:'Ma partie de batterie',text:txt});if(note)note.textContent='Envoyé.';}
+      catch(e){if(e&&e.name!=='AbortError')throw e;}
+    }else{
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      if(note)note.textContent='Fichier « '+name+' » enregistré : tu peux le joindre à un message. Pense à recopier les crédits ci-dessus.';
+    }
+  }catch(e){if(note)note.textContent='Le fichier n\'a pas pu être préparé sur cet appareil.';}
+  finally{rj.busy=false;if(b){b.disabled=false;b.textContent='📤 Envoyer';}}
+}
+function rjOpen(){
+  const T=gm.take,btn=$('#gmResEar');if(!T||!btn)return;
+  let box=$('#rjBox');
+  if(!box){
+    const f=T.song&&T.song.free,dur=rjEvents(T).end-T.start;
+    const why=!T.song?'':f?'Le chant est sous licence libre : il part avec le nom de ses auteurs.':'Pour respecter les droits du chant, on envoie seulement ta batterie (tu l\'entends ici avec le chant).';
+    box=el('div','rj');box.id='rjBox';
+    box.innerHTML='<p class="pr-k">Ta partie, telle que tu l\'as jouée · '+T.hits.length+' coups</p>'+
+      '<div class="row rj-row"><button type="button" class="btn" id="rjPlay" aria-pressed="false">▶ Écouter</button>'+
+      (T.buf?'<button type="button" class="btn ghost" id="rjMix" aria-pressed="true">Avec le chant</button>':'')+
+      '<span class="rj-t" id="rjTime" aria-live="off">0:00 / '+rjClock(dur)+'</span></div>'+
+      '<div class="row rj-row"><button type="button" class="btn ghost" id="rjSend">📤 Envoyer</button></div>'+
+      (why?'<p class="pr-hint">'+why+'</p>':'')+'<p class="pr-hint rj-cred"></p><p class="pr-hint" id="rjMsg" aria-live="polite"></p>';
+    box.querySelector('.rj-cred').textContent=rjCredits(T);
+    btn.closest('.pr-btns').after(box);
+    $('#rjPlay').addEventListener('click',()=>{rj.on?rjStop():rjPlay();});
+    if(T.buf)$('#rjMix').addEventListener('click',e=>{rj.song=!rj.song;e.currentTarget.setAttribute('aria-pressed',String(rj.song));e.currentTarget.textContent=rj.song?'Avec le chant':'Batterie seule';if(rj.on)rjPlay();});
+    $('#rjSend').addEventListener('click',rjSend);
+  }
+  rj.song=true;const m=$('#rjMix');if(m){m.setAttribute('aria-pressed','true');m.textContent='Avec le chant';}
+  box.scrollIntoView({block:'nearest',behavior:'smooth'});
+  rjPlay();
+}
+if(navigator.webdriver)window.__rj={take:()=>gm.take&&{...gm.take,buf:!!gm.take.buf,backing:gm.take.backing.length},on:()=>rj.on,
+  render:async w=>{const b=await rjRender(w);const x=b.getChannelData(0);let p=0;for(let i=0;i<x.length;i++)p=Math.max(p,Math.abs(x[i]));return {dur:b.duration,peak:p,size:rjWav(b,{ICMT:'x'}).size};},
+  last:()=>window.__rjLast||null};
 gmRender();padNames();gmLoadSongs().then(gmWhySay);
 /* Réalité virtuelle : « Jouer en VR » ouvre la partie dans un casque (Meta Quest…), avec le jeu « vr » :
    un pad par fût, les manettes comme baguettes, la gâchette pour la grosse caisse, et la batterie MIDI si
