@@ -1454,3 +1454,9 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .eu-k{font-variant-numeric:tabular-nums;font-weight:700;min-width:4.4em;text-align:right;white-space:nowrap}
 .eu-st{display:inline-flex;gap:3px}
 .eu-n{display:flex;margin:4px 0}
+/* Contre mon record : l'écart en direct avec la meilleure partie, sous la barre du haut */
+.gm-race{position:absolute;z-index:1;right:12px;top:calc(62px + env(safe-area-inset-top,0px));margin:0;padding:4px 12px;border-radius:999px;background:rgba(21,26,35,.82);color:#EEF1F6;font:700 14px var(--f-body);white-space:nowrap;pointer-events:none}
+.gm-race.up{color:#7BE3A6}
+.gm-race.down{color:#F2A65A}
+.pr-race{margin:6px 0 0;font-weight:600}
+.pr-race.up{color:#2E9E5B}
