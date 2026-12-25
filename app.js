@@ -6555,6 +6555,7 @@ function gmFinish(fell){
   const fixMs=offs.length>=8&&Math.abs(med)>=30&&Math.abs(med)<=200?Math.round(med/5)*5:0;
   if(fixMs)h=h.replace('<div class="row pr-btns">','<div class="row pr-btns"><button type="button" class="btn" id="gmResFix">Corriger le décalage ('+(fixMs<0?'−':'+')+Math.abs(fixMs)+' ms)</button>');
   sheetOpen(h);
+  if(gmIsExo())defiAfter(gm.rh.slice(4),fell?0:p,slowed);
   if(fixMs)$('#gmResFix').addEventListener('click',()=>{gmOffSet(gmOffCur()+fixMs);$('#gmResFix').textContent='Décalage corrigé : rejoue pour voir';$('#gmResFix').disabled=true;});
   if(!fell)gmConfetti(before&&sc.pts>before?Math.max(stars,2):stars);
   if(!fell&&stars>=2)gmCheer(stars>=3?2:1);
@@ -7963,6 +7964,7 @@ $('#grooveLink').addEventListener('click',()=>{
 function readHash(){
   const h=location.hash||'';
   if(h.indexOf('#x=')===0){history.replaceState(null,'',location.pathname+location.search);return exoReceive(h.slice(3));}
+  if(h.indexOf('#r=')===0){history.replaceState(null,'',location.pathname+location.search);return defiReply(h.slice(3));}
   if(h.indexOf('#g=')!==0)return false;
   let gr=null;
   try{gr=sanitizeGroove(JSON.parse(unb64(h.slice(3))));}catch(e){}
@@ -7999,6 +8001,9 @@ function exoRender(){
     const li=document.createElement('li'),d=document.createElement('div');
     const b=el('b',null,e.name),sm=el('small',null,exoTokens(e).map(x=>x.map(y=>y.w).join(' ')).join('  |  '));
     d.appendChild(b);d.appendChild(sm);li.appendChild(d);
+    const df=defiAll()[e.name],dl=df&&defiLine(df);
+    if(dl){const p=el('small','defi-l',dl);d.appendChild(p);}
+    if(df&&df.by){const go=el('button','btn','Relever le défi');go.type='button';go.setAttribute('aria-label','Relever le défi de '+df.by+' sur '+e.name);go.addEventListener('click',()=>defiPlay(e.name));li.appendChild(go);}
     const pl=el('button','btn','Jouer sur l\'ordi');pl.type='button';pl.setAttribute('aria-label','Jouer l\'exercice '+e.name+' sur l\'ordinateur');
     pl.addEventListener('click',()=>exoPlay(e.name));li.appendChild(pl);
     const sh=el('button','btn ghost','Envoyer');sh.type='button';sh.setAttribute('aria-label','Envoyer l\'exercice '+e.name+' par un lien');
@@ -8104,32 +8109,142 @@ function exmAfter(){
   },120);
 }
 /* Le prof écrit l'exercice sur son appareil et l'envoie par un lien (message, mail) : l'élève l'ouvre et l'exercice est gardé chez lui. */
-function exoShare(e){
-  const url=location.origin+location.pathname+'#x='+b64(JSON.stringify({name:e.name,meter:e.meter,swing:!!e.swing,bars:e.bars}));
-  if(url.length>8000){msg('L\'exercice est trop long pour un lien.',true);return;}
-  const txt='Exercice de batterie « '+e.name+' » : ouvre ce lien pour le garder dans Poum Tchak.';
-  if(navigator.share){navigator.share({title:'Poum Tchak : '+e.name,text:txt,url}).catch(()=>{});return;}
+function exoShare(e,d,say){
+  if(d===undefined){const me=(defiAll()[e.name]||{}).me;if(me){defiAsk(e,me);return;}}
+  const url=location.origin+location.pathname+'#x='+b64(JSON.stringify({name:e.name,meter:e.meter,swing:!!e.swing,bars:e.bars,...(d?{d}:{})}));
+  const txt=d?d.by+' te lance un défi de batterie « '+e.name+' » : '+d.s+' % à '+d.b+' BPM. Ouvre ce lien et essaie de faire mieux !':'Exercice de batterie « '+e.name+' » : ouvre ce lien pour le garder dans Poum Tchak.';
+  linkShare(url,'Poum Tchak : '+e.name,txt,say||msg,'L\'exercice est trop long pour un lien.');
+}
+function linkShare(url,title,text,say,tooLong){
+  if(url.length>8000){say(tooLong,true);return;}
+  if(navigator.share){navigator.share({title,text,url}).catch(()=>{});return;}
   if(navigator.clipboard&&navigator.clipboard.writeText)
-    navigator.clipboard.writeText(url).then(()=>msg('Lien copié : colle-le dans un message pour l\'envoyer.'),()=>msg('Lien : '+url));
-  else msg('Lien : '+url);
+    navigator.clipboard.writeText(url).then(()=>say('Lien copié : colle-le dans un message pour l\'envoyer.'),()=>say('Lien : '+url));
+  else say('Lien : '+url);
 }
 function exoFromLink(raw){
   let o=null;try{o=JSON.parse(unb64(raw));}catch(err){}
   if(!o||typeof o.name!=='string'||!METERS[o.meter]||!Array.isArray(o.bars)||!o.bars.length||o.bars.length>64)return null;
   const n=METERS[o.meter].steps,name=o.name.trim().slice(0,40)||'Exercice reçu';
   const bars=o.bars.map(g=>{const c={};IDS.forEach(id=>{const a=g&&Array.isArray(g[id])?g[id]:[];c[id]=Array.from({length:n},(_,k)=>{const v=Math.round(+a[k]||0);return v<0?0:v>3?3:v;});});return c;});
-  return {name,meter:o.meter,swing:!!o.swing,bars};
+  return {name,meter:o.meter,swing:!!o.swing,bars,defi:defiClean(o.d)};
 }
 function exoReceive(raw){
   const e=exoFromLink(raw);
   if(!e){msg('Ce lien ne contient pas d\'exercice lisible.',true);return false;}
+  const dfi=e.defi,on=e.name;delete e.defi;
   const L=exoSaved(),same=L.find(x=>x.name===e.name);
-  if(same&&JSON.stringify(same.bars)===JSON.stringify(e.bars)&&same.meter===e.meter){showTab('mots');msg('« '+e.name+' » est déjà dans tes exercices.');return true;}
+  if(same&&JSON.stringify(same.bars)===JSON.stringify(e.bars)&&same.meter===e.meter){showTab('mots');if(dfi){defiKeep(e.name,dfi,on);exoRender();defiInvite(e.name);}else msg('« '+e.name+' » est déjà dans tes exercices.');return true;}
   if(same){let k=2;while(L.some(x=>x.name===e.name+' ('+k+')'))k++;e.name=(e.name.slice(0,34)+' ('+k+')');}
   L.push(e);if(L.length>40)L.shift();
   try{localStorage.setItem(EXOS_KEY,JSON.stringify(L));}catch(err){msg('Impossible de garder l\'exercice sur cet appareil.',true);return false;}
+  if(dfi)defiKeep(e.name,dfi,on);
   exoRender();showTab('mots');
   msg('Exercice reçu : « '+e.name+' ». Tu le trouves ici, dans Jeux et dans le casque (menu Exercices).');
+  if(dfi)defiInvite(e.name);
+  return true;
+}
+/* Le défi du prof : le lien d'un exercice peut porter un score à battre (d:{s,b,by}). L'élève joue,
+   puis renvoie son score par un autre lien (#r=). Tout est gardé dans poumtchak.defis, par nom d'exercice :
+   {by,s,b,on} = défi reçu (on : son nom chez le prof), me = mon meilleur score, rep = scores reçus des élèves.
+   Ce qui vient d'un lien n'est jamais sûr : on garde des nombres bornés et du texte court, affiché comme du texte. */
+const DEFI_KEY='poumtchak.defis',DEFI_NOM='poumtchak.defi.nom';
+function defiAll(){try{const o=JSON.parse(localStorage.getItem(DEFI_KEY)||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{};}catch(e){return {};}}
+function defiPut(name,f){
+  const A=defiAll(),o=A[name]&&typeof A[name]==='object'?A[name]:{};f(o);
+  delete A[name];A[name]=o;const K=Object.keys(A);if(K.length>60)K.slice(0,K.length-60).forEach(k=>delete A[k]);
+  try{localStorage.setItem(DEFI_KEY,JSON.stringify(A));}catch(e){}
+}
+const defiTxt=(x,n)=>typeof x==='string'?x.replace(/[\u0000-\u001f\u007f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,n):'';
+function defiClean(d){
+  if(!d||typeof d!=='object')return null;
+  const s=Math.round(+d.s),b=Math.round(+d.b);
+  if(!(s>=0&&s<=100)||!(b>=40&&b<=220))return null;
+  return {s,b,by:defiTxt(d.by,30)||'Ton prof'};
+}
+const defiBeat=(me,df)=>!!me&&me.s>=df.s&&me.b>=df.b;
+function defiLine(df){
+  const r=Array.isArray(df.rep)&&df.rep.length?df.rep[df.rep.length-1]:null,out=[];
+  if(df.by)out.push('Défi de '+df.by+' : '+df.s+' % à '+df.b+' BPM'+(df.me?' · ton meilleur : '+df.me.s+' % à '+df.me.b+' BPM'+(defiBeat(df.me,df)?', défi relevé ✓':''):''));
+  else if(df.me)out.push('Ton score à battre : '+df.me.s+' % à '+df.me.b+' BPM');
+  if(r)out.push('Score reçu de '+r.by+' : '+r.s+' % à '+r.b+' BPM');
+  return out.join(' · ');
+}
+function defiKeep(name,d,on){defiPut(name,o=>{o.by=d.by;o.s=d.s;o.b=d.b;o.on=on;});}
+function defiNameGet(){try{return defiTxt(localStorage.getItem(DEFI_NOM)||'',30);}catch(e){return '';}}
+function defiNameSet(v){const n=defiTxt(v,30);try{if(n)localStorage.setItem(DEFI_NOM,n);}catch(e){}return n;}
+function defiPlay(name){const df=defiAll()[name];if(df&&df.b)gmSetBpm(df.b);exoPlay(name);}
+/* une petite fenêtre : le texte qui vient d'un lien est mis avec textContent, jamais en HTML */
+function defiSheet(title,lines,btns){
+  sheetOpen('<button type="button" class="ib pr-x" id="defiX" aria-label="Fermer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button><div class="pr-sec defi"><h3></h3></div><div class="row pr-btns"></div>');
+  const sec=$('#mnRes .defi'),row=$('#mnRes .pr-btns');sec.querySelector('h3').textContent=title;
+  lines.forEach(t=>{if(typeof t==='string')sec.appendChild(el('p','pr-hint',t));else sec.appendChild(t);});
+  btns.forEach(([t,f,ghost])=>{const b=el('button','btn'+(ghost?' ghost':''),t);b.type='button';b.addEventListener('click',f);row.appendChild(b);});
+  $('#defiX').addEventListener('click',sheetClose);
+  return sec;
+}
+function defiNameBox(id){
+  const w=el('div','defi-nom'),lb=el('label','f','Ton prénom'),i=el('input');
+  lb.htmlFor=id;i.id=id;i.type='text';i.maxLength=30;i.autocomplete='given-name';i.value=defiNameGet();i.placeholder='Par exemple Alexis';
+  w.append(lb,i);return w;
+}
+function defiSay(sec){const p=el('p','msg');p.setAttribute('role','status');sec.appendChild(p);return (t,err)=>{p.textContent=(err?'Erreur : ':'')+t;p.className='msg'+(err?' err':'');};}
+function defiInvite(name){
+  const df=defiAll()[name];if(!df||!df.by)return;
+  defiSheet('Défi de '+df.by,['« '+name+' » : '+df.by+' a fait '+df.s+' % à '+df.b+' BPM. À toi de faire au moins aussi bien, au même tempo !','L\'exercice est gardé dans Mots : tu peux le relever plus tard.'],
+    [['Relever le défi',()=>{sheetClose();defiPlay(name);}],['Plus tard',sheetClose,true]]);
+}
+/* le prof a joué son exercice : il l'envoie avec son score comme score à battre */
+function defiAsk(e,me){
+  const sec=defiSheet('Lancer un défi',['Ton meilleur score sur « '+e.name+' » : '+me.s+' % à '+me.b+' BPM. Il sera le score à battre.',defiNameBox('defiNom')],[]);
+  const say=defiSay(sec),row=$('#mnRes .pr-btns');
+  const go=el('button','btn','Envoyer le défi'),plain=el('button','btn ghost','Envoyer sans score');go.type=plain.type='button';
+  go.addEventListener('click',()=>{const by=defiNameSet($('#defiNom').value);if(!by){say('Écris ton prénom : l\'élève saura qui le défie.',true);$('#defiNom').focus();return;}exoShare(e,{s:me.s,b:me.b,by},say);});
+  plain.addEventListener('click',()=>exoShare(e,null,say));
+  row.append(go,plain);
+}
+/* fin d'une partie sur un exercice : meilleur score, et le défi s'il y en a un */
+function defiAfter(name,p,slowed){
+  const bpm=Math.round(gm.curBpm),A=defiAll(),df0=A[name]||{},me0=df0.me;
+  const counts=p>0&&!slowed,better=counts&&(!me0||p>me0.s||(p===me0.s&&bpm>me0.b));
+  if(better)defiPut(name,o=>{o.me={s:p,b:bpm};});
+  const df=defiAll()[name]||{},inn=$('#mnRes .pr-in'),top=inn&&inn.querySelector('.pr-top');if(!top)return;
+  const sec=el('div','pr-sec defi');
+  if(df.by){
+    sec.appendChild(el('p','pr-k','Défi de '+df.by));
+    const ok=counts&&bpm>=df.b&&p>=df.s;
+    sec.appendChild(el('p','pr-score',ok?'Défi relevé ! '+p+' % contre '+df.s+' %.':'À battre : '+df.s+' % à '+df.b+' BPM. Toi : '+p+' % à '+bpm+' BPM.'));
+    sec.appendChild(el('p','pr-hint',slowed?'Partie ralentie : elle ne compte pas pour le défi.':bpm<df.b?'Tu as joué plus lentement : rejoue à '+df.b+' BPM pour que ça compte.':ok?'Envoie ton score à '+df.by+' :':'Encore un effort : il te manque '+(df.s-p)+' %. Tu peux quand même envoyer ton score.'));
+    if(!slowed&&p>0){
+      sec.appendChild(defiNameBox('defiNomR'));const say=defiSay(sec);
+      const b=el('button','btn'+(ok?'':' ghost'),'Envoyer mon score à '+df.by);b.type='button';
+      b.addEventListener('click',()=>{const by=defiNameSet($('#defiNomR').value);if(!by){say('Écris ton prénom : '+df.by+' saura qui a joué.',true);$('#defiNomR').focus();return;}
+        const url=location.origin+location.pathname+'#r='+b64(JSON.stringify({n:df.on||name,s:p,b:bpm,by}));
+        linkShare(url,'Poum Tchak : '+(df.on||name),'Mon score au défi « '+(df.on||name)+' » : '+p+' % à '+bpm+' BPM. Ouvre ce lien pour le voir dans Poum Tchak.',say,'Lien trop long.');});
+      sec.appendChild(b);
+    }
+  }else if(df.me){
+    const e=exoSaved().find(x=>x.name===name);if(!e)return;
+    sec.appendChild(el('p','pr-k','Défier un élève'));
+    sec.appendChild(el('p','pr-hint',(better?'Nouveau score à battre : ':'Ton score à battre : ')+df.me.s+' % à '+df.me.b+' BPM. Envoie cet exercice avec ton score.'));
+    const b=el('button','btn ghost','Lancer un défi');b.type='button';b.addEventListener('click',()=>defiAsk(e,df.me));sec.appendChild(b);
+  }else return;
+  top.after(sec);exoRender();
+}
+if(navigator.webdriver)window.__defi={bpm:()=>gm.bpm,fin:(sc,bpm)=>{Object.assign(gm.sc,sc);gm.curBpm=bpm;gmFinish(false);}};
+/* le prof reçoit le score d'un élève */
+function defiReply(raw){
+  let o=null;try{o=JSON.parse(unb64(raw));}catch(e){}
+  const n=o&&defiTxt(o.n,40),r=o&&defiClean(o);
+  if(!n||!r){showTab('mots');msg('Ce lien ne contient pas de score lisible.',true);return false;}
+  const by=defiTxt(o.by,30)||'Ton élève';
+  defiPut(n,x=>{const L=Array.isArray(x.rep)?x.rep.filter(y=>y&&typeof y==='object'):[];L.push({by,s:r.s,b:r.b,d:Date.now()});x.rep=L.slice(-10);});
+  showTab('mots');exoRender();
+  const me=(defiAll()[n]||{}).me,has=exoSaved().some(e=>e.name===n);
+  const lines=[by+' a fait '+r.s+' % à '+r.b+' BPM sur « '+n+' ».'];
+  if(me)lines.push('Ton score : '+me.s+' % à '+me.b+' BPM. '+(defiBeat(r,me)?by+' a relevé ton défi !':'Ton score tient toujours.'));
+  if(!has)lines.push('Cet exercice n\'est pas sur cet appareil.');
+  defiSheet('Score reçu',lines,[['Fermer',sheetClose]]);
   return true;
 }
 $('#exoSave').addEventListener('click',()=>{
