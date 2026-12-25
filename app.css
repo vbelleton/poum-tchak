@@ -1454,3 +1454,10 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .eu-k{font-variant-numeric:tabular-nums;font-weight:700;min-width:4.4em;text-align:right;white-space:nowrap}
 .eu-st{display:inline-flex;gap:3px}
 .eu-n{display:flex;margin:4px 0}
+/* Mon coach : le bilan en quelques phrases, toujours visible (pas dans « Le détail ») */
+.gm-coach{text-align:left;background:var(--card,rgba(255,255,255,.04));border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}
+.gm-coach ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
+.gm-coach li{display:flex;gap:8px;font-size:15px;line-height:1.35}
+.gm-coach li>span:first-child{flex:none}
+.gm-coach .co-travail{font-weight:600}
+.gm-coach .btn{margin-top:10px;width:100%}
