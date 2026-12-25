@@ -5086,7 +5086,7 @@ function gmStart(song,buffer,opt={}){
   gm.c0=gm.t0;gm.g0=0;gm.rate=gm.slowRate=gm.minRate=gm.song&&gm.fixRate||1;gm.recent=[];gm.ffOn=false;gm.ffUi='';
   if(!gm.startCtx||gm.startCtx<ctx.currentTime)gm.startCtx=ctx.currentTime+0.2;
   $('#gmSkip').hidden=true;$('#gmFast').hidden=true;
-  gm.on=true;
+  gm.on=true;gmRecStart();
   try{localStorage.setItem(GM_LIVE_KEY,'1');}catch(e){}
   gm.whyMsg='';
   $('#gmGauge').hidden=!!gm.loop||gmNoFail();
@@ -5358,6 +5358,65 @@ function gmScore(){
   const combo=Math.min(4,1+Math.floor(gm.sc.streak/8));
   const speed=gm.ffOn?'×'+GM_RATE_FF:gm.slowRate<1?'vitesse '+Math.round(gm.slowRate*100)+' %':'';
   $('#gmCombo').textContent=speed||(gm.loop?gm.loop.txt:combo>1?'×'+combo:gm.sc.streak>=5?'série '+gm.sc.streak:'');
+  gmRecTrack();
+}
+/* Contre mon record : la meilleure partie de chaque chant garde ses points au fil du chant.
+   En rejouant le même chant, dans le même jeu, au même niveau, avec le même droit à l'erreur et à la même vitesse,
+   on voit en direct si l'on est devant ou derrière elle. Rien à voir avec le batteur de l'Esprit (VR) :
+   ici, on ne voit que des points. Une partie ralentie, reprise en cours ou travaillée en boucle n'est pas comparée. */
+const GM_REC_KEY='poumtchak.record',GM_REC_MAX=80;
+let gmRecs={};try{gmRecs=JSON.parse(localStorage.getItem(GM_REC_KEY)||'{}')||{};}catch(e){}
+const gmRecKey=()=>gmKey()+'|'+Math.round(gm.curBpm*(gm.song&&gm.fixRate||1))+(gmThumbs()?'|2':'');
+function gmRecStart(){
+  gm.rec=null;
+  if(gm.loop||gm.watch||gm.ckFrom||vrMains||vrExo)return;
+  const k=gmRecKey(),b=gmRecs[k];
+  gm.rec={k,r0:gm.minRate,tl:[0,0],last:0,best:b&&b.tl&&b.tl.length?b:null};
+}
+/* chaque changement de points, à l'instant de la partie : [t, points, t, points…] */
+function gmRecTrack(){
+  const r=gm.rec;if(!r||!gm.on||!gm.sc)return;
+  const pts=gm.sc.pts;if(pts===r.last)return;r.last=pts;
+  r.tl.push(Math.round(gmNow()*100)/100,pts);
+}
+/* les points du record à l'instant t de la partie */
+function gmRecAt(tl,t){
+  let lo=0,hi=(tl.length>>1)-1;
+  while(lo<hi){const m=(lo+hi+1)>>1;if(tl[2*m]<=t)lo=m;else hi=m-1;}
+  return tl[2*lo]<=t?tl[2*lo+1]:0;
+}
+/* l'écart en direct (null si rien à comparer) ; le record est regardé un dixième de seconde plus tôt,
+   pour qu'un coup juste mais un poil plus tard que la dernière fois ne fasse pas clignoter « derrière » */
+function gmRecDiff(now){
+  const r=gm.rec;if(!r||!r.best||gm.seeks||gm.minRate<r.r0||!gm.sc)return null;
+  if(now<gm.firstT-0.1)return null;
+  return gm.sc.pts-gmRecAt(r.best.tl,now-0.1);
+}
+function gmRecLabel(now){
+  const r=gm.rec;if(!r||!r.best)return null;
+  if(now<gm.firstT-0.1)return {txt:'Record à battre : '+r.best.pts,kind:''};
+  const d=gmRecDiff(now);if(d==null)return null;
+  return d>0?{txt:'▲ '+d+' devant ton record',kind:'up'}:d<0?{txt:'▼ '+(-d)+' derrière ton record',kind:'down'}:{txt:'= à égalité avec ton record',kind:''};
+}
+function gmRecShow(now){
+  const e=$('#gmRace');if(!e)return;
+  const L=gm.on&&!gm.ended?gmRecLabel(now):null,t=L?L.txt:'';
+  if(t===e.textContent)return;
+  e.textContent=t;e.hidden=!t;e.className='gm-race'+(L&&L.kind?' '+L.kind:'');
+}
+/* fin de partie : garde la partie si elle bat le record, et dit où l'on en est */
+function gmRecEnd(fell,n){
+  const r=gm.rec;gm.rec=null;
+  if(!r)return '';
+  const pts=gm.sc.pts,b=r.best,fair=!fell&&n>0&&!gm.seeks&&gm.minRate>=r.r0;
+  if(!fair)return b&&!fell?'<p class="pr-race">Contre ton record : cette partie ne compte pas (ralentie ou reprise).</p>':'';
+  if(b&&pts<=b.pts)return '<p class="pr-race">Contre ton record : '+(pts===b.pts?'à égalité !':'il te manquait '+(b.pts-pts)+' points.')+'</p>';
+  r.tl.push(Math.round(gmNow()*100)/100,pts);
+  gmRecs[r.k]={pts,p:gmPct(gm.sc),d:Date.now(),tl:r.tl};
+  const ks=Object.keys(gmRecs);
+  if(ks.length>GM_REC_MAX)ks.sort((a,c)=>gmRecs[a].d-gmRecs[c].d).slice(0,ks.length-GM_REC_MAX).forEach(k=>delete gmRecs[k]);
+  try{localStorage.setItem(GM_REC_KEY,JSON.stringify(gmRecs));}catch(e){}
+  return b?'<p class="pr-race up">Record battu de '+(pts-b.pts)+' points ! La prochaine fois, tu joues contre cette partie.</p>':'<p class="pr-race">Partie gardée : rejoue ce chant pour essayer de la battre.</p>';
 }
 function gmGaugeSet(v){
   gm.gauge=Math.max(0,Math.min(1,v));
@@ -5629,7 +5688,7 @@ function gmUpdate(){
 function gmVrStep(){
   if(!gm.on||gm.paused)return;
   gmStallCheck();gmTick();
-  const now=gmUpdate();
+  const now=gmUpdate();gmRecShow(now);
   if(gmLoopCheck(now))return;
   if(gm.watch&&gm.until&&now>gm.until){gmWatchNext();return;}
   if(gm.on&&!gm.ended&&now>gm.chart.dur+0.6){gm.ended=true;gmFinish(false);}
@@ -5643,6 +5702,7 @@ function gmFrame(){
   cx.setTransform(gm.dpr,0,0,gm.dpr,0,0);
   if(gmExoViewOn())gmDrawExo(cx,now);
   else ({couloirs:gmDrawLanes,rebonds:gmDrawHops,orbite:gmDrawOrbit,ecoute:gmDrawEcho})[gm.game](cx,now);
+  gmRecShow(now);
   if(gm.gauge<=0.25&&!gm.ended){
     const gr=cx.createLinearGradient(0,gm.h,0,gm.h*0.72);
     gr.addColorStop(0,'rgba(255,90,60,'+(0.15+0.3*(1-gm.gauge/0.25)).toFixed(2)+')');gr.addColorStop(1,'rgba(255,90,60,0)');
@@ -6463,6 +6523,7 @@ function gmFinish(fell){
   const before=gmBest(key);
   const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined});
   prToast(rec.up);
+  const raceH=gmRecEnd(fell,n);gmRecShow(0);
   if(!pc.active)ssDone('jeux');
   exmAfter();
   {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
@@ -6481,7 +6542,7 @@ function gmFinish(fell){
   const star=cheer+'<p class="gm-stars" aria-label="'+stars+' étoile'+(stars>1?'s':'')+' sur 3">'+[0,1,2].map(i=>'<span'+(i<stars?'':' class="off"')+'>★</span>').join('')+'</p>';
   let h='<button type="button" class="ib pr-x" id="gmResX" aria-label="Fermer le bilan"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>';
   h+='<div class="pr-sec pr-top"><div><h3>'+name+' · '+label+'</h3>'+star+
-    '<p class="pr-score"><b>'+sc.pts+'</b> points · '+(before&&sc.pts>before?'<span class="new">nouveau record !</span>':'record : '+Math.max(before,sc.pts))+'</p></div></div>';
+    '<p class="pr-score"><b>'+sc.pts+'</b> points · '+(before&&sc.pts>before?'<span class="new">nouveau record !</span>':'record : '+Math.max(before,sc.pts))+'</p>'+raceH+'</div></div>';
   h+='<div class="pr-sec"><p class="pr-k">Précision</p><p class="pr-score"><b>'+p+' %</b> à '+Math.round(gm.curBpm)+' BPM · '+GM_LV_TXT[gm.lvl]+' · droit à l\'erreur : '+GM_TOL[gm.tol].label.toLowerCase()+(gm.game==='rebonds'?' · '+GM_CTL[gm.ctl]:'')+'</p><p class="pr-hint">'+
     (fell?(gm.game==='rebonds'?'La balle est tombée : ':'')+'la jauge d\'erreurs est vide. ':'')+sc.perfect+' parfaits, '+sc.good+' bien, '+sc.approx+' approximatifs, '+sc.miss+' ratés, '+sc.extra+' en trop. Meilleure série : '+sc.best+'.'+
     (offs.length>=8?' '+gmTiming(offs)+'.':'')+gmLaneTip(sc)+
@@ -7112,6 +7173,8 @@ async function gmExplainGo(){
 if(navigator.webdriver)window.__esp={tag(id){const x=gmAllSongs().find(y=>y.id===id);if(x)x.tags=['enregistrement-perso'];return !!x;},pick:id=>gmSetRh('chant:'+id),list:()=>{const x=gmCurSong();return x?gmRecAnalyse(x):null;},song:id=>gmAllSongs().find(y=>y.id===id)||null,load:async id=>{const x=gmAllSongs().find(y=>y.id===id);if(x)await gmDecode(x);return !!(x&&x.notes.length);},watch:()=>gm.watch&&gm.watch.kind};
 const vrApi={
   gm,
+  /* Contre mon record : « ▲ 120 devant ton record »… (null s'il n'y a rien à comparer) */
+  race:now=>gmRecLabel(now),
   word:id=>singleWord(dict,id),
   now:()=>gmNow(),
   /* l'instant d'un geste, donné sur l'horloge de la page (ms), ramené sur l'horloge de la partie */

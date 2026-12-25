@@ -2120,6 +2120,7 @@ function draw(t){
     const l2=[sc.streak>1?'Série de '+sc.streak:'',prog,ffi?(S.preview?'N':'A/X')+' : avancer ⏭ ('+ffi.sec+' s)':''].filter(Boolean).join('  ·  ')||(S.preview?'P : pause':'B/Y : pause');
     const lines=[{t:sc.pts+' points'+(mult>1?'  ×'+mult:''),size:6,weight:800},{t:l2,size:3.6,color:'#97A1B2'}];
     if(now<gm.firstT-0.2)lines[1]={t:'Prépare-toi…',size:3.6,color:'#F2BB4A'};
+    {const rc=api.race&&api.race(now);if(rc)lines.splice(1,0,{t:rc.txt,size:4,weight:800,color:rc.kind==='up'?'#7BE3A6':rc.kind==='down'?'#F2A65A':'#D5DBE5'});}
     const ec=api.echoNow&&api.echoNow();
     if(ec){
       const t=ec.phase==='listen'?'Écoute…  (regarde les pads)':ec.phase==='count'?'Prêt ?':ec.phase==='play'?'À toi !':'Passage suivant…';
