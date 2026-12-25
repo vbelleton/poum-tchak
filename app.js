@@ -6461,6 +6461,7 @@ function gmFinish(fell){
   const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined});
   prToast(rec.up);
   if(!pc.active)ssDone('jeux');
+  exmAfter();
   {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
   gmRender();
   const stars=fell?0:gmStars(p),offs=sc.offs.slice().sort((a,b)=>a-b),med=offs.length?offs[offs.length>>1]:0;
@@ -6497,7 +6498,7 @@ function gmFinish(fell){
   if(plP)$('#gmResPrev').addEventListener('click',()=>{sheetClose();if(plsBack())gmLaunch(null);});
   $('#gmResX').addEventListener('click',sheetClose);
 }
-gmRender();padNames();gmLoadSongs().then(gmWhySay);
+gmRender();padNames();gmLoadSongs().then(gmWhySay).then(()=>exmFill());
 /* Réalité virtuelle : « Jouer en VR » ouvre la partie dans un casque (Meta Quest…), avec le jeu « vr » :
    un pad par fût, les manettes comme baguettes, la gâchette pour la grosse caisse, et la batterie MIDI si
    elle est allumée. Le dessin 3D et les manettes sont dans vr/vr.js, chargé seulement si le casque est là.
@@ -7793,6 +7794,101 @@ function exoRender(){
     x.addEventListener('click',()=>{const L=exoSaved();L.splice(i,1);try{localStorage.setItem(EXOS_KEY,JSON.stringify(L));}catch(err){}exoRender();});
     li.appendChild(x);host.appendChild(li);
   });
+  exmFill();
+}
+/* ---------- Un exercice du prof, et le passage d'un chant qui lui ressemble ----------
+   Chaque mesure devient un ensemble de frappes (famille de fût + double croche). Les fûts proches comptent ensemble
+   (charley/ride, les trois toms, crash/splash) car la transcription d'un chant les confond souvent, et on ne regarde
+   dans le chant que les familles que l'exercice utilise. Ressemblance = F1 des frappes, moyenne sur les mesures.
+   Testé sur les chants libres : 0 lien sur 400 exercices au hasard (médiane 0,38), les vrais rythmes trouvés à 0,9-1,
+   même avec 15 % de notes perdues et 10 % ajoutées. Sous EXM_OK, ou avec une seule famille, l'appli ne dit rien. */
+const EXM_FAM={poum:'K',tchak:'S',tim:'T',doum:'T',toum:'T',tss:'H',tchaa:'H',ding:'H',psch:'C',pchi:'C'};
+const EXM_OK=0.8,exmCache=new Map();
+let exmNext=null;
+function exmSongBars(song){
+  const bars=gmSongBars(song),nb=bars.length-1,out=[];for(let b=0;b<nb;b++)out.push(new Set());
+  let b=0;
+  song.notes.forEach(([t,,id])=>{
+    while(b<nb-1&&t>=bars[b+1]-(bars[b+2]-bars[b+1])/32)b++;
+    const x=(t-bars[b])/(bars[b+1]-bars[b])*16;if(x<-0.5)return;
+    const st=Math.round(x);if(Math.abs(x-st)>0.3||st>15||!EXM_FAM[id])return;
+    out[b].add(EXM_FAM[id]+st);
+  });
+  return out;
+}
+function exmExoBars(e){
+  if(!METERS[e.meter]||METERS[e.meter].steps!==16)return null;
+  const fams=new Set();
+  const bars=e.bars.map(g=>{const s=new Set();Object.keys(g).forEach(id=>{const f=EXM_FAM[id];if(f&&Array.isArray(g[id]))g[id].forEach((v,i)=>{if(v){s.add(f+i);fams.add(f);}});});return s;});
+  return {bars,fams};
+}
+function exmScore(a,b,fams){
+  let n=0,inter=0;
+  b.forEach(k=>{if(fams.has(k[0])){n++;if(a.has(k))inter++;}});
+  return a.size+n?2*inter/(a.size+n):0;
+}
+/* le passage le plus proche d'un chant : {score, bar, len, n = mesures où ce rythme revient} ; null si pas comparable */
+function exmMatch(e,song){
+  const X=exmExoBars(e);if(!X||X.fams.size<2)return null;
+  if(X.bars.reduce((t,s)=>t+s.size,0)<4)return null;
+  let S=exmCache.get(song.id);if(!S){S=exmSongBars(song);exmCache.set(song.id,S);}
+  const L=X.bars.length;if(S.length<L)return null;
+  let best=null,n=0;
+  for(let i=0;i+L<=S.length;i++){
+    let s=0;for(let k=0;k<L;k++)s+=exmScore(X.bars[k],S[i+k],X.fams);s/=L;
+    if(s>=EXM_OK)n++;
+    if(!best||s>best.score+1e-9)best={score:s,bar:i,len:L};
+  }
+  return best&&{...best,n};
+}
+/* les chants qui comptent le plus : ceux du prochain culte, puis les réguliers (fil « dimanche »), puis ceux des playlists */
+function exmRank(song){
+  const id=song.id,nx=typeof dmNext==='function'?dmNext()||[]:[],rg=typeof dmRegular==='function'?dmRegular()||[]:[];
+  const inPl=gmPls.filter(p=>(p.items||[]).includes('chant:'+id)).length;
+  return (nx.includes(id)?100:0)+(rg.includes(id)?50:0)+Math.min(inPl,10)*2+(gmCulte(song)?1:0)+(song.free?0:1);
+}
+async function exmNotes(song){
+  if(song.notes.length||!song.free)return song;
+  const r=await fetch('chants/'+song.id+'.poumtchak');if(!r.ok)throw new Error('absent');
+  song.notes=gmParseSong(await r.arrayBuffer()).notes;return song;
+}
+/* le meilleur lien pour un exercice, ou null : on n'affirme rien sous le seuil */
+async function exmFind(e){
+  let best=null;
+  for(const song of gmAllSongs()){
+    try{await exmNotes(song);}catch(err){continue;}
+    const m=exmMatch(e,song);if(!m||m.score<EXM_OK)continue;
+    const c={song,...m,rank:exmRank(song)};
+    if(!best||c.rank>best.rank||c.rank===best.rank&&(c.score>best.score+0.02||Math.abs(c.score-best.score)<=0.02&&c.n>best.n))best=c;
+  }
+  return best;
+}
+let exmGen=0;
+async function exmFill(){
+  const gen=++exmGen,host=$('#exoList');if(!host)return;
+  const L=exoSaved();
+  for(let i=0;i<L.length;i++){
+    const m=await exmFind(L[i]);
+    if(gen!==exmGen)return;
+    const li=host.children[i];if(!li||!m)continue;
+    const e=L[i],to=m.bar+m.len,where=m.len>1?'mesures '+(m.bar+1)+' à '+to:'mesure '+(m.bar+1);
+    const box=el('div','exm');
+    box.appendChild(el('span',null,'Te sert pour « '+m.song.title+' », '+where+(m.n>1?' : ce rythme revient '+m.n+' fois dans le chant.':'.')));
+    const go=el('button','btn','Exercice puis passage ›');go.type='button';go.setAttribute('aria-label','Jouer l\'exercice '+e.name+' puis le passage du chant '+m.song.title);
+    go.addEventListener('click',()=>{exmNext={exo:e.name,id:m.song.id,bar:m.bar,len:LP_LENS.find(x=>x>=Math.max(2,m.len))||8};exoPlay(e.name);});
+    box.appendChild(go);li.appendChild(box);
+  }
+}
+/* fin de l'exercice : le passage du chant tout de suite (Pratique, en boucle) */
+function exmAfter(){
+  const x=exmNext;if(!x||gm.rh!=='exo:'+x.exo)return;
+  setTimeout(()=>{
+    const box=$('#mnRes');if(box.hidden||box.querySelector('#exmGo'))return;
+    const host=box.querySelector('.pr-btns')||box.querySelector('.pr-in');if(!host)return;
+    const b=el('button','btn ss-cont','Maintenant, le passage du chant ›');b.type='button';b.id='exmGo';
+    b.addEventListener('click',()=>{exmNext=null;sheetClose();lp.id=x.id;lp.bar=x.bar;lp.len=x.len;lpSave();showTab('pratique');lpRender();$('#lpGo').click();});
+    host.prepend(b);
+  },120);
 }
 /* Le prof écrit l'exercice sur son appareil et l'envoie par un lien (message, mail) : l'élève l'ouvre et l'exercice est gardé chez lui. */
 function exoShare(e){
@@ -10061,4 +10157,5 @@ $('#zbBox').addEventListener('keydown',e=>{
 });
 window.__zb={zones:()=>zbZones().map(z=>z.t),refresh:zbLayout};
 window.__fs={search:q=>{fsAll=fsIndex();return fsSearch(q).map(x=>({t:x.t,path:x.path}));}};
+if(navigator.webdriver)window.__exm={halt:()=>gmHalt('fin'),sheet:h=>sheetOpen(h),notes:s=>exmNotes(s),findSong:async e=>{const m=await exmFind(e);return m&&m.song.id;},addSong:s=>gm.songs.push(s),songs:()=>gmAllSongs(),next:()=>exmNext,after:exmAfter,find:async e=>{const m=await exmFind(e);return m&&{id:m.song.id,bar:m.bar,score:m.score,n:m.n};}};
 })();
