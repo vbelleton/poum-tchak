@@ -4,6 +4,8 @@ const AxeBuilder = require('@axe-core/playwright').default;
 const NORMES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
 async function analyser(page) {
+  // attendre la fin des fondus d'entrée : axe mesurerait des couleurs à demi transparentes
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
   const r = await new AxeBuilder({ page }).withTags(NORMES).analyze();
   return r.violations.map((v) => `${v.id} (${v.impact}) : ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
 }
