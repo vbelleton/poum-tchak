@@ -10,7 +10,7 @@ test.describe('Démarrage et rubriques', () => {
     await expect(page.locator('.stage .top')).toBeHidden(); // les pads restent, sans le grand mot;
     await expect(page.locator('.dock')).toBeHidden();
     await expect(page.locator('#acContT')).toHaveText('Main droite seule : 1 coup par temps');
-    await expect(page.locator('.ac-tile')).toHaveCount(5);
+    await expect(page.locator('.ac-tile')).toHaveCount(6);
     await page.locator('.ac-tile', { hasText: 'Mes deux mains' }).click();
     await expect(page.locator('#p-mains')).toBeVisible();
     await expect(page.locator('#pgBack')).toBeVisible();
