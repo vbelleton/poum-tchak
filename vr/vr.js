@@ -962,7 +962,7 @@ function buildWorld(){
   S.banner=new THREE.Mesh(new THREE.PlaneGeometry(0.64,0.2),new THREE.MeshBasicMaterial({map:popTexture('×2 !','ok'),transparent:true,depthWrite:false}));
   S.banner.visible=false;S.banner.renderOrder=6;kit.add(S.banner);S.bannerT=-1e9;S.banners=[];
   S.menu=panel(MW/100,MH/100,700);S.ui=new THREE.Group();scene.add(S.ui);S.ui.add(S.menu.mesh);
-  S.histP=panel(0.9,0.3);S.histP.mesh.visible=false;S.ui.add(S.histP.mesh);S.menuMoved=false;S.items=[];S.hover=new Map();
+  S.histP=panel(0.9,0.3);S.histP.mesh.visible=false;S.ui.add(S.histP.mesh);S.coP=panel(0.9,0.38);S.coP.mesh.visible=false;S.ui.add(S.coP.mesh);S.menuMoved=false;S.items=[];S.hover=new Map();
 }
 
 /* Exercices du prof : un pupitre devant la batterie (la mesure en cours sur une portée, têtes de notes aux couleurs des fûts,
@@ -1989,6 +1989,7 @@ function finished(){
   else if(S.api.pcActive&&S.api.pcActive()&&!gm.ended){S.sub='parcours';S.pcCh=null;S.pcSel=null;pcData();S.focus='pcgo';}
   S.result={prog,hands:S.api.hands?S.api.hands():null,p,stars:fell?0:S.api.stars(p),pts:sc.pts,fell,best:sc.best,n:sc.perfect+sc.good+sc.approx,miss:sc.miss,extra:sc.extra,quit:!fell&&!gm.ended};
   S.hist=S.result.quit||!S.api.history?null:S.api.history();
+  S.coach=S.result.quit||!S.api.coach?null:S.api.coach();
   /* playlist : le chant suivant part tout seul après quelques secondes (n'importe quel bouton du menu l'annule) */
   if(pn&&pn.next&&!pn.last&&!S.result.quit&&!S.result.fell)S.autoNext=performance.now()+AUTO_NEXT*1000;
   /* chant de mes enregistrements : l'Esprit propose d'expliquer */
@@ -1996,6 +1997,17 @@ function finished(){
   for(const n of S.notes.values()){n.visible=false;S.pool.push(n);}S.notes.clear();
 }
 /* Après une partie : la courbe des dernières parties sur ce chant, au-dessus de la batterie */
+/* le texte du coach, coupé en lignes courtes (le panneau ne revient pas à la ligne tout seul) */
+const CO_VR={bien:['Réussi','#7BE3A6'],travail:['À travailler','#F2BB4A'],progres:['Progrès','#8EC5FF'],ensuite:['Ensuite','#C9D1DC'],info:['','#C9D1DC']};
+function coWrap(t,n){const out=[];let cur='';for(const w of t.split(' ')){if(cur&&(cur+' '+w).length>n){out.push(cur);cur=w;}else cur=cur?cur+' '+w:w;}if(cur)out.push(cur);return out;}
+function coachLines(co){
+  const L=[{t:'Mon coach',size:4.2,weight:800}];
+  for(const l of co){
+    const [lab,col]=CO_VR[l.k]||CO_VR.info;
+    coWrap(lab?lab+' : '+l.t.charAt(0).toLowerCase()+l.t.slice(1):l.t,54).forEach((t,i)=>L.push({t,size:3,color:col,weight:i?600:700}));
+  }
+  return L.slice(0,9);
+}
 function histLines(h){
   const n=h.length,last=h[n-1].pct,best=Math.max(...h.map(x=>x.pct));
   const lines=[{t:'Tes progrès sur ce chant',size:4.2,weight:800}];
@@ -2108,6 +2120,15 @@ function draw(t){
     drawPanel(S.histP,L,{spark:hist.map(x=>x.pct)});
     S.histP.mesh.quaternion.copy(m.quaternion);S.histP.mesh.scale.copy(m.scale);
     S.histP.mesh.position.set(MW/200+0.47,0,0).multiply(m.scale).applyQuaternion(m.quaternion).add(m.position);
+  }
+  /* Mon coach : sous les progrès, ce qui était bien, le point à travailler, la suite */
+  const co=!on&&S.result&&S.coach&&S.coach.length&&S.menu.mesh.visible?S.coach:null;
+  S.coP.mesh.visible=!!co;
+  if(co){
+    const m=S.menu.mesh,L=coachLines(co);S.coText=L.map(l=>l.t).join(' | ');
+    drawPanel(S.coP,L);
+    S.coP.mesh.quaternion.copy(m.quaternion);S.coP.mesh.scale.copy(m.scale);
+    S.coP.mesh.position.set(MW/200+0.47,hist?-0.36:0,0).multiply(m.scale).applyQuaternion(m.quaternion).add(m.position);
   }
   if(on){
     const sc=gm.sc,mult=Math.min(4,1+Math.floor(sc.streak/8));
@@ -3027,7 +3048,7 @@ export function debug(){
   return {headKicks:S.headKicks||0,frames:S.frames||0,frameMs:+(S.dt||0).toFixed(1),calls:S.renderer.info.render.calls,tris:S.renderer.info.render.triangles,tilt:S.tilt,xr:!!S.session,spin:!!S.spin,spinInfo:S.spin?S.spin.debug():null,yaw:+(S.base?S.base.yaw:0).toFixed(3),pitch:+(S.pitch||0).toFixed(3),menuPos:w(S.menu.mesh.position),headW:w(S.renderer.xr.isPresenting?S.renderer.xr.getCamera().getWorldPosition(new THREE.Vector3()):S.camera.position),menuKickGap:menuKickGap(),menuMoved:!!S.menuMoved,roll:+(S.roll||0).toFixed(3),kitPos:w(S.kit.position),exoGuide:{stand:!!(S.stand&&S.stand.mesh.visible),halos:S.halos?S.halos.filter(m=>m.visible).map(m=>'#'+m.material.color.getHexString()+'@'+m.material.opacity):[],route:S.routes?['l','r'].map(h=>S.routes[h].nums.filter(m=>m.visible).length):[]},
     padsWorld:S.pads.map(p=>w(p.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,p.P.kick?0:0.02,0)))),
     tips:S.sticks.filter(s=>!s.sim).map(s=>s.src?{hand:s.hand,pos:w(s.tip.getWorldPosition(new THREE.Vector3()))}:null),
-    checked:[...S.checked],placed:S.placed,ecFree:!!S.ecFree,calm:+(S.calm.visible?S.calm.material.opacity:0).toFixed(2),calmRim:'#'+S.calmRim.material.color.getHexString(),sub:S.sub||false,ss:S.ssD?{dur:S.ssD.dur,i:S.ssD.i,fin:S.ssD.fin,done:S.ssD.keys.map(x=>x.done),last:S.ssD.last&&S.ssD.last.k}:null,pcE:S.pcE||null,pcL:S.pcL?{h:S.pcL.h,fb:S.pcL.fb,n:S.pcL.n}:null,pcCh:S.pcCh,pcSel:S.pcSel||null,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background?S.scene.background.getHexString():'ar',vraie:realOn(),anchorAsk:!!S.anchorAsk,cal2:S.cal2?Object.keys(S.cal2):null,focus:S.focus,padOk:S.padOk||0,ar:!!S.ar,decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle?S.decors.chapelle.flames.filter(f=>f.visible).length:0,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',espText:S.espText||'',watch:S.api.gm.watch?S.api.gm.watch.kind:'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,depart:S.depart,laneLen:S.pads.map(p=>+laneLen(p).toFixed(2)),lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
+    checked:[...S.checked],placed:S.placed,ecFree:!!S.ecFree,calm:+(S.calm.visible?S.calm.material.opacity:0).toFixed(2),calmRim:'#'+S.calmRim.material.color.getHexString(),sub:S.sub||false,ss:S.ssD?{dur:S.ssD.dur,i:S.ssD.i,fin:S.ssD.fin,done:S.ssD.keys.map(x=>x.done),last:S.ssD.last&&S.ssD.last.k}:null,pcE:S.pcE||null,pcL:S.pcL?{h:S.pcL.h,fb:S.pcL.fb,n:S.pcL.n}:null,pcCh:S.pcCh,pcSel:S.pcSel||null,cal:S.cal,fit:!!S.fit,recenters:S.recenters||0,padH:S.padH,notes:S.notes.size,active:[...S.active],menu:S.menu.mesh.visible,hud:S.hud.mesh.visible,result:S.result,msg:S.msg,pads:S.pads.map(p=>p.P.id),layout:S.layout,style:S.style,decor:S.decor,bg:S.scene.background?S.scene.background.getHexString():'ar',vraie:realOn(),anchorAsk:!!S.anchorAsk,cal2:S.cal2?Object.keys(S.cal2):null,focus:S.focus,padOk:S.padOk||0,ar:!!S.ar,decorsBuilt:Object.keys(S.decors),flames:S.decors.chapelle?S.decors.chapelle.flames.filter(f=>f.visible).length:0,moved:+(S.moved||0).toFixed(3),padTilt:S.pads.map(p=>+(new THREE.Vector3(0,1,0).applyQuaternion(p.g.quaternion).angleTo(new THREE.Vector3(0,1,0))*180/Math.PI).toFixed(1)),offs:[S.hOff,S.dOff,S.sOff,S.yOff].map(v=>+(v||0).toFixed(3)),turns:S.turns||0,padR:S.pads.map(p=>+p.P.r.toFixed(3)),rejected:S.rejected||0,swapped:S.swapped||0,handVis:S.handVis,fists:S.sticks.filter(st=>st.fist&&st.fist.visible).length,banners:S.banners.slice(),hudText:S.hudText||'',espText:S.espText||'',watch:S.api.gm.watch?S.api.gm.watch.kind:'',autoNext:S.autoNext||0,echoFlashes:S.echoFlashes||0,ghostOn:S.ghostOn,ghostMode:S.ghostMode,ghostKick:S.ghostKick,pedal:S.ghost?{v:S.ghost.pedal.visible,press:S.ghost.press,presses:S.ghost.presses||0}:null,prise:!!SPIN.loadPrise(),pieds:S.ghost&&S.ghost.plan?S.ghost.plan.kick.length:0,hhPedal:S.ghost?{v:S.ghost.feet.hhf.pedal.visible,presses:S.ghost.feet.hhf.presses,n:S.ghost.plan?S.ghost.plan.hhf.length:0}:null,fistPrise:[...FISTS].filter(g=>g.parent&&g.userData.prise).length,ghost:S.ghost?S.ghost.hands.map(h=>({grip:h.fist&&h.fist.userData.gripErr,fist:!!(h.fist&&h.fist.visible),v:h.g.visible,lift:+(h.lift||0).toFixed(3),ring:h.ring.visible})):[],echoPhase:S.echoPhase||'',histText:S.histText||'',coText:S.coText||'',coShown:!!(S.coP&&S.coP.mesh.visible),histShown:!!(S.histP&&S.histP.mesh.visible),hist:S.hist?S.hist.length:0,shells:S.pads.filter(p=>p.shell&&p.shell.visible).length,lanes:S.pads.filter(p=>p.lane.visible).length,depart:S.depart,laneLen:S.pads.map(p=>+laneLen(p).toFixed(2)),lanesMode:S.lanes,hint:S.hint||'',waveMode:S.wave,aheadMode:S.ahead,autoNotes:S.api.gm.on&&S.api.gm.chart?S.api.gm.chart.notes.filter(n=>n.auto).length:0,ghostPads:S.ghost&&S.ghost.plan?[...new Set([...S.ghost.plan.left,...S.ghost.plan.right].map(h=>h.pad.P.id))]:[]};
 }
 /* Tests : le nombre d'images dessinées depuis l'entrée en VR. */
 export function frames(){return S?S.frames||0:0;}

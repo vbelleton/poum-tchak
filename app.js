@@ -761,6 +761,101 @@ function gmLaneTip(sc){
   });
   return best?' Conseil : ta '+best.name+' est plutôt '+(best.med<0?'en avance':'en retard')+' ('+Math.abs(Math.round(best.med))+' ms) : '+(best.med<0?'attends un tout petit peu avant de frapper.':'frappe un peu plus tôt, juste avant la ligne.'):'';
 }
+/* Mon coach : après une partie, quelques phrases qui disent ce qui était bien, UN point précis à travailler,
+   si tu progresses sur ce chant, et quoi faire ensuite. Rien n'est inventé : chaque phrase vient des coups
+   mesurés (note par note), et ne se dit que s'il y a assez de coups pour l'affirmer.
+   o = {notes:[{t,id,res,at,auto,light}], bars:[instants des mesures], pct, bpm, extra, prev:[parties d'avant sur ce chant,
+   la plus ancienne d'abord : {pct,bpm,d,wk}], loopable} → {lines:[{k,t}], loop:{bar,len}|null, wk:[mesure,longueur,%]|null} */
+const CO_FUT={poum:['ta','grosse caisse'],tchak:['ta','caisse claire'],tss:['ton','charley'],tchaa:['ton','charley'],tim:['ton','tom aigu'],
+  doum:['ton','tom médium'],toum:['ton','tom basse'],psch:['ta','crash'],ding:['ta','ride'],pchi:['ta','splash']};
+const coFut=id=>CO_FUT[id]||['ce','pad'];
+const coMed=a=>{const s=a.slice().sort((x,y)=>x-y);return s[s.length>>1];};
+const coBars=(a,b)=>a===b?'la mesure '+a:'les mesures '+a+' à '+b;
+const coCap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+function gmCoach(o){
+  const hitK={perfect:1,good:1,approx:1};
+  /* les notes jugées seulement (une partie arrêtée avant la fin ne compte que jusque-là) */
+  const N=(o.notes||[]).filter(n=>!n.auto&&!n.light&&n.res);
+  const out={lines:[],loop:null,wk:null};
+  if(N.length<12){out.lines.push({k:'info',t:'Trop peu de notes jouées pour un vrai bilan : joue au moins une minute.'});return out;}
+  const ok=n=>!!hitK[n.res],off=n=>(n.at-n.t)*1000;
+  /* par fût */
+  const fut={};N.forEach(n=>{const k=n.id==='tchaa'?'tss':n.id;const f=fut[k]||(fut[k]={id:k,n:0,h:0,offs:[]});f.n++;if(ok(n)){f.h++;f.offs.push(off(n));}});
+  const F=Object.values(fut).filter(f=>f.n>=8),rate=f=>f.h/f.n,all=N.filter(ok).length/N.length;
+  /* par passage de 2 mesures (1 si les mesures sont longues) */
+  const B=(o.bars||[]).length>2?o.bars:null;let pass=null,clean=null,per=null;
+  if(B){
+    const nb=B.length-1,bi=t=>{let lo=0,hi=nb-1;while(lo<hi){const m=(lo+hi+1)>>1;if(B[m]<=t+0.03)lo=m;else hi=m-1;}return lo;};
+    per=Array.from({length:nb},()=>({n:0,h:0,miss:{}}));
+    N.forEach(n=>{const p=per[bi(n.t)];p.n++;if(ok(n))p.h++;else{const k=n.id==='tchaa'?'tss':n.id;p.miss[k]=(p.miss[k]||0)+1;}});
+    const len=(B[1]-B[0])>3.2?1:2;
+    for(let i=0;i+len<=nb;i++){
+      let n=0,h=0;const miss={};for(let j=i;j<i+len;j++){n+=per[j].n;h+=per[j].h;for(const k in per[j].miss)miss[k]=(miss[k]||0)+per[j].miss[k];}
+      if(n<4)continue;const r=h/n;
+      if(!pass||r<pass.r-1e-9)pass={i,len,n,h,r,miss};
+    }
+    if(pass&&!(pass.n-pass.h>=3&&pass.r<=0.85&&pass.r<all-0.08))pass=null;
+    /* le plus long passage presque sans faute (au moins 90 % dans chaque mesure jouée) */
+    let s=-1,e=-1,best=null;
+    for(let i=0;i<=nb;i++){
+      if(i<nb&&per[i].n===0)continue; /* une mesure sans note ne coupe pas le passage */
+      if(i<nb&&per[i].h/per[i].n>=0.9){if(s<0)s=i;e=i;}
+      else if(s>=0){if(!best||e-s+1>best.l)best={s,l:e-s+1};s=-1;}
+    }
+    if(best&&best.l>=4)clean=best;
+  }
+  /* régularité et dérive du tempo (début contre fin) */
+  const hits=N.filter(ok),offs=hits.map(off),med=offs.length?coMed(offs):0,mad=offs.length?coMed(offs.map(x=>Math.abs(x-med)))*1.48:99;
+  const th=Math.floor(hits.length/3),drift=th>=8?coMed(hits.slice(-th).map(off))-coMed(hits.slice(0,th).map(off)):0;
+  /* 1. ce qui était bien */
+  const strong=F.filter(f=>rate(f)>=0.9).sort((a,b)=>b.n-a.n)[0];
+  let good;
+  if(clean)good=coCap(coBars(clean.s+1,clean.s+clean.l))+' presque sans faute, '+clean.l+' mesures d\'affilée.';
+  else if(strong){const [a,w]=coFut(strong.id);good=a.charAt(0).toUpperCase()+a.slice(1)+' '+w+' : '+strong.h+' coups justes sur '+strong.n+'.';}
+  else if(hits.length>=16&&mad<=30)good='Tes coups sont réguliers (±'+Math.round(mad)+' ms d\'un coup à l\'autre).';
+  else if(all>=0.5)good='Tu as joué '+Math.round(all*100)+' % des notes : la base est là.';
+  else good='Tu es allé jusqu\'au bout, et chaque partie compte.';
+  out.lines.push({k:'bien',t:good});
+  /* 2. UN point à travailler, le plus utile d'abord */
+  let work=null;
+  if(pass){
+    const top=Object.entries(pass.miss).sort((a,b)=>b[1]-a[1])[0],m=pass.n-pass.h,[a,w]=top?coFut(top[0]):[];
+    work=coCap(coBars(pass.i+1,pass.i+pass.len))+' : '+m+' coup'+(m>1?'s':'')+' manqué'+(m>1?'s':'')+' sur '+pass.n+(top&&top[1]*2>=m?', surtout '+a+' '+w:'')+'.';
+    out.wk=[pass.i,pass.len,Math.round(pass.r*100)];if(o.loopable)out.loop={bar:pass.i,len:pass.len};
+  }
+  if(!work){const weak=F.filter(f=>rate(f)<0.7&&rate(f)<all-0.15).sort((a,b)=>rate(a)-rate(b))[0];
+    if(weak){const [a,w]=coFut(weak.id);work=a.charAt(0).toUpperCase()+a.slice(1)+' '+w+' : seulement '+weak.h+' coups sur '+weak.n+'. Regarde ses notes un peu plus tôt.';}}
+  if(!work&&Math.abs(drift)>=25)work=drift<0?'Tu accélères en cours de route : à la fin, tes coups arrivent '+Math.round(-drift)+' ms plus tôt qu\'au début. Garde le tempo du départ.'
+    :'Tu ralentis en cours de route : à la fin, tes coups arrivent '+Math.round(drift)+' ms plus tard qu\'au début. Reste avec la musique.';
+  if(!work){const bias=F.filter(f=>f.offs.length>=8).map(f=>({f,m:coMed(f.offs)})).filter(x=>Math.abs(x.m)>=25&&Math.abs(x.m-med)>=15).sort((a,b)=>Math.abs(b.m)-Math.abs(a.m))[0];
+    if(bias){const [a,w]=coFut(bias.f.id);work=a.charAt(0).toUpperCase()+a.slice(1)+' '+w+' arrive '+(bias.m<0?'en avance':'en retard')+' ('+Math.abs(Math.round(bias.m))+' ms) alors que le reste est en place.';}}
+  if(!work&&o.extra>=Math.max(6,N.length*0.15))work=o.extra+' coups en trop : ne frappe que les notes qui passent, même si tu sens le rythme.';
+  if(!work&&hits.length>=16&&mad>45)work='Tes coups varient beaucoup (±'+Math.round(mad)+' ms) : joue un peu moins vite pour être plus régulier.';
+  out.lines.push({k:'travail',t:work||'Rien de net à corriger cette fois : tu peux monter le tempo ou prendre plus de notes.'});
+  /* 3. est-ce que je progresse ? */
+  const P=(o.prev||[]).filter(x=>typeof x.pct==='number');
+  if(!P.length)out.lines.push({k:'progres',t:'Première partie notée sur ce chant : la prochaine fois, je te dirai si tu progresses.'});
+  else{
+    const last=P[P.length-1],first=P[0],d=o.pct-last.pct;
+    let t=(d>=3?'+'+d+' % depuis la dernière fois':d<=-3?d+' % par rapport à la dernière fois (ça arrive, ce n\'est qu\'une partie)':'Comme la dernière fois ('+last.pct+' %)');
+    if(P.length>=2&&o.pct-first.pct>=5)t+='. Depuis ta première partie : '+first.pct+' % → '+o.pct+' %'+(o.bpm&&first.bpm&&o.bpm>first.bpm?', et plus vite ('+first.bpm+' → '+o.bpm+' BPM)':'');
+    /* le passage qui coinçait la dernière fois */
+    const wk=last.wk;
+    if(wk&&per&&wk[0]+wk[1]<=per.length){let n=0,h=0;for(let j=wk[0];j<wk[0]+wk[1];j++){n+=per[j].n;h+=per[j].h;}
+      if(n>=4){const r=Math.round(100*h/n);if(r-wk[2]>=10)t+='. Le passage qui coinçait ('+coBars(wk[0]+1,wk[0]+wk[1])+') : '+wk[2]+' % → '+r+' %';}}
+    out.lines.push({k:'progres',t:t+'.'});
+  }
+  /* 4. quoi faire ensuite */
+  let next;
+  if(out.loop)next='Travaille '+coBars(out.loop.bar+1,out.loop.bar+out.loop.len)+' en boucle 3 ou 4 fois, puis rejoue tout le chant.';
+  else if(out.wk)next='Rejoue en pensant à ces mesures-là, un peu plus lentement s\'il le faut.';
+  else if(o.pct>=90&&work)next='Rejoue en pensant à ce point-là, puis monte un peu le tempo.';
+  else if(o.pct>=90)next='Tu es prêt pour plus : un peu plus vite, ou plus de notes.';
+  else if(o.pct<60)next='Rejoue un peu plus lentement : la justesse d\'abord, la vitesse viendra.';
+  else next='Rejoue en pensant seulement à ce point-là.';
+  out.lines.push({k:'ensuite',t:next});
+  return out;
+}
 const GM_CHEER=['Ça viendra ! On remet ça ?','Pas mal du tout !','Bien joué !','Tchak ! Quel groove !'];
 /* Chants libres : de vraies chansons sous licence Creative Commons, extraits d'une minute tirés du jeu de
    données STAR Drums. Leur batterie est rejouée d'après une notation, donc les notes tombent exactement sur
@@ -4172,6 +4267,7 @@ function mnResShow(rec){
   }
   h+='<div class="pr-sec pr-tempo"><div><span class="pr-k">Tempo</span><b>'+x.bpm+'</b><small>BPM</small></div>'+prGauge(x.bpm,next)+
     '<div class="nx"><span class="pr-k">Prochain</span><b>'+next+'</b><small>BPM</small></div></div>';
+  h+=gmCoachHtml(co);
   h+='<div class="pr-sec"><p class="pr-k">Précision</p><p class="pr-acc">'+acc+'</p><p class="pr-hint">'+
     (minA>=85?'Les deux mains tiennent : on peut monter.':minA<70?'Ça coince : on redescend un peu.':'Encore un essai à ce tempo pour passer à 85 %.')+(x.pf?' Parfait sur '+x.pf+' % des coups justes.':'')+'</p>'+(timing?'<p class="pr-hint">'+timing+'.</p>':'')+'</div>';
   h+='<div class="row pr-btns"><button type="button" class="btn" id="mnResGo">'+(next!==x.bpm?'Continuer à '+next+' BPM':'Rejouer')+'</button>'+
@@ -5050,7 +5146,7 @@ function gmStart(song,buffer,opt={}){
   if(gm.watch)ns.forEach(n=>{if(!n.done)n.light=true;});
   gm.until=gm.watch&&opt.until||null;
   gm.thinOn=false;gm.thinR=[];gm.missRun=0;gm.ambiAt=-99;gm.mix=1;gm.mixR=[];gm.cut=0;gm.cutAt=-99;gm.cutR=[];gmPlLiveRender();
-  gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};gm.acN=0;gm.acDone=0;
+  gm.coach=null;gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};gm.acN=0;gm.acDone=0;
   if(ck)Object.assign(gm.sc,ck.sc,{streak:0,offs:(ck.sc.offs||[]).slice()});
   gm.sx=0;gm.vx=0;gm.sx2=0;gm.vx2=0;gm.tA=-9;gm.tB=-9;gmSides.clear();gm.tilt0=null;gm.tiltSeen=false;gm.fallAt=null;
   gmGaugeSet(1);gm.flash=new Array(c.nLanes).fill(-9);gm.bursts=[];gm.pops=[];gm.ended=false;gm.taps=[];gm.drop=null;gm.lastDrop=0;
@@ -6517,6 +6613,29 @@ function gmPlLiveRender(){
   const c=plsCur();$('#gmPlTop').hidden=!c;$('#gmPlLive').hidden=!c||c.L.length<2||gm.game==='vr';$('#gmPlBack').hidden=$('#gmPlLive').hidden;
   if(c)$('#gmPlTop').textContent='Playlist · chant '+(c.i+1)+'/'+c.L.length;
 }
+/* Mon coach, branché sur la partie qui vient de finir (voir gmCoach) : les parties d'avant sur le même chant,
+   même jeu, même niveau. Gardé dans gm.coach pour le casque. */
+function gmCoachNow(key,p){
+  const c=gm.chart||{},song=gm.song;
+  const prev=pr.s.filter(x=>x.g==='jeux'&&x.k===key).slice(-20);
+  const loopable=!!(song&&!gm.vr&&c.kind!=='echo'&&c.kind!=='loop'&&(song.notes||[]).length);
+  gm.coach=gmCoach({notes:c.notes,bars:c.kind==='echo'?null:c.bars,pct:p,bpm:Math.round(gm.curBpm),extra:gm.sc.extra,prev,loopable});
+  return gm.coach;
+}
+const CO_ICON={bien:'👍',travail:'🎯',progres:'📈',ensuite:'➡️',info:'ℹ️'};
+const CO_LABEL={bien:'Réussi',travail:'À travailler',progres:'Tes progrès',ensuite:'Ensuite',info:''};
+function gmCoachHtml(co){
+  return '<div class="gm-coach" id="gmCoach"><p class="pr-k">Mon coach</p><ul>'+co.lines.map(l=>'<li class="co-'+l.k+'"><span aria-hidden="true">'+CO_ICON[l.k]+'</span><span>'+
+    (CO_LABEL[l.k]?"<b>"+CO_LABEL[l.k]+" :</b> "+plsEsc(l.t.charAt(0).toLowerCase()+l.t.slice(1)):plsEsc(l.t))+'</span></li>').join('')+'</ul>'+
+    (co.loop?'<button type="button" class="btn" id="gmCoLoop">Travailler ce passage en boucle</button>':'')+'</div>';
+}
+/* le passage à travailler, en boucle (la page Boucle du chant), au même niveau de notes */
+function gmCoachLoop(L){
+  if(!gm.song)return;
+  lp.id=gm.song.id;lp.bar=L.bar;lp.len=LP_LENS.includes(L.len)?L.len:2;lp.lvl=gm.lvl;lpSave();
+  try{lpSet();}catch(e){}
+  $('#lpGo').click();
+}
 function gmFinish(fell){
   if(!gm.on)return;
   if(gm.watch){gmWatchNext();return;}
@@ -6525,7 +6644,8 @@ function gmFinish(fell){
   if(!fell)gmCkDrop(ckKey);
   const ck=fell?gmCkGet(ckKey):null;
   const before=gmBest(key);
-  const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined});
+  const co=gmCoachNow(key,p);
+  const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined,wk:co.wk||undefined});
   prToast(rec.up);
   const raceH=gmRecEnd(fell,n);gmRecShow(0);
   if(!pc.active)ssDone('jeux');
@@ -6547,6 +6667,7 @@ function gmFinish(fell){
   let h='<button type="button" class="ib pr-x" id="gmResX" aria-label="Fermer le bilan"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>';
   h+='<div class="pr-sec pr-top"><div><h3>'+name+' · '+label+'</h3>'+star+
     '<p class="pr-score"><b>'+sc.pts+'</b> points · '+(before&&sc.pts>before?'<span class="new">nouveau record !</span>':'record : '+Math.max(before,sc.pts))+'</p>'+raceH+'</div></div>';
+  h+=gmCoachHtml(co);
   h+='<div class="pr-sec"><p class="pr-k">Précision</p><p class="pr-score"><b>'+p+' %</b> à '+Math.round(gm.curBpm)+' BPM · '+GM_LV_TXT[gm.lvl]+' · droit à l\'erreur : '+GM_TOL[gm.tol].label.toLowerCase()+(gm.game==='rebonds'?' · '+GM_CTL[gm.ctl]:'')+'</p><p class="pr-hint">'+
     (fell?(gm.game==='rebonds'?'La balle est tombée : ':'')+'la jauge d\'erreurs est vide. ':'')+sc.perfect+' parfaits, '+sc.good+' bien, '+sc.approx+' approximatifs, '+sc.miss+' ratés, '+sc.extra+' en trop. Meilleure série : '+sc.best+'.'+
     (offs.length>=8?' '+gmTiming(offs)+'.':'')+gmLaneTip(sc)+
@@ -6561,6 +6682,7 @@ function gmFinish(fell){
   if(!fell&&stars>=2)gmCheer(stars>=3?2:1);
   if(!fell&&n)serAdd(5+5*stars);
   if(ck)$('#gmResCk').addEventListener('click',()=>{sheetClose();gmLaunch(ck);});
+  if(co.loop&&$('#gmCoLoop'))$('#gmCoLoop').addEventListener('click',()=>{sheetClose();gmCoachLoop(co.loop);});
   $('#gmResGo').addEventListener('click',()=>{sheetClose();gmSetBpm(next);$('#gmGo').click();});
   $('#gmResBack').addEventListener('click',sheetClose);
   if(plN)$('#gmResNext').addEventListener('click',()=>{sheetClose();if(plsAdvance())gmLaunch(null);});
@@ -7307,6 +7429,8 @@ const vrApi={
     return L;
   },
   /* les dernières parties de ce chant (même jeu, même niveau de notes), la plus récente à la fin */
+  /* Mon coach de la partie qui vient de finir (gmCoach) : les phrases, pour le panneau du casque */
+  coach(){return gm.coach&&!gm.on?gm.coach.lines.filter(l=>l.k!=='progres'||!/^Première/.test(l.t)):null;},
   history(){
     return pr.s.filter(x=>x.g==='jeux'&&x.game===gm.game&&x.rh===gm.rh&&x.lvl===gm.lvl).slice(-12)
       .map(x=>({pct:x.pct,score:x.score,d:x.d,lent:!!x.lent}));
@@ -7482,7 +7606,7 @@ $('#gmVR').addEventListener('click',async()=>{
   }catch(e){say('Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.');}
 });
 /* Tests automatiques : lire la partie en cours. */
-if(navigator.webdriver)window.__gm={exoHits:()=>(gm.exoHits||[]).map(p=>({id:p.id,h:p.h,X:p.X,Y:p.Y,R:p.R})),pause:()=>!!gm.paused,micHit:dt=>{const n=gm.chart.notes.find(x=>!x.done&&!x.auto&&!x.light&&x.t>gmNow());if(n)gmMicHit(n.t+(dt||0));return n?{lane:n.lane,t:n.t}:null;},relais:()=>({role:rl.role,code:rl.code,linked:!!rl.conn||!!(rl.conns&&rl.conns.length),n:rl.n}),laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,balle:()=>({sx:gm.sx,vx:gm.vx,sx2:gm.sx2,vx2:gm.vx2}),notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
+if(navigator.webdriver)window.__gm={exoHits:()=>(gm.exoHits||[]).map(p=>({id:p.id,h:p.h,X:p.X,Y:p.Y,R:p.R})),pause:()=>!!gm.paused,micHit:dt=>{const n=gm.chart.notes.find(x=>!x.done&&!x.auto&&!x.light&&x.t>gmNow());if(n)gmMicHit(n.t+(dt||0));return n?{lane:n.lane,t:n.t}:null;},relais:()=>({role:rl.role,code:rl.code,linked:!!rl.conn||!!(rl.conns&&rl.conns.length),n:rl.n}),laneTip:(g,sc)=>{gm.game=g;return gmLaneTip(sc);},coach:o=>gmCoach(o),legeres:()=>gm.on?gm.chart.notes.filter(n=>n.light).length:0,now:()=>gm.on?gmNow():null,balle:()=>({sx:gm.sx,vx:gm.vx,sx2:gm.sx2,vx2:gm.vx2}),notes:()=>gm.on?gm.chart.notes.map(n=>({t:n.t,lane:n.lane})):[],on:()=>gm.on,sc:()=>gm.sc,gauge:()=>gm.gauge,voies:()=>gm.chart.nLanes,loop:()=>gm.loop,reste:()=>gm.on?gm.chart.notes.filter(n=>!n.done).length:0,
   debut:()=>gm.from,chart:()=>gm.chart,taps:()=>gm.taps,clics:()=>gm.chart.beats.map(b=>({t:b.t,mute:!!b.mute})),sons:()=>gm.clipSrcs.length,crete:()=>{const d=gm.buffer?gm.buffer.getChannelData(0):[];let m=0;for(let i=0;i<d.length;i+=50)m=Math.max(m,Math.abs(d[i]));return m;},vitesse:()=>gm.rate,pops:()=>gm.pops,bloquerSon:(figé)=>{if(figé)ctx.resume=()=>Promise.resolve();return ctx.suspend();},charley:()=>gm.hh.map(n=>n.t),aides:()=>gmEPref(),impacts:()=>gm.chart.notes.filter(n=>n.dx!=null).map(n=>n.dx),padCharley:()=>gmHHPad(),hhSc:()=>gm.hhSc,chute:()=>!!gm.drop,vr:()=>vrMod,vrApi,
   pls:{start:id=>plsStart(id),fin:()=>gmFinish(false),end:()=>{gm.ended=true;gmFinish(false);},rh:()=>gm.rh,sel:()=>gm.plSel,render:()=>gmRender()}};
 /* ---------- Test du jour : ta forme, pour régler la séance ----------
