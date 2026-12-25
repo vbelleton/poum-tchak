@@ -1468,3 +1468,21 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .gm-race.down{color:#F2A65A}
 .pr-race{margin:6px 0 0;font-weight:600}
 .pr-race.up{color:#2E9E5B}
+/* Prêt pour dimanche (accueil) */
+.dm-card{display:flex;flex-direction:column;gap:8px;margin:12px 0;padding:14px}
+.dm-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dm-h b{font:800 19px/1.2 var(--f-display);flex:1 1 auto}
+.dm-h select,.dm-add select{max-width:100%;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.dm-s{margin:0;font-size:14px;color:var(--muted)}
+.dm-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.dm-list li{display:flex;gap:6px;align-items:stretch}
+.dm-list .dm-sec{font-weight:700;font-size:13px;color:var(--muted);margin-top:4px}
+.dm-row{flex:1;display:grid;grid-template-columns:1fr auto;gap:4px 8px;text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.dm-t{font-weight:700}
+.dm-p{font-family:var(--f-mono);font-weight:700}
+.dm-bar{grid-column:1/-1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.dm-bar i{display:block;height:100%;background:var(--warn)}
+.dm-row.ok .dm-bar i{background:var(--ok)}
+.dm-row small{grid-column:1/-1;color:var(--muted)}
+.dm-star{min-width:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:20px;cursor:pointer}
+.dm-star.on{color:var(--warn)}
