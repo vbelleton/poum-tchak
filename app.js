@@ -7748,6 +7748,7 @@ $('#grooveLink').addEventListener('click',()=>{
 });
 function readHash(){
   const h=location.hash||'';
+  if(h.indexOf('#x=')===0){history.replaceState(null,'',location.pathname+location.search);return exoReceive(h.slice(3));}
   if(h.indexOf('#g=')!==0)return false;
   let gr=null;
   try{gr=sanitizeGroove(JSON.parse(unb64(h.slice(3))));}catch(e){}
@@ -7786,10 +7787,41 @@ function exoRender(){
     d.appendChild(b);d.appendChild(sm);li.appendChild(d);
     const pl=el('button','btn','Jouer sur l\'ordi');pl.type='button';pl.setAttribute('aria-label','Jouer l\'exercice '+e.name+' sur l\'ordinateur');
     pl.addEventListener('click',()=>exoPlay(e.name));li.appendChild(pl);
+    const sh=el('button','btn ghost','Envoyer');sh.type='button';sh.setAttribute('aria-label','Envoyer l\'exercice '+e.name+' par un lien');
+    sh.addEventListener('click',()=>exoShare(e));li.appendChild(sh);
     const x=el('button','btn ghost','Retirer');x.type='button';x.setAttribute('aria-label','Retirer l\'exercice '+e.name);
     x.addEventListener('click',()=>{const L=exoSaved();L.splice(i,1);try{localStorage.setItem(EXOS_KEY,JSON.stringify(L));}catch(err){}exoRender();});
     li.appendChild(x);host.appendChild(li);
   });
+}
+/* Le prof écrit l'exercice sur son appareil et l'envoie par un lien (message, mail) : l'élève l'ouvre et l'exercice est gardé chez lui. */
+function exoShare(e){
+  const url=location.origin+location.pathname+'#x='+b64(JSON.stringify({name:e.name,meter:e.meter,swing:!!e.swing,bars:e.bars}));
+  if(url.length>8000){msg('L\'exercice est trop long pour un lien.',true);return;}
+  const txt='Exercice de batterie « '+e.name+' » : ouvre ce lien pour le garder dans Poum Tchak.';
+  if(navigator.share){navigator.share({title:'Poum Tchak : '+e.name,text:txt,url}).catch(()=>{});return;}
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(url).then(()=>msg('Lien copié : colle-le dans un message pour l\'envoyer.'),()=>msg('Lien : '+url));
+  else msg('Lien : '+url);
+}
+function exoFromLink(raw){
+  let o=null;try{o=JSON.parse(unb64(raw));}catch(err){}
+  if(!o||typeof o.name!=='string'||!METERS[o.meter]||!Array.isArray(o.bars)||!o.bars.length||o.bars.length>64)return null;
+  const n=METERS[o.meter].steps,name=o.name.trim().slice(0,40)||'Exercice reçu';
+  const bars=o.bars.map(g=>{const c={};IDS.forEach(id=>{const a=g&&Array.isArray(g[id])?g[id]:[];c[id]=Array.from({length:n},(_,k)=>{const v=Math.round(+a[k]||0);return v<0?0:v>3?3:v;});});return c;});
+  return {name,meter:o.meter,swing:!!o.swing,bars};
+}
+function exoReceive(raw){
+  const e=exoFromLink(raw);
+  if(!e){msg('Ce lien ne contient pas d\'exercice lisible.',true);return false;}
+  const L=exoSaved(),same=L.find(x=>x.name===e.name);
+  if(same&&JSON.stringify(same.bars)===JSON.stringify(e.bars)&&same.meter===e.meter){showTab('mots');msg('« '+e.name+' » est déjà dans tes exercices.');return true;}
+  if(same){let k=2;while(L.some(x=>x.name===e.name+' ('+k+')'))k++;e.name=(e.name.slice(0,34)+' ('+k+')');}
+  L.push(e);if(L.length>40)L.shift();
+  try{localStorage.setItem(EXOS_KEY,JSON.stringify(L));}catch(err){msg('Impossible de garder l\'exercice sur cet appareil.',true);return false;}
+  exoRender();showTab('mots');
+  msg('Exercice reçu : « '+e.name+' ». Tu le trouves ici, dans Jeux et dans le casque (menu Exercices).');
+  return true;
 }
 $('#exoSave').addEventListener('click',()=>{
   if(!gmMyGroove()){msg('La grille est vide : écris d\'abord la consigne ci-dessus.',true);return;}
