@@ -1635,3 +1635,12 @@ body.mn-live #p-mains{padding-bottom:12px}
 .gm-pause-in .vol{color:#EEF1F6;justify-content:center}
 .fs-dym{margin:6px 0 4px;font-size:15px}
 .fs-dym button{appearance:none;border:0;background:none;color:var(--acc);font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:0 2px}
+/* Jouer 5 minutes : bilan concret */
+.j5-lines{list-style:none;margin:10px 0 4px;padding:0;display:grid;gap:6px;text-align:left}
+.j5-lines li{background:var(--card2,rgba(255,255,255,.05));border-radius:12px;padding:8px 12px;font-size:.95rem}
+.j5-lines li.ok{color:#7BE3A6}
+.j5-sun,.j5-next,.j5-soft{margin:8px 0;font-size:.95rem;text-align:left}
+.j5-next{font-weight:600}
+.j5-soft{color:var(--muted,#97A1B2)}
+.j5-top{display:grid;gap:8px;margin:10px 0 6px}
+.j5-top .btn{width:100%}

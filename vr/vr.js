@@ -868,10 +868,12 @@ export async function enter(api,{preview=false,autostart=null}={}){
   }
   api.setVR(true);
   /* lancé depuis le parcours : la leçon démarre dès que la batterie est placée */
-  S.auto=autostart;
+  S.auto=autostart==='ss5'?null:autostart;
   /* l'accueil du casque : la séance du jour en un geste (sauf déjà finie aujourd'hui) */
   if(!autostart&&api.ssVr&&(()=>{try{return localStorage.getItem('poumtchak.vr.accueil')!=='menu';}catch(e){return true;}})()){
     const d=api.ssVr();if(!d.fin){S.sub='seance';S.ssD=d;S.focus=d.keys.length?'ssgo':'ssd:'+d.def;S.home=true;}}
+  /* « Jouer 5 minutes » sur la page : la séance de 5 minutes part dès que la batterie est posée */
+  if(autostart==='ss5'&&api.ssStart){const d=api.ssVr();S.ssD=d.keys.length&&!d.fin&&d.dur===5?d:api.ssStart(5);ssLaunch();}
   /* Tchaki, la mascotte du parcours, dessinée dans le menu */
   if(api.tchaki){const im=new Image();im.onload=()=>{if(S&&S.menu)S.menu.key=null;};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(api.tchaki.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ').replace('width="44" height="44"','width="256" height="256"'));S.tchaki=im;}
   renderer.setAnimationLoop(loop);
