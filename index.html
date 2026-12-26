@@ -222,6 +222,7 @@
       <div><span class="lab" id="lab-gmCh">Mes chants</span><input type="search" id="gmChQ" placeholder="Chercher un chant…" autocomplete="off" aria-label="Chercher un chant" style="width:100%;margin:0 0 6px" hidden><button type="button" class="chip" id="gmChPerso" aria-pressed="false" title="Ne montrer que les partitions de mes enregistrements de culte" style="margin:0 0 6px" hidden>Mes enregistrements</button><p class="hint" id="gmChN" style="margin:0 0 6px" hidden></p><div class="pick gm-ch" id="gmCh" role="group" aria-labelledby="lab-gmCh"></div>
         <div class="row" style="margin-top:8px">
           <button type="button" class="btn ghost" id="gmImp">Importer des chants</button>
+          <button type="button" class="btn ghost" id="gmSyGo">Depuis un autre appareil</button>
           <button type="button" class="btn ghost" id="gmDel" hidden>Retirer ce chant</button>
           <button type="button" class="btn ghost" id="gmDelAll" hidden>Tout supprimer</button>
           <input type="file" id="gmFile" multiple hidden aria-label="Fichiers de chants">
@@ -675,8 +676,14 @@
     <h3 class="rg-h">Mode simple</h3>
     <p class="hint">Cache ce qui sert moins : il reste Jouer, Apprendre pas à pas (le parcours) et les Réglages. Tu peux le couper à tout moment.</p>
     <div class="row"><button type="button" class="tog" id="rgSimple" aria-pressed="false">Mode simple</button></div>
+    <h3 class="rg-h" id="syH">Mes autres appareils</h3>
+    <p class="hint">Retrouve tes chants importés et ta progression sur ton téléphone, ton ordinateur et ton casque. Sur le premier appareil, appuie sur « Afficher un code ». Sur l'autre, tape ce code et appuie sur « Relier ». Chacun reçoit ce qui lui manque, directement d'un appareil à l'autre : rien n'est mis en ligne, et rien n'est effacé (on garde le meilleur des deux).</p>
+    <div class="row"><button type="button" class="btn" id="syShow">Afficher un code</button></div>
+    <p class="sy-code" id="syBig" hidden aria-live="polite"></p>
+    <div class="row"><input id="syCode" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="Code à 6 chiffres" aria-label="Code de l'autre appareil" style="width:11em;font-size:1.1em;letter-spacing:.15em"><button type="button" class="btn ghost" id="syJoin">Relier</button></div>
+    <p class="hint" id="syMsg" role="status" aria-live="polite"></p>
     <h3 class="rg-h">Sauvegarder ma progression</h3>
-    <p class="hint">Tes progrès et tes réglages restent sur cet appareil. Garde-en une copie dans un fichier pour ne rien perdre, ou pour les retrouver sur un autre téléphone ou dans le casque. Les chants importés n'y sont pas : importe-les à nouveau.</p>
+    <p class="hint">Tes progrès et tes réglages restent sur cet appareil. Garde-en une copie dans un fichier pour ne rien perdre, ou pour les retrouver sur un autre téléphone ou dans le casque. Les chants importés n'y sont pas : pour eux, utilise « Mes autres appareils » juste au-dessus.</p>
     <div class="row"><button type="button" class="btn" id="bkSave">Sauvegarder dans un fichier</button><button type="button" class="btn ghost" id="bkLoad">Restaurer un fichier</button><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
     <div class="row" id="bkAsk" hidden><button type="button" class="btn" id="bkYes">Oui, remplacer mes données</button><button type="button" class="btn ghost" id="bkNo">Annuler</button></div>
     <p class="hint" id="bkMsg" role="status" aria-live="polite"></p>

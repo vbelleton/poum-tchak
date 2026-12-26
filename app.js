@@ -10358,6 +10358,260 @@ $('#bkLoad').addEventListener('click',()=>$('#bkFile').click());
 $('#bkFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)bkRead(f);e.target.value='';});
 $('#bkYes').addEventListener('click',bkApply);
 $('#bkNo').addEventListener('click',()=>{bk.pending=null;$('#bkAsk').hidden=true;$('#bkMsg').textContent='';});
+/* ---------- Mes autres appareils : chants importés et progression d'un appareil à l'autre ----------
+   Un appareil affiche un code à 6 chiffres, l'autre le tape. Les deux se parlent en direct (WebRTC, la même
+   bibliothèque PeerJS que le relais de la batterie : son service gratuit ne sert qu'à se trouver, les chants
+   ne passent pas par lui et ne sont jamais mis en ligne). Chacun envoie sa progression et la liste de ses
+   chants ; chacun demande les chants qui lui manquent. La progression est fusionnée sans jamais rien baisser :
+   on garde le meilleur des deux. Un chant déjà présent n'est ni renvoyé ni remplacé. */
+const SY_PRE='poumtchak-appareils-',SY_CHUNK=131072,SY_WAIT=10*60*1000;
+/* propres à l'appareil : on ne les envoie pas (calage du son, relais, partie en cours, volets ouverts…) */
+const SY_SKIP=/^poumtchak\.(calib|relais\.|install|plis$|jeux\.enCours$|jeux\.arret$|bienvenue$)/;
+const sy={role:null,peer:null,conn:null,code:'',timer:0,hi:false,peerWant:null,sentAll:false,want:new Set(),got:0,sent:0,toSend:0,inc:{},finSent:false,peerFin:false,merged:null,bad:''};
+const syJ=s=>{try{return JSON.parse(s);}catch(e){return undefined;}};
+const syObj=o=>o&&typeof o==='object'&&!Array.isArray(o);
+const syNum=v=>typeof v==='number'&&isFinite(v)?v:(+v||0);
+/* Fusion d'une clé présente des deux côtés. Rend la nouvelle valeur, ou null pour garder celle de l'appareil. */
+const SY_MERGE={
+  /* Parcours : une leçon faite d'un côté est faite ; on garde les meilleures étoiles et la leçon la plus avancée */
+  'poumtchak.parcours'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a};
+    o.done={...(syObj(a.done)?a.done:{})};if(syObj(b.done))for(const k in b.done)o.done[k]=Math.max(syNum(o.done[k]),syNum(b.done[k]))||1;
+    o.cr={...(syObj(a.cr)?a.cr:{})};if(syObj(b.cr))for(const k in b.cr)o.cr[k]=Math.max(syNum(o.cr[k]),syNum(b.cr[k]));
+    o.chest={...(syObj(b.chest)?b.chest:{}),...(syObj(a.chest)?a.chest:{})};
+    o.nf=!!(a.nf||b.nf);
+    const ix=id=>typeof PC_STEPS!=='undefined'?PC_STEPS.findIndex(x=>x.id===id):-1;
+    if(ix(b.cur)>ix(a.cur))o.cur=b.cur;
+    return o;
+  },
+  /* Série : les points les plus hauts, la série du jour joué le plus récent */
+  'poumtchak.serie'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a};
+    o.xp=Math.max(syNum(a.xp),syNum(b.xp));
+    const la=String(a.last||''),lb=String(b.last||'');
+    if(lb>la){o.last=lb;o.streak=syNum(b.streak);}else if(lb===la)o.streak=Math.max(syNum(a.streak),syNum(b.streak));
+    const da=String(a.day||''),db=String(b.day||'');
+    if(db>da){o.day=db;o.n=syNum(b.n);}else if(db===da)o.n=Math.max(syNum(a.n),syNum(b.n));
+    return o;
+  },
+  /* Historique des progrès : les séances des deux appareils, sans doublon */
+  'poumtchak.progres'(a,b){
+    if(!syObj(a)||!syObj(b))return null;
+    const uni=(x,y,max)=>{const m=new Map();[...(Array.isArray(x)?x:[]),...(Array.isArray(y)?y:[])].forEach(e=>{const k=JSON.stringify(e);if(!m.has(k))m.set(k,e);});
+      return [...m.values()].sort((p,q)=>syNum(p&&p.d)-syNum(q&&q.d)).slice(-max);};
+    const o={...a,s:uni(a.s,b.s,400),place:uni(a.place,b.place,120),trad:{...(syObj(a.trad)?a.trad:{})}};
+    if(syObj(b.trad))for(const k in b.trad)o.trad[k]=Math.max(syNum(o.trad[k]),syNum(b.trad[k]));
+    return o;
+  },
+  /* Tempos qui montent : par exercice, celui qui est allé le plus loin */
+  'poumtchak.prog'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a};
+    for(const k in b){const x=o[k],y=b[k];if(!syObj(y))continue;
+      if(!syObj(x)||syNum(y.bpm)>syNum(x.bpm)||(syNum(y.bpm)===syNum(x.bpm)&&syNum(y.wins)>syNum(x.wins)))o[k]=y;}
+    return o;
+  },
+  /* Records : par partie, le meilleur score */
+  'poumtchak.record'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a};
+    for(const k in b){if(!syObj(b[k]))continue;if(!syObj(o[k])||syNum(b[k].pts)>syNum(o[k].pts))o[k]=b[k];}
+    const ks=Object.keys(o);if(ks.length>80)ks.sort((p,q)=>syNum(o[p].d)-syNum(o[q].d)).slice(0,ks.length-80).forEach(k=>delete o[k]);
+    return o;
+  },
+  /* Playlists : on ajoute celles qui manquent, et les chants qui manquent à une même playlist */
+  'poumtchak.playlists'(a,b){
+    if(!Array.isArray(a)||!Array.isArray(b))return null;const o=a.map(p=>({...p,items:Array.isArray(p.items)?p.items.slice():[]}));
+    for(const p of b){if(!p||!p.id||!Array.isArray(p.items))continue;
+      const m=o.find(x=>x.id===p.id)||o.find(x=>x.name===p.name);
+      if(m)p.items.forEach(i=>{if(typeof i==='string'&&!m.items.includes(i)&&m.items.length<200)m.items.push(i);});else o.push(p);}
+    return o;
+  },
+  /* Exercices gardés (du prof) : on ajoute ceux qui manquent, par nom */
+  'poumtchak.exos'(a,b){
+    if(!Array.isArray(a)||!Array.isArray(b))return null;const o=a.slice(),n=new Set(a.map(e=>e&&e.name));
+    b.forEach(e=>{if(e&&typeof e.name==='string'&&!n.has(e.name)){o.push(e);n.add(e.name);}});return o;
+  },
+  'poumtchak.mainsexo'(a,b){return syObj(a)&&syObj(b)?{...b,...a}:null;},
+  'poumtchak.jeux.vus'(a,b){return syObj(a)&&syObj(b)?{...b,...a}:null;},
+  /* Reprises et chants du dimanche : par chant, la plus récente */
+  'poumtchak.jeux.reprises'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a};
+    for(const k in b)if(syObj(b[k])&&(!syObj(o[k])||syNum(b[k].d)>syNum(o[k].d)))o[k]=b[k];
+    return o;
+  },
+  'poumtchak.dimanche'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a,s:{...(syObj(a.s)?a.s:{})}};
+    if(syObj(b.s))for(const k in b.s)if(syObj(b.s[k])&&(!syObj(o.s[k])||syNum(b.s[k].d)>syNum(o.s[k].d)))o.s[k]=b.s[k];
+    if(!o.pl&&b.pl)o.pl=b.pl;if(!Array.isArray(o.reg)&&Array.isArray(b.reg))o.reg=b.reg;
+    return o;
+  },
+  /* Réglages et rythmes : les réglages restent ceux de l'appareil ; seuls les grooves enregistrés s'ajoutent */
+  'poumtchak.v2'(a,b){
+    if(!syObj(a)||!syObj(b)||!Array.isArray(b.grooves))return null;
+    const g=Array.isArray(a.grooves)?a.grooves.slice():[],n=new Set(g.map(x=>x&&x.n));
+    b.grooves.forEach(x=>{if(x&&typeof x.n==='string'&&!n.has(x.n)&&g.length<200){g.push(x);n.add(x.n);}});
+    return g.length===(Array.isArray(a.grooves)?a.grooves.length:0)?null:{...a,grooves:g};
+  }
+};
+/* La progression de l'autre appareil fusionnée dans la mienne : rend {clé: valeur} à écrire (seulement ce qui change) */
+function syMergeAll(mine,theirs){
+  const out={};
+  for(const k of Object.keys(theirs||{})){
+    const v=theirs[k];if(k.indexOf('poumtchak.')!==0||typeof v!=='string'||SY_SKIP.test(k))continue;
+    const cur=mine[k];
+    if(cur==null){out[k]=v;continue;}        // absent ici : on le prend
+    if(cur===v||!SY_MERGE[k])continue;        // ailleurs : ce qui est sur l'appareil reste
+    const a=syJ(cur),b=syJ(v);if(a===undefined||b===undefined)continue;
+    let r=null;try{r=SY_MERGE[k](a,b);}catch(e){r=null;}
+    if(r!=null){const s=JSON.stringify(r);if(s!==cur)out[k]=s;}
+  }
+  return out;
+}
+const syDevice=()=>/OculusBrowser|Quest/i.test(navigator.userAgent)?'du casque':/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)?'du téléphone':'de l\'ordinateur';
+function sySay(t){const m=$('#syMsg');if(m)m.textContent=t;}
+/* un chant gardé ici, remis dans le format d'un fichier .poumtchak : l'autre appareil le vérifie comme un import */
+function syPack(meta,audio){
+  const drums=IDS.slice();
+  const hb=new TextEncoder().encode(JSON.stringify({id:meta.id,title:meta.title,bpm:meta.bpm,dur:meta.dur,drums,
+    notes:meta.notes.map(n=>[n[0],n[1],drums.indexOf(n[2])]),downbeats:meta.downbeats||[],tags:meta.tags||[]}));
+  const out=new Uint8Array(9+hb.length+audio.byteLength);
+  out.set([0x50,0x54,0x43,0x48,1]);new DataView(out.buffer).setUint32(5,hb.length,true);
+  out.set(hb,9);out.set(new Uint8Array(audio),9+hb.length);
+  return out.buffer;
+}
+function syReset(){
+  clearTimeout(sy.timer);
+  try{sy.conn&&sy.conn.close();}catch(e){}try{sy.peer&&sy.peer.destroy();}catch(e){}
+  Object.assign(sy,{role:null,peer:null,conn:null,code:'',timer:0,hi:false,peerWant:null,sentAll:false,want:new Set(),got:0,sent:0,toSend:0,inc:{},finSent:false,peerFin:false,merged:null,bad:'',dev:'',ended:false});
+  $('#syBig').hidden=true;$('#syShow').textContent='Afficher un code';$('#syJoin').textContent='Relier';
+}
+function syStatus(){
+  const parts=[];
+  if(sy.want.size+sy.got)parts.push('chants reçus : '+sy.got+'/'+(sy.want.size+sy.got));
+  if(sy.toSend)parts.push('chants envoyés : '+sy.sent+'/'+sy.toSend);
+  sySay('Relié à l\'autre appareil ✓ '+(parts.length?parts.join(' · ')+'. Garde les deux écrans allumés.':'On compare…'));
+}
+/* les messages sont écoutés dès la liaison : un « bonjour » arrivé avant notre ouverture attend son tour */
+function syListen(c){const q=[];c.on('data',d=>{if(sy.conn===c){while(q.length)syOnData(q.shift()).catch(()=>{});syOnData(d).catch(()=>{});}else if(q.length<50)q.push(d);});c.__syQ=q;}
+/* attendre que le canal se vide un peu avant d'envoyer la suite (un chant fait plusieurs Mo) */
+const syDrain=c=>new Promise(ok=>{const f=()=>{const dc=c.dataChannel;if(!sy.conn)return ok();if((dc&&dc.bufferedAmount>2e6)||(c.bufferSize||0)>4)setTimeout(f,40);else ok();};f();});
+async function syStart(c){
+  sy.conn=c;clearTimeout(sy.timer);$('#syBig').hidden=true;
+  c.on('close',()=>{if(sy.conn===c&&!(sy.finSent&&sy.peerFin))syEnd(false);});
+  const q=c.__syQ||[];while(q.length)syOnData(q.shift()).catch(()=>{});
+  const mine=bkCollect();Object.keys(mine).forEach(k=>{if(SY_SKIP.test(k))delete mine[k];});
+  c.send({t:'hi',v:1,dev:syDevice(),data:mine,songs:gm.songs.map(s=>({id:s.id,title:s.title}))});
+  syStatus();
+}
+async function syOnData(d){
+  if(!d||typeof d!=='object'||!sy.conn)return;
+  const c=sy.conn;
+  if(d.t==='hi'&&!sy.hi){
+    sy.hi=true;sy.dev=['du casque','du téléphone','de l\'ordinateur'].includes(d.dev)?d.dev:'de l\'autre appareil';
+    sy.merged=syObj(d.data)?syMergeAll(bkCollect(),d.data):{};
+    const have=new Set(gm.songs.map(s=>s.id));
+    const want=(Array.isArray(d.songs)?d.songs:[]).map(s=>s&&s.id).filter(id=>typeof id==='string'&&!have.has(id)).slice(0,500);
+    sy.want=new Set(want);c.send({t:'want',ids:want});syStatus();syCheck();
+  }else if(d.t==='want'&&sy.peerWant===null){
+    const have=new Set(gm.songs.map(s=>s.id));
+    sy.peerWant=(Array.isArray(d.ids)?d.ids:[]).filter(id=>have.has(id));sy.toSend=sy.peerWant.length;syStatus();
+    for(const id of sy.peerWant){
+      if(sy.conn!==c)return;
+      let buf;
+      try{
+        const meta=gm.songs.find(s=>s.id===id);
+        const audio=await gmDbDo('readonly',tx=>tx.objectStore('audio').get(id));
+        if(!meta||!audio)throw new Error();buf=syPack(meta,audio);
+      }catch(e){c.send({t:'song',id,i:0,n:0});sy.sent++;continue;}
+      const n=Math.ceil(buf.byteLength/SY_CHUNK);
+      for(let i=0;i<n;i++){await syDrain(c);if(sy.conn!==c)return;c.send({t:'song',id,i,n,b:buf.slice(i*SY_CHUNK,(i+1)*SY_CHUNK)});}
+      sy.sent++;syStatus();
+    }
+    sy.sentAll=true;syCheck();
+  }else if(d.t==='song'&&typeof d.id==='string'&&sy.want.has(d.id)){
+    const n=d.n|0;
+    if(n<=0){sy.want.delete(d.id);sy.bad+=(sy.bad?', ':'')+d.id;syStatus();syCheck();return;}
+    const p=sy.inc[d.id]||(sy.inc[d.id]={n,parts:[],k:0});
+    if(d.i>=0&&d.i<n&&!p.parts[d.i]&&d.b){p.parts[d.i]=d.b instanceof ArrayBuffer?d.b:(d.b.buffer?d.b.buffer.slice(d.b.byteOffset,d.b.byteOffset+d.b.byteLength):d.b);p.k++;}
+    if(p.k<p.n)return;
+    delete sy.inc[d.id];
+    const len=p.parts.reduce((a,b)=>a+b.byteLength,0),u=new Uint8Array(len);let o=0;p.parts.forEach(b=>{u.set(new Uint8Array(b),o);o+=b.byteLength;});
+    try{
+      const song=gmParseSong(u.buffer);const {audio,...meta}=song;
+      if(!gm.songs.some(s=>s.id===song.id))await gmDbDo('readwrite',tx=>{tx.objectStore('meta').put(meta);tx.objectStore('audio').put(audio,song.id);});
+      sy.got++;
+    }catch(e){sy.bad+=(sy.bad?', ':'')+(e&&e.name==='QuotaExceededError'?'plus de place sur cet appareil':d.id);}
+    sy.want.delete(d.id);  // seulement une fois le chant rangé : la fin ne doit pas passer avant
+    syStatus();syCheck();
+  }else if(d.t==='fin'){sy.peerFin=true;syCheck();}
+}
+function syCheck(){
+  if(!sy.conn||!sy.hi||!sy.sentAll||sy.want.size)return;
+  if(!sy.finSent){sy.finSent=true;sy.conn.send({t:'fin'});}
+  if(sy.peerFin)syEnd(true);
+}
+/* fin (réussie ou coupée) : ce qui est arrivé est gardé ; si la progression a changé, l'appli redémarre pour la lire */
+async function syEnd(ok){
+  const merged=sy.merged||{},got=sy.got,bad=sy.bad,dev=sy.dev||'de l\'autre appareil';
+  if(sy.ended)return;sy.ended=true;
+  sy.merged=null;
+  setTimeout(syReset,ok?800:0);
+  if(got&&navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  if(got){await gmLoadSongs();gmSave();}
+  const ks=Object.keys(merged);
+  let txt=(ok?'Terminé ✓ ':'La liaison a été coupée. Ce qui est arrivé est gardé ; relie à nouveau pour finir. ')+
+    (got?got+(got>1?' chants reçus ':' chant reçu ')+dev+'. ':ok?'Aucun chant à recevoir. ':'')+
+    (bad?'Non reçus : '+bad+'. ':'');
+  if(ks.length){
+    clearTimeout(saveTimer);saveTimer=null;window.__bkDone=true;
+    try{ks.forEach(k=>localStorage.setItem(k,merged[k]));}
+    catch(e){window.__bkDone=false;sySay(txt+'Impossible d\'écrire la progression sur cet appareil (plus de place ?).');return;}
+    sySay(txt+'Progression mise à jour, l\'appli redémarre…');
+    setTimeout(()=>location.reload(),2500);
+  }else sySay(txt+(ok?'Ta progression était déjà à jour.':''));
+}
+async function syShow(){
+  if(sy.role){syReset();sySay('Arrêté.');return;}
+  sySay('Préparation…');
+  let P;try{P=await rlLoad();}catch(e){sySay('La liaison n\'a pas pu se charger : vérifie le réseau.');return;}
+  const code=String(Math.floor(100000+Math.random()*900000));
+  sy.role='show';sy.code=code;$('#syShow').textContent='Arrêter';
+  const peer=new P.Peer(SY_PRE+code);sy.peer=peer;
+  peer.on('open',()=>{
+    if(sy.peer!==peer)return;
+    const b=$('#syBig');b.textContent=code.slice(0,3)+' '+code.slice(3);b.hidden=false;
+    sySay('Sur l\'autre appareil : Réglages › Mes autres appareils, tape ce code puis « Relier ». Garde cette page ouverte.');
+    sy.timer=setTimeout(()=>{if(sy.peer===peer&&!sy.conn){syReset();sySay('Code expiré : appuie à nouveau sur « Afficher un code ».');}},SY_WAIT);
+  });
+  peer.on('connection',c=>{if(sy.peer!==peer||sy.conn){try{c.close();}catch(e){}return;}syListen(c);c.on('open',()=>{if(!sy.conn)syStart(c);});});
+  peer.on('error',e=>{
+    if(sy.peer!==peer)return;
+    if(e&&e.type==='unavailable-id'){syReset();syShow();return;}
+    if(!sy.conn){syReset();sySay('Liaison : '+(e&&e.type==='network'?'pas de réseau':'erreur ('+(e&&e.type||'?')+')')+'.');}
+  });
+}
+async function syJoin(){
+  if(sy.role){syReset();sySay('Arrêté.');return;}
+  const code=String($('#syCode').value||'').replace(/\D/g,'');
+  if(code.length!==6){sySay('Tape le code à 6 chiffres affiché sur l\'autre appareil.');return;}
+  sySay('Connexion à l\'autre appareil…');
+  let P;try{P=await rlLoad();}catch(e){sySay('La liaison n\'a pas pu se charger : vérifie le réseau.');return;}
+  sy.role='join';sy.code=code;$('#syJoin').textContent='Arrêter';
+  const peer=new P.Peer();sy.peer=peer;
+  peer.on('open',()=>{
+    if(sy.peer!==peer)return;
+    const c=peer.connect(SY_PRE+code,{reliable:true});syListen(c);
+    c.on('open',()=>{if(sy.peer===peer&&!sy.conn)syStart(c);});
+  });
+  peer.on('error',e=>{
+    if(sy.peer!==peer||sy.conn)return;
+    syReset();sySay(e&&e.type==='peer-unavailable'?'Appareil introuvable : vérifie le code, et que l\'autre appareil l\'affiche encore.':'Liaison : '+(e&&e.type==='network'?'pas de réseau':'erreur ('+(e&&e.type||'?')+')')+'.');
+  });
+}
+$('#syShow').addEventListener('click',()=>syShow());
+$('#syJoin').addEventListener('click',()=>syJoin());
+$('#syCode').addEventListener('keydown',e=>{if(e.key==='Enter')syJoin();});
+$('#gmSyGo').addEventListener('click',()=>fsGo('#syShow'));
+window.__sy={merge:syMergeAll,state:sy};
 acRender();
 fillDrumSelect();renderPick();renderDict();renderGrooves();updateWork();renderCal();
 setBpm(state.bpm);
@@ -10406,6 +10660,7 @@ const FS_LIST=[
   {t:'Mon analyse du culte',k:'analyse culte enregistrement rapport bilan importer json',go:'#anLoad'},
   {t:'Son de la batterie',k:'sons kit synthe rock jazz electro timbre volume bruit pads grosse caisse caisse claire charley toms cymbale',go:'?Son de la batterie'},
   {t:'Mode simple',k:'simplifier moins de boutons facile interface',go:'#rgSimple'},
+  {t:'Mes chants sur mes autres appareils',k:'synchroniser transferer envoyer recevoir code 6 chiffres telephone ordinateur casque quest chants progression appareil changer de telephone',go:'#syShow'},
   {t:'Sauvegarder ma progression',k:'sauvegarde restaurer exporter fichier changer de telephone backup',go:'#bkSave'},
   {t:'Message de bienvenue',k:'accueil tuto revoir aide debut',go:'#rgHello'},
   {t:'Séance du jour',k:'seance programme entrainement quotidien 5 10 20 minutes',go:'#ssCard'},

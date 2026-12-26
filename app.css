@@ -1495,3 +1495,5 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .gm-coach li>span:first-child{flex:none}
 .gm-coach .co-travail{font-weight:600}
 .gm-coach .btn{margin-top:10px;width:100%}
+/* Mes autres appareils : le code à recopier sur l'autre appareil, bien lisible */
+.sy-code{font:800 40px var(--f-display);letter-spacing:.12em;margin:4px 0 10px;font-variant-numeric:tabular-nums}
