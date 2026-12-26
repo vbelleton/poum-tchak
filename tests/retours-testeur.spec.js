@@ -253,6 +253,8 @@ test('recherche tolérante : fautes, son des mots, « tu voulais dire »', async
 });
 
 test('Réglages : sections techniques repliées, valeurs par défaut sans toucher la progression', async ({ page }) => {
+  await page.evaluate(() => { localStorage.removeItem('poumtchak.plis'); sessionStorage.clear(); });
+  await page.reload();
   await rubrique(page, 'Réglages');
   await expect(page.locator('#rgAdv')).not.toHaveAttribute('open', '');
   await expect(page.locator('#syShow')).toBeHidden();

@@ -11114,7 +11114,7 @@ document.querySelectorAll('.ac-tile').forEach(b=>b.addEventListener('click',()=>
   document.querySelectorAll('details[data-mem]').forEach(d=>{
     const k=d.dataset.mem;
     if(m[k]!=null?m[k]:all)d.open=true;
-    d.addEventListener('toggle',()=>{m[k]=d.open?1:0;try{sessionStorage.setItem('poumtchak.plis',JSON.stringify(m));}catch(e){}});
+    d.addEventListener('toggle',()=>{if((d.open?1:0)===all)delete m[k];else m[k]=d.open?1:0;try{sessionStorage.setItem('poumtchak.plis',JSON.stringify(m));}catch(e){}});
   });
 }
 /* Bulles d'aide : chaque [data-help] reçoit un petit « ? » qui explique le mot en une phrase. */
@@ -11579,7 +11579,7 @@ function fsWordHit(w,v){
   const sw=FS_STEM(w);
   if(v.startsWith(w)||(sw.length>=3&&FS_STEM(v)===sw))return 3;
   if((FS_SYN[w]||[]).some(y=>v===y||v.startsWith(y)&&y.length>=4))return 2;
-  if(v.length>=4&&w.length>=4){const pw=FS_PHON(w),pv=FS_PHON(v);if(pw===pv)return 1;const t=FS_TOL(w);if(t&&(FS_DIST(w,v,t)<=t||FS_DIST(pw,pv,t)<=t))return 1;}
+  if(v.length>=4&&w.length>=4){const pw=FS_PHON(w),pv=FS_PHON(v);if(pw===pv)return 1;const t=FS_TOL(w);if(t&&(FS_DIST(w,v,t)<=t||Math.abs(pw.length-pv.length)===1&&FS_DIST(pw,pv,1)<=1))return 1;}
   return 0;
 }
 /* « Tu voulais dire… » : chaque mot inconnu remplacé par le mot connu le plus proche */
