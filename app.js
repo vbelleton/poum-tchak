@@ -993,7 +993,9 @@ function unlockAudio(){
     const p=silentEl.play();if(p&&p.catch)p.catch(()=>{});
   }catch(e){}
 }
-document.addEventListener('pointerdown',()=>{if(typeof gm!=='undefined'&&gm.arr)return;if(ctx&&ctx.state!=='running'&&ctx.state!=='closed')ctx.resume();},true);
+/* en pause (jeu, Mains, Rythme), le son reste figé exprès : un clic ailleurs ne le relance pas */
+var audioHold=false;
+document.addEventListener('pointerdown',()=>{if(audioHold||(typeof gm!=='undefined'&&gm.arr))return;if(ctx&&ctx.state!=='running'&&ctx.state!=='closed')ctx.resume();},true);
 /* iPhone : le son peut rester bloqué (« interrompu ») après un appel, une autre appli ou un long
    décodage. On le relance, et s'il ne repart pas, on en recrée un. */
 function audioReset(){
@@ -1015,7 +1017,7 @@ function audioWatch(started,onStuck){
 function ensureAudio(){
   unlockAudio();
   if(ctx&&ctx.state==='closed')ctx=null;
-  if(ctx){if(ctx.state!=='running')ctx.resume().catch(()=>{});return ctx;}
+  if(ctx){if(ctx.state!=='running'&&!audioHold)ctx.resume().catch(()=>{});return ctx;}
   const AC=window.AudioContext||window.webkitAudioContext;
   if(!AC)return null;
   try{ctx=new AC({latencyHint:'interactive'});}catch(e){
@@ -1562,6 +1564,7 @@ function play(){
 }
 function stop(){
   if(!state.playing)return;
+  pzClear();
   state.playing=false;clearInterval(timer);cancelAnimationFrame(rafId);
   queue.length=0;setNow(-1);$('#silFlag').hidden=true;
   if(kvOpen){PAD_ORDER.forEach(id=>padEls[id].classList.remove('cible','proche'));setVerdict(judged()?'Fini':'','');}
@@ -3264,7 +3267,22 @@ window.__mnExp=h=>{
   const now=ctx.currentTime-latency(),e=mn.exp[h].find(x=>!x.done&&x.t>now+0.01);
   return e?e.t-now:null;
 };
+/* Pause de Mains et de Rythme : le son (et donc l'horloge) s'arrête, on repart pile au même endroit. */
+function pzOn(){return state.tab==='mains'?(mn.on&&!!mn.paused):(state.playing&&!!state.paused);}
+function pzSet(on){
+  on=!!on;
+  if(state.tab==='mains'){if(!mn.on||on===!!mn.paused)return;mn.paused=on;}
+  else{if(!state.playing||on===!!state.paused)return;state.paused=on;}
+  audioHold=on;
+  if(!ctx)return;
+  if(on)ctx.suspend().catch(()=>{});else ctx.resume().catch(()=>{});
+  if(state.tab==='mains')$('#mnCount').textContent=on?'En pause · Espace ou P pour reprendre':'';
+  updateControls();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&mn.on&&!mn.paused&&state.tab==='mains')pzSet(true);});
+function pzClear(){if(mn.paused||state.paused){mn.paused=false;state.paused=false;audioHold=false;if(ctx)ctx.resume().catch(()=>{});}}
 function mnTap(h,at){
+  if(mn.on&&mn.paused)return;
   mnHit(h);
   if(!ensureAudio())return;
   if(mn.sound==='clic'||(!mn.on&&mn.sound==='tout'))voice(mn.vox[h],ctx.currentTime,0.9);
@@ -3281,6 +3299,7 @@ document.addEventListener('keydown',e=>{
   if(state.tab!=='mains'||e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
   const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'))return;
   const k=e.key.toLowerCase();
+  if(mn.on&&(k==='p'||(k===' '&&mn.paused))){e.preventDefault();e.stopImmediatePropagation();pzSet(!mn.paused);return;}
   if(k==='f'){e.preventDefault();mnTap('l');}
   else if(k==='j'){e.preventDefault();mnTap('r');}
 });
@@ -3764,6 +3783,7 @@ function mnGoalDone(){
 }
 function mnStop(fromGoal){
   if(!mn.on)return;
+  pzClear();
   const inPc=mn.pcEnd||!!(mn.goal&&mn.goal.cb);mn.pcEnd=false;
   const rec=mn.place?null:prMains();
   if(!fromGoal&&mn.goal){const g=mn.goal;mn.goal=null;mn.goalEnd=0;if(g.abort)g.abort();}
@@ -4012,6 +4032,7 @@ function indStop(show){
 
 /* ---------- Rubriques ---------- */
 const TABS=TAB_NAMES;
+var tabHist=false;
 function showTab(name,focus){
   if(!TABS.includes(name))name='accueil';
   state.tab=name;document.body.dataset.tab=name;
@@ -4035,7 +4056,9 @@ function showTab(name,focus){
   if(focus)$('#pgT').focus({preventScroll:true});
   document.title=TAB_TITLE[name]+' · Poum Tchak : apprendre la batterie';
   /* un lien de partage (#g=…) attend d'être lu : on n'y touche pas */
-  {const h=location.hash.slice(1);if(!h||TAB_NAMES.includes(h)){try{history.replaceState(null,'','#'+name);}catch(e){}}}
+  /* chaque page devient une étape de l'historique : le bouton « Précédent » du navigateur revient à la page d'avant
+     (avant, l'adresse était remplacée et « Précédent » sortait de l'appli, sur une page blanche) */
+  {const h=location.hash.slice(1);if(!h||TAB_NAMES.includes(h)){try{if(tabHist&&h&&h!==name)history.pushState(null,'','#'+name);else history.replaceState(null,'','#'+name);}catch(e){}}}
   /* chaque rubrique s'ouvre par son début, sans animation */
   window.scrollTo(0,0);
   if(name==='accueil')acRender();
@@ -5383,6 +5406,8 @@ function gmStart(song,buffer,opt={}){
   gm.whyMsg='';
   $('#gmGauge').hidden=!!gm.loop||gmNoFail();
   $('#gm').hidden=false;document.body.classList.add('gm-live');
+  /* le titre du chant reste affiché pendant toute la partie */
+  {const so=gm.song,nm=so?so.title+(so.artist?' · '+so.artist:''):(gmRhLabel(gm.rh)||'Mon rythme');$('#gmName').textContent=nm;$('#gmName').title=nm;}
   gmSize();gmScore();
   gm.said='';$('#gmSay').textContent='';
   $('#gmCv').setAttribute('aria-label','Zone de jeu, '+GM_INFO[gm.game].name+' : '+GM_INFO[gm.game].txt);
@@ -5484,7 +5509,8 @@ function gmWhySay(){
 function gmHalt(why){
   if(!gm.on)return;
   dmRec(-1);
-  if(gm.paused){gm.paused=false;ctx.resume().catch(()=>{});}
+  if(gm.paused){gm.paused=false;audioHold=false;ctx.resume().catch(()=>{});}
+  $('#gmPauseBox').hidden=true;$('#gmPauseB').setAttribute('aria-pressed','false');
   if(gm.arr){gm.arr=false;gmPlanSave();}
   gmWhySet(typeof why==='string'?why:'quitter');
   gm.on=false;clearInterval(gm.timer);cancelAnimationFrame(gm.raf);
@@ -5904,8 +5930,17 @@ document.addEventListener('keydown',e=>{
     if(v&&v.paused)return;
   }
   /* pendant la partie, le clavier n'appartient qu'au jeu (pas de lecture à la barre d'espace) */
+  /* en pause : Espace, Entrée ou P reprennent, Échap arrête ; les boutons de la pause gardent Tab */
+  if(gm.paused&&!gm.vr&&!gm.arr){
+    if(e.key===' '||e.key==='Enter'||e.key.toLowerCase()==='p'){
+      if(e.key==='Enter'&&e.target&&e.target.id==='gmPauseQuit')return;
+      e.preventDefault();e.stopImmediatePropagation();gmPause(false);return;}
+    if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();gmHalt();return;}
+    e.preventDefault();e.stopImmediatePropagation();return;
+  }
   e.preventDefault();e.stopImmediatePropagation();
   if(e.key==='Escape'){gmHalt();return;}
+  if(!e.repeat&&e.key.toLowerCase()==='p'&&!gm.vr){gmPause(true);return;}
   if(e.repeat)return;
   if(e.key.toLowerCase()==='n'){gmSkipNow();return;}
   if(e.key.toLowerCase()==='v'&&gmIsExo()&&gm.game==='couloirs'){gmExoViewCycle();return;}
@@ -5916,8 +5951,22 @@ document.addEventListener('keydown',e=>{
   gmHit(lane,gmEventAt(e),true);
 },true);
 $('#gmQuit').addEventListener('click',gmHalt);
-/* dans le casque, la page peut passer pour cachée : la partie continue */
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&gm.on&&!gm.vr)gmHalt('masquee');});
+/* Pause d'une partie (téléphone, ordinateur) : le son et l'horloge du jeu s'arrêtent ensemble, la partie reprend au même endroit. */
+function gmPause(on,why){
+  if(!gm.on||gm.ended||gm.vr||gm.arr)return;
+  on=!!on;if(on===!!gm.paused)return;
+  gm.paused=on;audioHold=on;
+  if(on)ctx.suspend().catch(()=>{});else{gm.stT=-1;gm.stP=0;ctx.resume().catch(()=>{});}
+  $('#gmPauseS').textContent=why==='masquee'?'L\'appli est passée en arrière-plan : la partie s\'est mise en pause, rien n\'est perdu.':'La partie t\'attend : rien n\'est perdu.';
+  $('#gmPauseBox').hidden=!on;$('#gmPauseB').setAttribute('aria-pressed',String(on));
+  if(on)setTimeout(()=>{if(gm.paused)$('#gmResume').focus({preventScroll:true});},30);else $('#gmCv').focus({preventScroll:true});
+}
+$('#gmPauseB').addEventListener('click',()=>gmPause(!gm.paused));
+$('#gmResume').addEventListener('click',()=>gmPause(false));
+$('#gmPauseQuit').addEventListener('click',()=>gmHalt());
+/* l'appli passe en arrière-plan (appel, écran verrouillé, autre onglet) : pause, au lieu d'arrêter la partie.
+   Dans le casque, la page peut passer pour cachée : la partie continue. */
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&gm.on&&!gm.vr&&!gm.paused){gmPause(true,'masquee');}});
 /* Repli micro pour les jeux (surtout dans le casque) : sans batterie MIDI, le micro entend tes coups.
    Il donne le moment du coup ; le pad est celui que la partie attend à ce moment-là (on juge le rythme).
    Dès qu'une batterie MIDI est branchée, le micro se tait pour ne pas compter deux fois. */
@@ -8138,6 +8187,7 @@ $('#rtScreen').addEventListener('input',e=>setOff(+e.target.value));
 offShowAll();
 window.__rt=()=>({on:rt.on,clicks:rt.clicks.slice(),hits:rt.hits.length,devs:rt.hits.map(rtDev)});
 window.__rtAdd=(src,raw)=>rtAdd(src,raw);
+$('#pzB').addEventListener('click',()=>pzSet(!pzOn()));
 $('#play').addEventListener('click',()=>{
   if(kvOpen&&state.kvl.mode==='ecrit'){$('#ecGo').click();return;}
   if(state.tab==='mains'){if(mn.on)mnStop();else withCalib(mnSrc(),mnPlay);return;}
@@ -8185,6 +8235,7 @@ function updateControls(){
   $('#clic').setAttribute('aria-pressed',String(state.click));
   const pb=$('#play');
   pb.innerHTML=(state.tab==='mains'?mn.on:state.playing)?STOP_ICON:PLAY_ICON;
+  {const run=state.tab==='mains'?mn.on:state.playing&&!kvOpen,z=$('#pzB');z.hidden=!run;z.setAttribute('aria-pressed',String(run&&pzOn()));z.textContent=run&&pzOn()?'Reprendre':'Pause';}
   refreshTempoRead();
   updateDrillUI();
   save();
@@ -10183,7 +10234,15 @@ const restored=loadStore();
 state.tab='accueil';
 {const q=new URLSearchParams(location.search).get('rubrique');if(q&&TABS.includes(q))state.tab=q;}
 {const h=location.hash.slice(1);showTab(TAB_NAMES.includes(h)?h:state.tab);}
-window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TAB_NAMES.includes(h)&&h!==state.tab)showTab(h);});
+tabHist=true;
+window.addEventListener('hashchange',()=>{
+  const h=location.hash.slice(1);if(!TAB_NAMES.includes(h))return;
+  /* « Précédent » pendant une partie : pause, on reste sur la partie (rien n'est perdu) */
+  if(gm.on&&!gm.vr){gmPause(true);try{history.pushState(null,'','#'+state.tab);}catch(e){}return;}
+  if(!$('#mnRes').hidden)sheetClose();
+  if(!$('#fsBox').hidden)fsClose(true);
+  if(h!==state.tab)showTab(h);
+});
 $('#solfWhat').addEventListener('click',()=>{showTab('mots');$('#h-solf').scrollIntoView();});
 /* Mode simple : un attribut sur <html> que le CSS lit (clé poumtchak.simple). */
 {

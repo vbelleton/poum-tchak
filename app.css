@@ -673,6 +673,8 @@ body.mn-live #p-mains,body.cb-open .cb{touch-action:manipulation}
 .pr-res{position:fixed;inset:0;z-index:28;background:var(--bg);overflow:auto;overscroll-behavior:contain;padding:max(10px,env(safe-area-inset-top,0px)) 0 calc(16px + env(safe-area-inset-bottom,0px))}
 .pr-res>*{max-width:520px;margin-left:auto;margin-right:auto}
 .pr-res .pr-in{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:16px;margin:8px 12px;overflow:hidden}
+/* grand écran : le bilan et l'aide au centre, comme la fenêtre de calage (pas collés à gauche) */
+@media (min-width:560px){.pr-res{display:flex;flex-direction:column}.pr-res>*{width:calc(100% - 24px);max-width:600px}.pr-res .pr-in{margin:auto}}
 body.res-open{overflow:hidden}
 .pr-x{position:absolute;right:8px;top:8px;z-index:1}
 .pr-sec{padding:12px 14px;border-top:1px solid var(--line)}
@@ -927,7 +929,7 @@ html[data-simple] #g-rythme,html[data-simple] .ac-more,html[data-simple] .ac-til
 .gm-plnav p{flex:1;margin:0;text-align:center;font-weight:700;font-size:14px;line-height:1.25}
 .gm-plnav p small{display:block;font-weight:500;color:var(--muted);font-size:12.5px}
 .gm-plnav .btn{min-width:46px;font-size:20px;padding:6px}
-.gm-plpos{position:absolute;z-index:1;left:12px;top:calc(62px + env(safe-area-inset-top,0px));margin:0;font:700 12px var(--f-mono);color:#D5DBE5;pointer-events:none}
+.gm-plpos{position:absolute;z-index:1;left:12px;top:calc(92px + env(safe-area-inset-top,0px));margin:0;font:700 12px var(--f-mono);color:#D5DBE5;pointer-events:none}
 .gm-ambi{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;display:grid;place-items:start center;padding-top:calc(110px + env(safe-area-inset-top,0px))}
 .gm-ambi b{font:800 26px var(--f-display);color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6)}
 .gm-ambi.yay{animation:gm-yay 1.4s ease-out}
@@ -1568,3 +1570,21 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .rw-txt small{color:var(--muted);font-size:13px}
 .rw-it .btn{flex:none;min-height:44px}
 .rw-bonus{font-weight:700;color:var(--acc)}
+
+/* Titre du chant pendant la partie (en haut à gauche, sous la barre) */
+.gm-name{position:absolute;z-index:1;left:12px;top:calc(60px + env(safe-area-inset-top,0px));max-width:min(60%,calc(100% - 260px));margin:0;padding:4px 12px;border-radius:999px;background:rgba(21,26,35,.82);color:#EEF1F6;font:700 14px/1.4 var(--f-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.gm-name::before{content:'♪ ';color:#9AA3B2}
+.gm-name:empty{display:none}
+@media (max-width:520px){.gm-name{max-width:calc(100% - 24px);font-size:13px}.gm-ff{top:calc(96px + env(safe-area-inset-top,0px))}.gm-plpos{top:calc(96px + env(safe-area-inset-top,0px))}}
+
+/* Pause d'une partie : par-dessus le jeu, au centre */
+.gm-top .gm-pz svg{stroke-width:3}
+.gm-top .gm-pz[aria-pressed="true"]{background:rgba(255,255,255,.14)}
+.gm-pause{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:rgba(11,14,20,.72);padding:16px}
+.gm-pause[hidden]{display:none}
+.gm-pause-in{display:flex;flex-direction:column;gap:10px;align-items:stretch;text-align:center;width:min(360px,100%);background:#151A23;border:1px solid #39414F;border-radius:18px;padding:20px}
+.gm-pause-in b{font:800 26px/1.1 var(--f-display)}
+.gm-pause-in p{margin:0 0 4px;color:#C9D1DD}
+.gm-pause-in small{color:#9AA3B2}
+.gm-pause-in .btn.ghost{background:transparent;color:#EEF1F6;border-color:#39414F}
+.dock .pz{flex:none}
