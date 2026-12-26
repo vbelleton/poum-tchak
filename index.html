@@ -129,6 +129,18 @@
         <ol class="wl-steps"><li>Appuie sur <b>C'est parti</b> : la séance du jour t'emmène d'un écran à l'autre, quelques minutes par jour.</li><li>Écoute le clic, et <b>tape quand le point touche la ligne</b>.</li><li>Dès 50 % de réussite, la leçon est validée et tu gagnes des étoiles.</li></ol></div>
       <div class="row"><button type="button" class="btn" id="welcomeGo">C'est parti !</button><button type="button" class="btn ghost" id="welcomeNo">Je préfère explorer</button></div>
     </div>
+    <section class="card pm-card" id="pmCard" data-zone="Poum" aria-labelledby="pmT" hidden>
+      <h3 id="pmT">🌱 De la part de Poum</h3>
+      <div id="pmPlan" hidden>
+        <p class="pm-say" id="pmSay"></p>
+        <ol class="pm-steps" id="pmSteps"></ol>
+        <p class="hint" id="pmWeek" hidden></p>
+        <div class="row"><button type="button" class="btn" id="pmGo">▶ Jouer</button><button type="button" class="btn ghost" id="pmGoVR" hidden>🥽 Dans le casque</button></div>
+        <p class="hint" id="pmDone" hidden></p>
+      </div>
+      <p class="hint" id="pmMsg" role="status" aria-live="polite" hidden></p>
+      <div class="row pm-q"><small id="pmQ"></small><button type="button" class="ac-link" id="pmSendA" hidden>Envoyer à Poum ›</button></div>
+    </section>
     <div class="ac-hero" data-zone="Jouer maintenant">
       <button type="button" class="ac-play" id="acPlay"><span class="ac-play-i" aria-hidden="true">▶</span><span class="ac-play-x"><small class="ac-play-k" id="acPlayK"></small><b id="acPlayT">Jouer maintenant</b><small id="acPlayS">Ta séance du jour, 5 minutes</small><span class="ac-play-bar" id="acPlayBar" hidden><i></i></span></span></button>
       <div class="ac-alt"><button type="button" class="ac-link" id="acSeance">Ou ma séance du jour, 5 min ›</button><button type="button" class="ac-link" id="acImport" hidden>Importer mes chants du culte ›</button></div>
@@ -679,6 +691,12 @@
     <h3 class="rg-h">Mode simple</h3>
     <p class="hint">Cache ce qui sert moins : il reste Jouer, Apprendre pas à pas (le parcours) et les Réglages. Tu peux le couper à tout moment.</p>
     <div class="row"><button type="button" class="tog" id="rgSimple" aria-pressed="false">Mode simple</button></div>
+    <h3 class="rg-h" id="rgPmH">Poum, mon assistante</h3>
+    <p class="hint">Poum Tchak garde le bilan de chaque séance sur cet appareil. « Envoyer à Poum » te montre le texte exact avant de le partager ou de le copier. Poum te répond par un lien ou un texte : colle-le ici, la séance du jour apparaît sur l'Accueil.</p>
+    <div class="row"><small id="rgPmQ"></small><button type="button" class="btn" id="rgPmSend">Envoyer à Poum</button></div>
+    <textarea id="rgPmIn" rows="3" placeholder="Colle ici le lien ou le texte de Poum" aria-label="Message de Poum" style="width:100%"></textarea>
+    <div class="row"><button type="button" class="btn ghost" id="rgPmOpen">Ouvrir la séance de Poum</button></div>
+    <p class="hint" id="rgPmMsg" role="status" aria-live="polite"></p>
     <h3 class="rg-h" id="syH">Mes autres appareils</h3>
     <p class="hint">Retrouve tes chants importés et ta progression sur ton téléphone, ton ordinateur et ton casque. Sur le premier appareil, appuie sur « Afficher un code ». Sur l'autre, tape ce code et appuie sur « Relier ». Chacun reçoit ce qui lui manque, directement d'un appareil à l'autre : rien n'est mis en ligne, et rien n'est effacé (on garde le meilleur des deux).</p>
     <div class="row"><button type="button" class="btn" id="syShow">Afficher un code</button></div>
