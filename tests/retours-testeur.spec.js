@@ -253,6 +253,8 @@ test('recherche tolérante : fautes, son des mots, « tu voulais dire »', async
 });
 
 test('Réglages : sections techniques repliées, valeurs par défaut sans toucher la progression', async ({ page }) => {
+  await page.evaluate(() => { localStorage.removeItem('poumtchak.plis'); sessionStorage.clear(); });
+  await page.reload();
   await rubrique(page, 'Réglages');
   await expect(page.locator('#rgAdv')).not.toHaveAttribute('open', '');
   await expect(page.locator('#syShow')).toBeHidden();
@@ -271,6 +273,6 @@ test('Rebonds en mode Frapper : deux zones de frappe dessinées', async ({ page 
   await page.locator('#gmGo').click();
   await page.waitForTimeout(800);
   // le bas de l'écran n'est plus vide : la zone de gauche a la couleur de poum
-  const px = await page.evaluate(() => { const c = document.querySelector('#gmCv'), x = c.getContext('2d'), d = window.devicePixelRatio || 1; const r = c.getBoundingClientRect(); const p = x.getImageData(Math.round(r.width * 0.25 * d), Math.round(r.height * 0.86 * d) - Math.round(40 * d), 1, 1).data; return p[0] + p[1] + p[2]; });
-  expect(px).toBeGreaterThan(30);
+  const px = await page.evaluate(() => { const c = document.querySelector('#gmCv'), x = c.getContext('2d'); const w = c.width, h = c.height; let m = 0; const d = x.getImageData(0, Math.round(h * 0.55), Math.round(w * 0.08), h - Math.round(h * 0.55)).data; for (let i = 0; i < d.length; i += 4) m = Math.max(m, d[i] + d[i + 1] + d[i + 2]); return m; }); // le bord de la zone de gauche
+  expect(px).toBeGreaterThan(120);
 });

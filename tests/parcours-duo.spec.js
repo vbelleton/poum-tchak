@@ -64,7 +64,7 @@ test.describe('Parcours en chemin', () => {
     expect(await page.evaluate(() => [window.__pc.skip(), window.__pc.active()])).toEqual([1, 'c1b']);
     expect((await page.evaluate(() => window.__pc.gm())).bpm).toBe(90);
     await page.evaluate(() => window.__pc.ok(null, 90));
-    await page.evaluate(() => { location.hash = '#parcours'; });
+    await page.evaluate(() => { if (window.__gm.on()) document.querySelector('#gmQuit').click(); location.hash = '#parcours'; }); // la partie validée sans jouer tourne encore : on la quitte
     await expect(page.locator('#p-parcours')).toBeVisible();
     // chapitres 1 et 2 : 5 + 5 leçons
     await expect(page.locator('.pc-st.done')).toHaveCount(10);
@@ -103,7 +103,7 @@ test.describe('Parcours en chemin', () => {
     await page.locator('#pcSheetBtns').getByRole('button', { name: 'Épreuve du chapitre 2' }).click();
     expect(await page.evaluate(() => [window.__pc.active(), window.__pc.skip(), window.__pc.lv()])).toEqual(['c1b', 1, 1]);
     await page.evaluate(() => window.__pc.ok(null, 90));
-    await page.evaluate(() => { location.hash = '#parcours'; });
+    await page.evaluate(() => { if (window.__gm.on()) document.querySelector('#gmQuit').click(); location.hash = '#parcours'; }); // la partie validée sans jouer tourne encore : on la quitte
     await expect(page.locator('.pc-st.done')).toHaveCount(10);
     expect(await page.evaluate(() => window.__pc.lv())).toBe(null);
   });
