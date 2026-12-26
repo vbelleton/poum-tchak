@@ -777,7 +777,7 @@ function gmCoach(o){
   /* les notes jugées seulement (une partie arrêtée avant la fin ne compte que jusque-là) */
   const N=(o.notes||[]).filter(n=>!n.auto&&!n.light&&n.res);
   const out={lines:[],loop:null,wk:null};
-  if(N.length<12){out.lines.push({k:'info',t:'Trop peu de notes jouées pour un vrai bilan : joue au moins une minute.'});return out;}
+  if(N.length<12){out.lines.push({k:'info',t:'Trop peu de notes jouées pour un vrai bilan : joue au moins une minute.'});const bt=coBatt(o);if(bt)out.lines.push({k:'batt',t:bt});return out;}
   const ok=n=>!!hitK[n.res],off=n=>(n.at-n.t)*1000;
   /* par fût */
   const fut={};N.forEach(n=>{const k=n.id==='tchaa'?'tss':n.id;const f=fut[k]||(fut[k]={id:k,n:0,h:0,offs:[]});f.n++;if(ok(n)){f.h++;f.offs.push(off(n));}});
@@ -845,6 +845,8 @@ function gmCoach(o){
       if(n>=4){const r=Math.round(100*h/n);if(r-wk[2]>=10)t+='. Le passage qui coinçait ('+coBars(wk[0]+1,wk[0]+wk[1])+') : '+wk[2]+' % → '+r+' %';}}
     out.lines.push({k:'progres',t:t+'.'});
   }
+  /* 3 bis. écran, VR ou vraie batterie : ce que l'un apporte à l'autre (seulement avec les parties gardées sur cet appareil) */
+  const bt=coBatt(o);if(bt)out.lines.push({k:'batt',t:bt});
   /* 4. quoi faire ensuite */
   let next;
   if(out.loop)next='Travaille '+coBars(out.loop.bar+1,out.loop.bar+out.loop.len)+' en boucle 3 ou 4 fois, puis rejoue tout le chant.';
@@ -855,6 +857,29 @@ function gmCoach(o){
   else next='Rejoue en pensant seulement à ce point-là.';
   out.lines.push({k:'ensuite',t:next});
   return out;
+}
+/* o.src = avec quoi cette partie a été jouée ('batterie' : vraie batterie électronique ou micro ; 'vr' : baguettes du casque ;
+   'ecran' : doigts ou clavier) ; o.cmp = {src: {best, last, n}} : les parties d'avant sur ce même chant (même nombre de notes),
+   rangées par ce avec quoi elles ont été jouées. L'historique reste sur chaque appareil : on ne compare que ce qu'on a. */
+const CO_SRC={ecran:'à l\'écran',vr:'en VR',batterie:'sur ta vraie batterie'};
+function coBatt(o){
+  const C=o.cmp||{},src=o.src,p=o.pct;
+  if(!src)return '';
+  if(src==='batterie'){
+    const oth=['ecran','vr'].map(k=>C[k]&&{k,...C[k]}).filter(Boolean).sort((a,b)=>b.best-a.best)[0];
+    if(!oth)return C.batterie?'':'Première partie de ce chant sur ta vraie batterie. Joue-le aussi à l\'écran ou en VR sur cet appareil : je te dirai ce qui passe de l\'un à l\'autre.';
+    const w=CO_SRC[oth.k],d=p-oth.best;
+    if(d>=-5)return p+' % ici, et '+oth.best+' % au mieux '+w+' : ce que tu as travaillé '+w+' passe sur la vraie batterie.';
+    return p+' % ici contre '+oth.best+' % au mieux '+w+' : la tête connaît déjà le chant, les bras et les pieds rattrapent. '+(o.wk?'Reprends le passage ci-dessus sur la batterie.':'Rejoue-le un peu plus lentement sur la batterie.');
+  }
+  const b=C.batterie;
+  if(b){
+    if(p-b.best>=10)return 'Sur ta vraie batterie, ce chant est à '+b.best+' % au mieux, ici '+p+' % : il est prêt à passer sur la batterie, rejoue-le batterie branchée.';
+    if(b.best>=p-5)return 'Sur ta vraie batterie, ce chant est à '+b.best+' % au mieux : la batterie suit, bravo.';
+    return 'Sur ta vraie batterie, ce chant est à '+b.best+' % au mieux, ici '+p+' %.';
+  }
+  if(p<80)return '';
+  return 'Tu le joues bien '+CO_SRC[src]+' : essaie-le sur ta vraie batterie'+(src==='vr'?' (branchée sur le casque, ou par l\'ordinateur avec le relais)':'')+', je comparerai les deux.';
 }
 const GM_CHEER=['Ça viendra ! On remet ça ?','Pas mal du tout !','Bien joué !','Tchak ! Quel groove !'];
 /* Chants libres : de vraies chansons sous licence Creative Commons, extraits d'une minute tirés du jeu de
@@ -2316,7 +2341,7 @@ function midiMsg(e){
   if(!state.playing)midiTempo(t);
   judge(id,t-midiLatency());
 }
-function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);else padMidi(e);}
+function midiRoute(e){if(bd.open&&bdPad(e))return;if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);else padMidi(e);}
 /* Ailleurs (Réglages, Parcours, Rythme…) : un coup sur la batterie allume le pad du haut et fait son son. */
 function padMidi(e){
   const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
@@ -2332,7 +2357,9 @@ function midiBind(){
   const ins=midiInputs();
   const on=kvMidi||mn.midi||gm.midi;
   /* partage en cours : chaque coup d'une vraie batterie part aussi vers l'autre appareil */
-  ins.forEach(i=>{i.onmidimessage=i===rl.input?(on?midiRoute:null):rl.role==='send'?(e=>{rlSend(e);if(on)midiRoute(e);}):on?midiRoute:null;});
+  /* batterie éteinte dans l'appli : un coup sur un pad propose quand même le petit défi (bdIdle) */
+  ins.forEach(i=>{i.onmidimessage=i===rl.input?(on?midiRoute:bdIdle):rl.role==='send'?(e=>{rlSend(e);if(on)midiRoute(e);else bdIdle(e);}):on?midiRoute:bdIdle;});
+  bdSeen(ins);
   if(!kvMidi)return;
   if(!ins.length)hear('MIDI : branche la batterie (câble USB).');
   else hear('MIDI : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓');
@@ -4856,6 +4883,7 @@ $('#rlCode').addEventListener('keydown',e=>{if(e.key==='Enter')rlJoin($('#rlCode
 const midiBtns=()=>['#gmMidi','#lpMidi','#mnMidi','#rgMidi'];
 function midiMark(){midiBtns().forEach(q=>{const b=$(q);if(b)b.setAttribute('aria-pressed',String(gm.midi));});acMidiSync();}
 async function midiAll(say){
+  bd.manual=Date.now(); /* branchée à la main : pas de bandeau par-dessus ce qu'on est en train de faire */
   if(gm.midi){gm.midi=false;mn.midi=false;midiBind();midiMark();say('Batterie électronique coupée.');return;}
   if(rl.role==='recv'&&rl.conn&&!navigator.requestMIDIAccess){gm.midi=true;mn.midi=true;midiBind();midiMark();say('Batterie électronique : '+rl.input.name+' ✓');return;}
   if(!navigator.requestMIDIAccess){say('Pas de MIDI dans ce navigateur. Sur iPhone : « Web MIDI Browser » ; sinon Chrome (Android, ordinateur).');return;}
@@ -4893,6 +4921,114 @@ if(!navigator.requestMIDIAccess)acMidiMsg('Ce navigateur ne sait pas parler à u
 $('#gmMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#gmMsg').textContent=t;}));
 $('#lpMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#lpMsg').textContent=t;}));
 $('#rgMidi').addEventListener('click',()=>midiAll(t=>{$('#rgMidiMsg').textContent=t;}));
+/* ---------- Ma vraie batterie : s'y mettre sans effort ----------
+   Dès que la batterie électronique est branchée (ou qu'on frappe un pad), un bandeau propose un défi court sur un de
+   ses chants. On le lance en frappant la caisse claire, sans toucher la souris ; la crash ferme le bandeau.
+   Après une partie réussie à l'écran, « Rejouer sur ma vraie batterie » arme le même bandeau pour ce chant-là.
+   Le navigateur ne relie la batterie tout seul qu'une fois l'autorisation MIDI donnée (au premier « Brancher ma batterie ») :
+   poumtchak.midi.vu = une batterie a déjà été vue sur cet appareil. */
+const BD_SEEN='poumtchak.midi.vu';
+const bd={open:false,n:0,later:false,go:null,el:null,why:'',manual:0};
+const bdCan=()=>!!navigator.requestMIDIAccess||(rl.role==='recv'&&!!rl.conn);
+function bdSeen(ins){
+  const n=ins.length;
+  if(n){try{localStorage.setItem(BD_SEEN,'1');}catch(e){}}
+  /* une batterie vient d'apparaître (branchée maintenant, ou trouvée à l'ouverture de l'appli) */
+  if(n>bd.n&&!bd.later&&Date.now()-bd.manual>4000)setTimeout(()=>bdOffer('branchee'),400);
+  if(!n&&bd.open&&!bd.go)bdRender();
+  if(!n)bd.later=false; /* débranchée : la prochaine fois qu'on la branche, on repropose */
+  bd.n=n;
+  if(bd.open)bdRender();
+}
+function bdIdle(e){
+  const [st,,v]=e.data;if((st&0xf0)!==0x90||!v)return;
+  if(bd.open){bdPad(e);return;}
+  if(!bd.later)bdOffer('frappe');
+}
+/* le défi du moment, le plus utile d'abord. Tout vient de cet appareil (ses parties, ses chants). */
+function bdPick(){
+  const songs=gmAllSongs(),by=id=>songs.find(x=>x.id===id),now=Date.now();
+  const J=pr.s.filter(x=>x.g==='jeux'&&typeof x.rh==='string'&&x.rh.startsWith('chant:'));
+  const full=(id,lvl)=>()=>{if(!['couloirs'].includes(gm.game))gm.game='couloirs';gm.rh='chant:'+id;gm.pl=null;if(lvl&&GM_LEVELS[lvl])gm.lvl=lvl;gmSave();gmLaunch(null);};
+  /* 1. un chant réussi à l'écran ou en VR ces 14 derniers jours, pas encore rejoué sur la batterie depuis */
+  for(let i=J.length-1;i>=0;i--){const x=J[i];
+    if(now-(x.d||0)>14*864e5)break;
+    if(x.src==='batterie'||!x.src||x.pct<80||x.lent)continue;
+    const id=x.rh.slice(6),s=by(id);if(!s)continue;
+    if(J.slice(i+1).some(y=>y.rh===x.rh&&y.src==='batterie'))continue;
+    return {id,title:s.title,txt:'Tu l\'as réussi à '+x.pct+' % '+(x.src==='vr'?'en VR':'à l\'écran')+' : voyons ce que ça donne pour de vrai.',go:full(id,x.lvl)};
+  }
+  /* 2. le prochain culte, puis mes chants réguliers : le passage qui coince encore */
+  if(typeof dmNext==='function'&&dmOk){
+    for(const id of dmNext().concat(dmRegular())){const s=by(id);if(!s)continue;const st=dmStat(id);if(st.ready)continue;
+      return {id,title:s.title,txt:st.a!=null?'Les mesures '+(st.a+1)+' à '+(st.z+1)+', celles qui coincent encore.':'Pas encore joué : on le découvre.',go:()=>dmGo(id)};}
+  }
+  /* 3. le dernier chant joué */
+  const last=J[J.length-1],ls=last&&by(last.rh.slice(6));
+  if(ls)return {id:ls.id,title:ls.title,txt:'Ton dernier chant ('+last.pct+' % la dernière fois).',go:full(ls.id,last.lvl)};
+  /* 4. un chant libre pour s'échauffer */
+  const f=FREE_SONGS[0];
+  return {id:f.id,title:f.title,txt:'Un chant libre d\'une minute pour s\'échauffer.',go:full(f.id,null)};
+}
+function bdOffer(why,o){
+  if(gm.on||gm.vr||gm.busy||bd.open||document.hidden)return;
+  if(!$('#mnRes').hidden&&!o)return; /* un bilan est ouvert : on ne le cache pas */
+  const p=o||bdPick();if(!p)return;
+  bd.open=true;bd.why=why;bd.p=p;bd.go=null;
+  if(!bd.el){bd.el=el('div','bd-bar');bd.el.id='bdBar';bd.el.setAttribute('role','dialog');bd.el.setAttribute('aria-label','Ma vraie batterie');document.body.appendChild(bd.el);}
+  bd.el.hidden=false;bdRender();
+  setTimeout(()=>{const b=$('#bdGo');if(b&&bd.open)b.focus({preventScroll:true});},60);
+}
+function bdRender(){
+  if(!bd.el||!bd.open)return;
+  const p=bd.p,ins=midiInputs(),nm=ins.length?ins.map(i=>i.name||'batterie').join(', '):'';
+  const head=bd.why==='rejouer'?(ins.length?'Prêt sur ta batterie':'Branche ta batterie'):nm?'🥁 '+nm+' est branchée':'🥁 Ta batterie est là';
+  const how=ins.length?'<b>Frappe la caisse claire</b> pour commencer · la crash pour fermer.':'Branche-la avec le câble USB : dès que tu frappes la caisse claire, la partie démarre.';
+  bd.el.innerHTML='<p class="bd-h"></p><p class="bd-t"><b class="bd-song"></b> <span class="bd-why"></span></p><p class="bd-how">'+how+'</p><p class="bd-msg" id="bdMsg" hidden></p>'+
+    '<div class="row"><button type="button" class="btn" id="bdGo">Commencer</button><button type="button" class="btn ghost" id="bdOther">Un autre chant</button><button type="button" class="btn ghost" id="bdNo">Plus tard</button></div>';
+  bd.el.querySelector('.bd-h').textContent=head;
+  bd.el.querySelector('.bd-song').textContent='« '+p.title+' »';
+  bd.el.querySelector('.bd-why').textContent=p.txt;
+  $('#bdGo').addEventListener('click',()=>bdStart(true));
+  $('#bdNo').addEventListener('click',()=>{bd.later=true;bdClose();});
+  $('#bdOther').addEventListener('click',()=>{bdClose();showTab('jeux');});
+}
+function bdClose(){bd.open=false;bd.go=null;if(bd.el)bd.el.hidden=true;}
+function bdMsg(t){const m=$('#bdMsg');if(m){m.textContent=t;m.hidden=!t;}}
+/* un coup de pad pendant que le bandeau est ouvert : caisse claire = go, crash/ride/splash = fermer */
+function bdPad(e){
+  const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return false;
+  const id=GM_DRUM[nt];if(!id)return true;
+  if(id==='tchak')bdStart(false);
+  else if(id==='psch'||id==='pchi'||id==='ding'){bd.later=true;bdClose();}
+  else bdMsg('C\'est la caisse claire qui lance la partie (la crash ferme).');
+  return true;
+}
+function bdStart(clicked){
+  /* le son ne peut démarrer qu'après un premier geste sur la page (règle des navigateurs ; une appli installée sur ordinateur en est dispensée) */
+  const act=clicked||!navigator.userActivation||navigator.userActivation.hasBeenActive;
+  if(!act){bdMsg('Ton navigateur attend un premier clic ou une touche sur la page avant de jouer du son : clique une fois n\'importe où, puis refrappe la caisse claire.');return;}
+  ensureAudio();if(ctx&&ctx.state==='suspended')ctx.resume().catch(()=>{});
+  if(!gm.midi){gm.midi=true;mn.midi=true;midiBind();midiMark();}
+  const p=bd.p;bdClose();
+  if(p&&p.go)p.go();
+}
+/* après une partie réussie à l'écran : le même chant, sur la batterie (on garde le niveau de notes et le tempo) */
+async function bdReplay(title){
+  if(!gm.midi&&navigator.requestMIDIAccess){await midiAll(()=>{});}
+  if(['rebonds','orbite'].includes(gm.game)){gm.game='couloirs';gmSave();}
+  bd.later=false;
+  bdOffer('rejouer',{title:title||'ce chant',txt:'Le même chant, cette fois sur ta vraie batterie : le coach comparera les deux.',go:()=>gmLaunch(null)});
+}
+/* à l'ouverture : si la batterie a déjà été autorisée sur cet appareil, on la relie sans rien demander */
+function bdBoot(){
+  if(midiAcc||!navigator.requestMIDIAccess)return;
+  let seen=false;try{seen=!!localStorage.getItem(BD_SEEN);}catch(e){}
+  if(!seen)return;
+  const go=()=>navigator.requestMIDIAccess({sysex:false}).then(a=>{if(midiAcc)return;midiAcc=a;midiAcc.onstatechange=()=>midiBind();midiBind();}).catch(()=>{});
+  if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:'midi'}).then(p=>{if(p.state==='granted')go();}).catch(()=>{});
+}
+setTimeout(bdBoot,1200);
 $('#gmImp').addEventListener('click',()=>$('#gmFile').click());
 $('#gmChQ').addEventListener('input',()=>gmRender());
 $('#gmChPerso').addEventListener('click',()=>{gm.chPerso=!gm.chPerso;gmRender();});
@@ -5145,7 +5281,7 @@ function gmStart(song,buffer,opt={}){
   if(gm.watch)ns.forEach(n=>{if(!n.done)n.light=true;});
   gm.until=gm.watch&&opt.until||null;
   gm.thinOn=false;gm.thinR=[];gm.missRun=0;gm.ambiAt=-99;gm.mix=1;gm.mixR=[];gm.cut=0;gm.cutAt=-99;gm.cutR=[];gmPlLiveRender();
-  gm.coach=null;gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};gm.acN=0;gm.acDone=0;
+  gm.coach=null;gm.srcN={all:0,bat:0};gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};gm.acN=0;gm.acDone=0;
   if(ck)Object.assign(gm.sc,ck.sc,{streak:0,offs:(ck.sc.offs||[]).slice()});
   gm.sx=0;gm.vx=0;gm.sx2=0;gm.vx2=0;gm.tA=-9;gm.tB=-9;gmSides.clear();gm.tilt0=null;gm.tiltSeen=false;gm.fallAt=null;
   gmGaugeSet(1);gm.flash=new Array(c.nLanes).fill(-9);gm.bursts=[];gm.pops=[];gm.ended=false;gm.taps=[];gm.drop=null;gm.lastDrop=0;
@@ -5554,6 +5690,7 @@ function gmHit(lane,at,withSound,pad){
   gm.flash[lane]=gmNow();
   /* l'Esprit joue : on peut taper avec lui, rien ne compte */
   if(gm.watch){if(withSound)voice((GM_LANES[gm.game][lane]||{ids:[]}).ids[0]||'tss',ctx.currentTime,0.6);return;}
+  if(gm.srcN){gm.srcN.all++;if((pad&&pad.src)||gm.micSrc)gm.srcN.bat++;}
   const win=gmWin();let best=null,bd=1e9,autoNear=false;
   for(const n of gm.chart.notes){
     if(n.t-at>win)break;
@@ -5742,8 +5879,9 @@ function gmMicHit(at){
     if(n.done||n.light||n.auto||Math.abs(at-n.t)>win)continue;
     if(!best||Math.abs(at-n.t)<Math.abs(at-best.t))best=n;
   }
-  gm.micN=(gm.micN||0)+1;
+  gm.micN=(gm.micN||0)+1;gm.micSrc=true;
   if(best)gmHit(best.lane,at,false);else gmHit(gm.chart.nLanes>>1,at,false);
+  gm.micSrc=false;
 }
 function gmMidi(e){
   const [st,note,vel]=e.data;
@@ -5753,10 +5891,10 @@ function gmMidi(e){
   if(note===44&&!gm.hh.length)return;
   let t=ctx.currentTime;
   try{const o=ctx.getOutputTimestamp&&ctx.getOutputTimestamp();if(o&&o.performanceTime)t=o.contextTime+(e.timeStamp-o.performanceTime)/1000;else t=ctx.currentTime-(performance.now()-e.timeStamp)/1000;}catch(err){}
-  if(gm.hh.length&&(id==='tss'||id==='tchaa')){const a=gmToGame(t-midiLatency());if(gm.on&&!gm.ended&&!gm.paused&&!gm.watch)rjRec(a,id,vel/127);gmHHHit(a);return;}
+  if(gm.hh.length&&(id==='tss'||id==='tchaa')){const a=gmToGame(t-midiLatency());if(gm.on&&!gm.ended&&!gm.paused&&!gm.watch){rjRec(a,id,vel/127);if(gm.srcN){gm.srcN.all++;gm.srcN.bat++;}}gmHHHit(a);return;}
   const lanes=GM_LANES[gm.game];let lane=lanes.findIndex(l=>l.ids.includes(id));
   if(lane<0)lane=lanes.length-1; /* Rebonds : tout ce qui n'est pas la grosse caisse va à droite */
-  gmHit(lane,gmToGame(t-midiLatency()),false,{id,v:Math.max(0.15,vel/127)});
+  gmHit(lane,gmToGame(t-midiLatency()),false,{id,v:Math.max(0.15,vel/127),src:'midi'});
 }
 /* Pendant la partie : si l'horloge du son ne bouge plus (téléphone qui coupe le son), on la relance ;
    si elle reste figée, on arrête proprement et on recrée le son, au lieu d'un écran qui ne bouge plus. */
@@ -6614,15 +6752,26 @@ function gmPlLiveRender(){
 }
 /* Mon coach, branché sur la partie qui vient de finir (voir gmCoach) : les parties d'avant sur le même chant,
    même jeu, même niveau. Gardé dans gm.coach pour le casque. */
-function gmCoachNow(key,p){
+/* avec quoi la partie a été jouée : la moitié des coups au moins venus de la batterie (MIDI) ou du micro = vraie batterie */
+function gmSrc(){const s=gm.srcN;if(s&&s.all>=4&&s.bat>=s.all*0.5)return 'batterie';return gm.vr?'vr':'ecran';}
+/* les parties d'avant sur ce chant (même rythme, même niveau de notes, pas au ralenti), rangées par écran / VR / batterie */
+function gmSrcCmp(rh,lvl){
+  const out={};
+  pr.s.forEach(x=>{if(x.g!=='jeux'||x.rh!==rh||x.lvl!==lvl||x.lent||!x.src||typeof x.pct!=='number')return;
+    const o=out[x.src]||(out[x.src]={best:0,last:0,n:0,d:0});o.best=Math.max(o.best,x.pct);o.last=x.pct;o.n++;o.d=x.d||0;});
+  return out;
+}
+function gmCoachNow(key,p,src){
   const c=gm.chart||{},song=gm.song;
-  const prev=pr.s.filter(x=>x.g==='jeux'&&x.k===key).slice(-20);
+  /* les progrès se mesurent avec le même outil : une partie au doigt ne se compare pas à une partie sur la batterie */
+  const prev=pr.s.filter(x=>x.g==='jeux'&&x.k===key&&(!src||!x.src||x.src===src)).slice(-20);
   const loopable=!!(song&&!gm.vr&&c.kind!=='echo'&&c.kind!=='loop'&&(song.notes||[]).length);
-  gm.coach=gmCoach({notes:c.notes,bars:c.kind==='echo'?null:c.bars,pct:p,bpm:Math.round(gm.curBpm),extra:gm.sc.extra,prev,loopable});
+  const cmp=c.kind==='echo'||gm.seeks?{}:gmSrcCmp(gm.rh,gm.lvl);
+  gm.coach=gmCoach({notes:c.notes,bars:c.kind==='echo'?null:c.bars,pct:p,bpm:Math.round(gm.curBpm),extra:gm.sc.extra,prev,loopable,src,cmp});
   return gm.coach;
 }
-const CO_ICON={bien:'👍',travail:'🎯',progres:'📈',ensuite:'➡️',info:'ℹ️'};
-const CO_LABEL={bien:'Réussi',travail:'À travailler',progres:'Tes progrès',ensuite:'Ensuite',info:''};
+const CO_ICON={bien:'👍',travail:'🎯',progres:'📈',batt:'🥁',ensuite:'➡️',info:'ℹ️'};
+const CO_LABEL={bien:'Réussi',travail:'À travailler',progres:'Tes progrès',batt:'Vraie batterie',ensuite:'Ensuite',info:''};
 function gmCoachHtml(co){
   return '<div class="gm-coach" id="gmCoach"><p class="pr-k">Mon coach</p><ul>'+co.lines.map(l=>'<li class="co-'+l.k+'"><span aria-hidden="true">'+CO_ICON[l.k]+'</span><span>'+
     (CO_LABEL[l.k]?"<b>"+CO_LABEL[l.k]+" :</b> "+plsEsc(l.t.charAt(0).toLowerCase()+l.t.slice(1)):plsEsc(l.t))+'</span></li>').join('')+'</ul>'+
@@ -6643,8 +6792,9 @@ function gmFinish(fell){
   if(!fell)gmCkDrop(ckKey);
   const ck=fell?gmCkGet(ckKey):null;
   const before=gmBest(key);
-  const co=gmCoachNow(key,p);
-  const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined,wk:co.wk||undefined});
+  const src=gmSrc();
+  const co=gmCoachNow(key,p,src);
+  const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined,wk:co.wk||undefined,src,vr:gm.vr&&src==='batterie'?1:undefined});
   prToast(rec.up);
   const raceH=gmRecEnd(fell,n);gmRecShow(0);
   if(!pc.active)ssDone('jeux');
@@ -6671,7 +6821,8 @@ function gmFinish(fell){
     (fell?(gm.game==='rebonds'?'La balle est tombée : ':'')+'la jauge d\'erreurs est vide. ':'')+sc.perfect+' parfaits, '+sc.good+' bien, '+sc.approx+' approximatifs, '+sc.miss+' ratés, '+sc.extra+' en trop. Meilleure série : '+sc.best+'.'+
     (offs.length>=8?' '+gmTiming(offs)+'.':'')+gmLaneTip(sc)+
     (slowed?' Ralenti jusqu\'à '+Math.round(gm.minRate*100)+' % : record à part.':'')+(gm.hhSc&&gm.hhSc.n?' Charley : '+Math.round(100*gm.hhSc.ok/(gm.hhSc.n+gm.hhSc.x))+' % de coups justes.':'')+(gm.ckFrom?' Partie reprise à la '+gm.ckFrom+'.':'')+lvMsg+'</p></div>';
-  h+='<div class="row pr-btns">'+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(plP?'<button type="button" class="btn ghost" id="gmResPrev">Chant précédent : '+plsEsc(plsTitle(plP))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button>'+(rjOk()?'<button type="button" class="btn ghost" id="gmResEar">🎧 Réécouter ma partie</button>':'')+'</div>';
+  const toBatt=!fell&&p>=60&&src!=='batterie'&&!gm.vr&&gm.game!=='ecoute'&&bdCan();
+  h+='<div class="row pr-btns">'+(toBatt?'<button type="button" class="btn" id="gmResBatt">🥁 Rejouer sur ma vraie batterie</button>':'')+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(plP?'<button type="button" class="btn ghost" id="gmResPrev">Chant précédent : '+plsEsc(plsTitle(plP))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button>'+(rjOk()?'<button type="button" class="btn ghost" id="gmResEar">🎧 Réécouter ma partie</button>':'')+'</div>';
   const fixMs=offs.length>=8&&Math.abs(med)>=30&&Math.abs(med)<=200?Math.round(med/5)*5:0;
   if(fixMs)h=h.replace('<div class="row pr-btns">','<div class="row pr-btns"><button type="button" class="btn" id="gmResFix">Corriger le décalage ('+(fixMs<0?'−':'+')+Math.abs(fixMs)+' ms)</button>');
   sheetOpen(h);
@@ -6681,6 +6832,7 @@ function gmFinish(fell){
   if(!fell&&stars>=2)gmCheer(stars>=3?2:1);
   if(!fell&&n)serAdd(5+5*stars);
   if(ck)$('#gmResCk').addEventListener('click',()=>{sheetClose();gmLaunch(ck);});
+  if(toBatt){const t=gm.song?gm.song.title:gmRhLabel(gm.rh)||'Mon rythme';$('#gmResBatt').addEventListener('click',()=>{sheetClose();bdReplay(t);});}
   if(co.loop&&$('#gmCoLoop'))$('#gmCoLoop').addEventListener('click',()=>{sheetClose();gmCoachLoop(co.loop);});
   $('#gmResGo').addEventListener('click',()=>{sheetClose();gmSetBpm(next);$('#gmGo').click();});
   $('#gmResBack').addEventListener('click',sheetClose);
