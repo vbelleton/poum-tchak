@@ -10150,12 +10150,15 @@ function ssRender(){
   $('#ssCardT').textContent=ss.fin?'Séance du jour terminée ✓':started?'Continuer ma séance':'Ta séance du jour';
   $('#ssCardS').textContent=ss.fin?(B?'Meilleure séance du jour : '+B.n+'/'+B.of+' étapes. ':'')+'Reviens demain pour la suite, ou refais une séance.':started?(B?'Meilleure du jour : '+B.n+'/'+B.of+' étapes, elle reste gardée. ':'')+'Étape '+(ss.i+1)+' sur '+ss.keys.length+' : '+SS[ss.keys[ss.i]].t:keys.length+' étapes, environ '+ss.dur+' minutes : '+keys.map(x=>SS[x].t.toLowerCase()).join(', ')+'.';
   $('#ssCardGo').textContent=ss.fin?'Refaire une séance':started?'Continuer ›':'Commencer la séance';
-  {const ps=$('#acPlayS'),ct=$('#acContT');if(ps)ps.textContent=ss.fin?(ct&&ct.textContent?'Ma leçon : '+ct.textContent:'Refaire une séance'):started?'Continuer ma séance du jour':'Ta séance du jour, quelques minutes';}
+  {const a=$('#acSeance');if(a)a.textContent=ss.fin?'Séance du jour faite ✓ · en refaire une ›':started?'Ou continuer ma séance du jour ('+(ss.i+1)+'/'+ss.keys.length+') ›':'Ou ma séance du jour, '+ss.dur+' min ›';}
+  if(typeof acHero==='function')acHero();
 }
 $('#ssCardDur').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.dur=+b.dataset.d;ssSave();ssRender();});
 $('#ssCardGo').addEventListener('click',()=>{if(ss.fin){ss.fin=false;ss.keys=null;}ssStart();});
-/* Accueil : « Jouer maintenant » continue la séance du jour, ou la leçon si la séance est finie */
-$('#acPlay').addEventListener('click',()=>{if(ss.fin&&!$('#acCont').hidden)$('#acCont').click();else $('#ssCardGo').click();});
+/* Accueil : le gros bouton lance tout de suite un passage d'un chant (voir acPick) ; la séance du jour reste à côté */
+$('#acPlay').addEventListener('click',()=>{const h=acPick();if(h){dmGo(h.id);return;}if(ss.fin&&!$('#acCont').hidden)$('#acCont').click();else $('#ssCardGo').click();});
+$('#acSeance').addEventListener('click',()=>$('#ssCardGo').click());
+$('#acImport').addEventListener('click',()=>{$('#g-jeux').click();setTimeout(()=>{const b=$('#gmQImp')||$('#gmImp');if(b)b.click();},60);});
 $('#acDoorLearn').addEventListener('click',()=>$('#g-parcours').click());
 $('#acDoorSongs').addEventListener('click',()=>{$('#g-jeux').click();const m=$('#gmMine');if(m){m.open=true;setTimeout(()=>m.scrollIntoView({behavior:'smooth',block:'center'}),60);}});
 $('#acDoorEx').addEventListener('click',()=>{const a=$('#acAll');a.open=true;const h=a.querySelector('.ac-more');if(h)setTimeout(()=>h.scrollIntoView({behavior:'smooth',block:'start'}),60);});
@@ -10249,6 +10252,8 @@ function dmRow(x,reg){
 function dmRender(){
   const card=$('#dmCard');if(!card||!dmOk)return;
   const songs=dmSongs(),by=id=>songs.find(x=>x.id===id);
+  /* rien d'importé : la carte n'aurait qu'un conseil ; le lien « Importer mes chants du culte » sous le gros bouton suffit */
+  card.hidden=!songs.some(x=>!x.free);
   const sel=$('#dmPl'),p=dmPlaylist();sel.textContent='';
   sel.appendChild(new Option(p?'Pas de culte prévu':'Je joue au prochain culte…',''));
   gmPls.forEach(q=>sel.appendChild(new Option(q.name,q.id)));
@@ -10268,6 +10273,41 @@ function dmRender(){
     s.appendChild(new Option('☆ Ajouter un chant qui revient souvent…',''));rest.forEach(x=>s.appendChild(new Option(x.title,x.id)));
     s.addEventListener('change',()=>{if(!s.value)return;if(!dm.reg)dm.reg=dmRegular();dm.reg.push(s.value);dmSave();dmRender();});
     li.appendChild(s);L.appendChild(li);}
+  acHero();
+}
+/* ---------- Accueil : une seule proposition, jouer tout de suite ----------
+   Ce qui motive, ce sont les chants du culte : le gros bouton lance directement le passage le plus utile.
+   Ordre : chants du prochain culte, chants réguliers, mes autres chants importés, puis un chant libre
+   (rien à importer). Dans chaque groupe : d'abord un chant déjà joué qui a un passage faible (lancé en boucle),
+   le plus faible en premier ; sinon un chant jamais joué (en entier). Si tout est prêt : le culte joué il y a le plus longtemps. */
+function acPick(){
+  const songs=dmSongs();if(!songs.length)return null;
+  const by=id=>songs.find(x=>x.id===id),next=dmNext().filter(dmHas),reg=dmRegular().filter(id=>!next.includes(id));
+  const mine=songs.filter(x=>!x.free&&!next.includes(x.id)&&!reg.includes(x.id)).map(x=>x.id);
+  const day=Math.floor(Date.now()/864e5),fr=FREE_SONGS.map(x=>x.id),off=fr.length?day%fr.length:0;
+  const free=fr.slice(off).concat(fr.slice(0,off));
+  const p=dmPlaylist(),G=[[next,'Pour le culte'+(p?' · '+p.name:'')],[reg,'Un chant qui revient au culte'],[mine,'Un de mes chants'],[free,'Un chant libre, prêt à jouer']];
+  for(const [ids,k] of G){
+    const L=ids.map(id=>({id,st:dmStat(id)})).filter(x=>!x.st.ready);
+    const w=L.filter(x=>x.st.a!=null&&x.st.played).sort((a,b)=>a.st.pct-b.st.pct)[0]||L.find(x=>!x.st.played)||L[0];
+    if(w)return {id:w.id,st:w.st,k,song:by(w.id)};
+  }
+  const cu=next.concat(reg);
+  if(cu.length){const id=cu.slice().sort((a,b)=>((dm.s[a]||{}).d||0)-((dm.s[b]||{}).d||0))[0];return {id,st:dmStat(id),k:'Tous tes chants du culte sont prêts',song:by(id)};}
+  return null;
+}
+function acHero(){
+  if(!$('#acPlayT')||!dmOk)return;
+  const h=acPick(),bar=$('#acPlayBar');
+  $('#acImport').hidden=dmSongs().some(x=>!x.free);
+  if(!h||!h.song){$('#acPlayK').textContent='';$('#acPlayT').textContent='Jouer maintenant';bar.hidden=true;return;}
+  const st=h.st,t=h.song.free?h.song.free.title:h.song.title;
+  $('#acPlayK').textContent=h.k;
+  $('#acPlayT').textContent=t;
+  $('#acPlayS').textContent=st.ready?'Prêt ✓ · le rejouer en entier':st.a!=null&&st.played?(st.a===st.z?'Mesure '+(st.a+1):'Mesures '+(st.a+1)+' à '+(st.z+1))+' en boucle · prêt à '+st.pct+'\u00a0%':
+    h.song.free?'Une minute de vraie musique, tout de suite':'Pas encore joué : en entier, à ton rythme';
+  bar.hidden=!st.played;bar.firstElementChild.style.width=st.pct+'%';
+  $('#acPlay').setAttribute('aria-label','Jouer '+t+'. '+$('#acPlayS').textContent);
 }
 $('#dmPl').addEventListener('change',e=>{dm.pl=e.target.value||null;dmSave();dmRender();});
 dmOk=true;dmRender();
