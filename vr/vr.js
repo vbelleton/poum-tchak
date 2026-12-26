@@ -87,7 +87,11 @@ function savePerso(){
   try{localStorage.setItem(PERSO_KEY,JSON.stringify(o));}catch(e){}
 }
 const STYLES={pads:'Pads',noir:'Noir',rouge:'Rouge',bleu:'Bleu',bois:'Bois'};
-const FINISH={noir:0x1B1C21,rouge:0x9A1E26,bleu:0x1F4596,bois:0x8F5D2C};
+/* les batteries gagnées avec les récompenses (téléphone : Mes récompenses), en plus des cinq de base */
+const STYLES_X={violet:'Violet',nacre:'Nacre',arcenciel:'Arc-en-ciel',or:'Or'};
+function stylesNow(){let g={};try{g=JSON.parse(localStorage.getItem('poumtchak.recompenses')||'{}').got||{};}catch(e){}
+  const o={...STYLES};for(const k in STYLES_X)if(g['vr-'+k])o[k]=STYLES_X[k];return o;}
+const FINISH={noir:0x1B1C21,rouge:0x9A1E26,bleu:0x1F4596,bois:0x8F5D2C,violet:0x5B3DF5,nacre:0xEDE6DA,or:0xC9A23A,arcenciel:0xFFFFFF};
 const CYMBALS=new Set(['tss','psch','ding','pchi']);
 const L_KEY='poumtchak.vr.disposition',ST_KEY='poumtchak.vr.style';
 function loadPick(key,set,def){try{const v=localStorage.getItem(key);if(set[v])return v;}catch(e){}return def;}
@@ -112,12 +116,15 @@ function applyLayout(){
   }
 }
 function applyStyle(){
-  const ac=S.style!=='pads',fin=FINISH[S.style]||0;
-  S.shellMat.color.set(fin);
+  const ac=S.style!=='pads',fin=FINISH[S.style]||0,rb=S.style==='arcenciel',shiny=S.style==='or'||S.style==='nacre';
+  S.shellMat.color.set(fin);S.shellMat.metalness=S.style==='or'?0.85:S.style==='nacre'?0.35:0.2;S.shellMat.roughness=shiny?0.22:0.35;S.shellMat.needsUpdate=true;
   for(const p of S.pads){
     const id=p.P.id,m=p.padMat;
-    if(p.shell)p.shell.visible=ac;
-    if(p.P.kick)m.color.set(ac?fin:0x1D232E);
+    if(p.shell){p.shell.visible=ac;
+      /* arc-en-ciel : chaque fût prend la couleur de son couloir */
+      if(rb){if(!p.rbMat)p.rbMat=new THREE.MeshStandardMaterial({color:p.color,roughness:0.3,metalness:0.3,side:THREE.DoubleSide});p.shell.material=p.rbMat;}
+      else p.shell.material=S.shellMat;}
+    if(p.P.kick)m.color.set(ac?(rb?p.color:fin):0x1D232E);
     else if(CYMBALS.has(id)){m.color.set(ac?0xC9A23A:0x1D232E);m.metalness=ac?0.8:0;m.roughness=ac?0.3:0.6;}
     else m.color.set(ac?0xE9E5DA:0x1D232E);
     m.needsUpdate=true;
@@ -607,7 +614,7 @@ function setLayout(v){
   applyLayout();replace();
 }
 function setStyle(v){
-  if(!STYLES[v])return;
+  if(!stylesNow()[v])return;
   S.style=v;try{localStorage.setItem(ST_KEY,v);}catch(e){}
   applyStyle();
 }
@@ -779,6 +786,8 @@ let AR_OK=false;
 try{if(typeof navigator!=='undefined'&&navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported('immersive-ar').then(v=>{AR_OK=!!v;},()=>{});}catch(e){}
 export function supported(){return !!(navigator.xr&&navigator.xr.isSessionSupported);}
 export function active(){return !!S;}
+/* un message de l'appli (une récompense gagnée…) */
+export function notice(t){if(S)S.msg=t;}
 
 /* Entrer en VR. En aperçu (sans casque), la scène s'affiche sur l'écran, vue de la place du batteur :
    on y joue au clavier ou à la souris, et les tests y simulent des coups de baguette. */
@@ -804,7 +813,7 @@ export async function enter(api,{preview=false,autostart=null}={}){
   const camera=new THREE.PerspectiveCamera(70,1,0.03,40);
   S={api,renderer,scene,camera,session,preview,kit:new THREE.Group(),sticks:[],srcs:[],pads:[],notes:new Map(),
      pool:[],ticks:[],rings:[],pops:[],placed:false,padH:0.78,floorY:0,lastT:0,wasOn:false,result:null,msg:'',
-     busy:false,active:new Set(),checked:new Set(),tilt:loadTilt(),hOff:loadHeight(),dOff:loadDist(),sOff:loadNum(SIDE_KEY,3),yOff:loadNum(YAW_KEY,Math.PI),pitch:loadPitch(),roll:loadRoll(),layout:loadPick(L_KEY,LAYOUTS,'standard'),decor:loadPick(DC_KEY,DECORS,'chapelle'),handVis:loadPick(HV_KEY,HANDVIS,'non'),ghostMode:loadGhostMode(),lanes:loadPick(LANES_KEY,LANES,'tous'),wave:loadPick(WAVE_KEY,WAVES,'normale'),ahead:loadPick(AHEAD_KEY,AHEADS,'normale'),depart:loadPick(DEPART_KEY,DEPARTS,'point'),ghostOn:loadGhostMode()!=='non',ghostKick:(()=>{try{return localStorage.getItem(GHOST_KEY+'kick')!=='non';}catch(e){return true;}})(),style:loadPick(ST_KEY,STYLES,'pads'),sub:false,head:null,jeux:jeuxOpt(),cal:loadPick(CAL_KEY,CALS,'mains'),fit:null,recalAt:0,paused:false,mini:false,focus:'play',btnPrev:new Map(),simQueue:[],keyH:null,ptrH:null,resizeH:null,canvas:renderer.domElement};
+     busy:false,active:new Set(),checked:new Set(),tilt:loadTilt(),hOff:loadHeight(),dOff:loadDist(),sOff:loadNum(SIDE_KEY,3),yOff:loadNum(YAW_KEY,Math.PI),pitch:loadPitch(),roll:loadRoll(),layout:loadPick(L_KEY,LAYOUTS,'standard'),decor:loadPick(DC_KEY,DECORS,'chapelle'),handVis:loadPick(HV_KEY,HANDVIS,'non'),ghostMode:loadGhostMode(),lanes:loadPick(LANES_KEY,LANES,'tous'),wave:loadPick(WAVE_KEY,WAVES,'normale'),ahead:loadPick(AHEAD_KEY,AHEADS,'normale'),depart:loadPick(DEPART_KEY,DEPARTS,'point'),ghostOn:loadGhostMode()!=='non',ghostKick:(()=>{try{return localStorage.getItem(GHOST_KEY+'kick')!=='non';}catch(e){return true;}})(),style:loadPick(ST_KEY,stylesNow(),'pads'),sub:false,head:null,jeux:jeuxOpt(),cal:loadPick(CAL_KEY,CALS,'mains'),fit:null,recalAt:0,paused:false,mini:false,focus:'play',btnPrev:new Map(),simQueue:[],keyH:null,ptrH:null,resizeH:null,canvas:renderer.domElement};
   S.ar=ar;S.vraie=loadVraie();if(realOn()){S.anchor=S.vraie.A||null;S.anchorAsk=true;}
   scene.add(S.kit);
   buildWorld();buildGhost();buildDecors();applyLayout();applyStyle();applyDecor();if(S.ar)applyAR();
@@ -2234,6 +2243,12 @@ function menuItems(mode){
   const H=6.6;
   const row=(y,lab)=>it.push({t:'lab',x:5,y,w:24,h:H,txt:lab});
   const seg=(y,key,opts,val)=>{const ks=Object.keys(opts),w=(MW-35)/ks.length;ks.forEach((k,j)=>it.push({id:key+':'+k,x:30+j*w,y,w:w-1.5,h:H,txt:opts[k],on:k===val}));};
+  /* plus de 6 choix (sons et styles gagnés) : ‹ précédent · le choix · suivant › */
+  const segN=(y,key,opts,val)=>{const ks=Object.keys(opts);if(ks.length<=6){seg(y,key,opts,val);return;}
+    const i=Math.max(0,ks.indexOf(val)),n=ks.length,w=MW-35;
+    it.push({id:key+':'+ks[(i+n-1)%n],x:30,y,w:12,h:H,txt:'‹'});
+    it.push({id:key+':'+ks[i],x:43,y,w:w-27,h:H,txt:opts[ks[i]]+'  ('+(i+1)+'/'+n+')',on:true});
+    it.push({id:key+':'+ks[(i+1)%n],x:30+w-12,y,w:12,h:H,txt:'›'});};
   const pm=(y,x,w,key,val)=>{it.push({id:key+'-',x,y,w:9,h:H,txt:'−'});it.push({t:'val',x:x+9.5,y,w:w-19,h:H,txt:val});it.push({id:key+'+',x:x+w-9,y,w:9,h:H,txt:'+'});};
   if(mode==='mains'){
     const m=api.mainsOpts(),N={1:'1',2:'2',3:'3',4:'4'};
@@ -2376,8 +2391,8 @@ function menuItems(mode){
     return it;
   }
   if(mode==='kit'){
-    row(19,'Sons');seg(19,'sound',o.sounds,o.sound);
-    row(26.5,'Style');seg(26.5,'style',STYLES,S.style);
+    row(19,'Sons');segN(19,'sound',o.sounds,o.sound);
+    row(26.5,'Style');segN(26.5,'style',stylesNow(),S.style);
     row(34,'Disposition');{const L={...LAYOUTS};if(!loadPerso())delete L.perso;seg(34,'lay',L,S.layout);}
     row(41.5,'Baguettes');pm(41.5,30,MW-35,'tilt','angle '+Math.round(S.tilt*180/Math.PI)+'°');
     row(49,'Placer');
