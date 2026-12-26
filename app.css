@@ -1625,3 +1625,13 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 body.mn-live #p-mains .mn-eu{display:none}
 @media (max-height:980px){body.mn-live .mn-time{display:none}}
 body.mn-live #p-mains{padding-bottom:12px}
+/* Volume général : un curseur (menu Son, Réglages, pendant la partie) */
+.vol{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700}
+.vol input{flex:1;min-width:120px;accent-color:var(--acc)}
+.ph-pop .vol{flex-direction:column;align-items:stretch;gap:4px;padding:8px 8px 4px;border-top:1px solid var(--line);margin-top:4px}
+.rg-vol{max-width:420px;margin:4px 0 10px}
+.gm-volpop{position:absolute;z-index:2;left:12px;top:calc(56px + env(safe-area-inset-top,0px));background:#151A23;border:1px solid #39414F;border-radius:14px;padding:10px 14px;color:#EEF1F6;width:min(300px,calc(100% - 24px))}
+.gm-volpop[hidden]{display:none}
+.gm-pause-in .vol{color:#EEF1F6;justify-content:center}
+.fs-dym{margin:6px 0 4px;font-size:15px}
+.fs-dym button{appearance:none;border:0;background:none;color:var(--acc);font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:0 2px}

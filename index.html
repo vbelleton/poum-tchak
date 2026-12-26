@@ -63,7 +63,7 @@
   <div class="ph-brand"><b class="ph-logo">Poum Tchak</b><h2 class="ph-t" id="pgT" tabindex="-1">Accueil</h2></div>
   <div class="ph-snd">
     <button type="button" class="ph-q ph-sb" id="sndBtn" aria-label="Son : Batterie" aria-haspopup="true" aria-expanded="false" aria-controls="sndPop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg><span id="sndBtnT">Batterie</span></button>
-    <div class="ph-pop" id="sndPop" role="group" aria-label="Son de la batterie" hidden><button type="button" data-v="synth">Synthé</button><button type="button" data-v="kit">Batterie</button><button type="button" data-v="rock">Rock</button><button type="button" data-v="jazz">Jazz</button><button type="button" data-v="electro">Électro</button></div>
+    <div class="ph-pop" id="sndPop" role="group" aria-label="Son de la batterie" hidden><button type="button" data-v="synth">Synthé</button><button type="button" data-v="kit">Batterie</button><button type="button" data-v="rock">Rock</button><button type="button" data-v="jazz">Jazz</button><button type="button" data-v="electro">Électro</button><label class="vol"><span>Volume</span><input type="range" min="0" max="100" step="5" data-vol id="volPop" aria-label="Volume général"></label></div>
   </div>
   <button type="button" class="ph-q grp-q" id="g-cherche" aria-haspopup="dialog" aria-label="Chercher"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg></button>
 </div>
@@ -93,6 +93,7 @@
     </div>
     <p class="hint fs-tip" id="fsTip">Écris ce que tu veux faire, avec tes mots. Touche un résultat : l'appli t'y emmène et le montre en couleur.</p>
     <div class="fs-ex" id="fsEx" role="group" aria-label="Exemples"></div>
+    <p class="fs-dym" id="fsDym" hidden></p>
     <ul class="fs-res" id="fsRes" aria-live="polite"></ul>
   </div>
 </div>
@@ -654,6 +655,9 @@
     <div class="seg" id="rgSound" role="group" aria-label="Son de la batterie">
       <button type="button" data-v="synth">Synthé</button><button type="button" data-v="kit">Batterie</button><button type="button" data-v="rock">Rock</button><button type="button" data-v="jazz">Jazz</button><button type="button" data-v="electro">Électro</button>
     </div>
+    <h3 class="rg-h" id="rgVolH">Volume général</h3>
+    <p class="hint">Le son de toute l'appli : batterie, clic et chants. Aussi dans le menu Son en haut, et pendant une partie (bouton 🔊 ou pause).</p>
+    <label class="vol rg-vol"><span>Volume</span><input type="range" min="0" max="100" step="5" data-vol id="rgVol" aria-label="Volume général"></label>
     <h3 class="rg-h" id="rgWordsH">Écrit sur les pads</h3>
     <p class="hint">Sur les pads du haut et sur les notes des jeux : les onomatopées (poum, tchak…) ou les vrais noms des fûts (grosse caisse, caisse claire…).</p>
     <div class="seg" id="rgWords" role="group" aria-labelledby="rgWordsH"><button type="button" data-v="oui">Onomatopées</button><button type="button" data-v="noms">Noms des fûts</button><button type="button" data-v="non">Rien</button></div>
@@ -674,14 +678,21 @@
       <div class="cb-line"><span>tôt</span><div class="cb-g" id="rtG"><i class="mid"></i></div><span>tard</span></div>
       <p class="hint" id="rtRes" role="status" aria-live="polite"></p>
     </div>
+    <h3 class="rg-h">Mode simple</h3>
+    <p class="hint">Cache ce qui sert moins : il reste Jouer, Apprendre pas à pas (le parcours) et les Réglages. Tu peux le couper à tout moment.</p>
+    <div class="row"><button type="button" class="tog" id="rgSimple" aria-pressed="false">Mode simple</button></div>
+    <h3 class="rg-h">Message de bienvenue</h3>
+    <div class="row"><button type="button" class="btn ghost" id="rgHello">Le revoir sur l'accueil</button></div>
+    <h3 class="rg-h" id="rgResetH">Revenir aux valeurs par défaut</h3>
+    <p class="hint">Remet le son, le volume, le retard du son, les options des jeux et de Mains, et les plis comme au premier jour. Ta progression, tes chants, tes exercices et tes playlists ne bougent pas.</p>
+    <div class="row"><button type="button" class="btn ghost" id="rgReset">Revenir aux valeurs par défaut</button></div>
+    <p class="hint" id="rgResetMsg" role="status" aria-live="polite"></p>
+    <details class="ac-all rg-adv" id="rgAdv"><summary><span>Réglages techniques<small>Batterie sur un autre appareil (casque VR), transfert par code, sauvegarde dans un fichier, analyse du culte</small></span></summary>
     <h3 class="rg-h">Batterie branchée sur un autre appareil</h3>
     <p class="hint">Pour le casque VR : le Meta Quest coupe son son quand on y branche la batterie. Branche-la plutôt sur l'ordinateur, ouvre Poum Tchak dans Chrome et appuie sur « Partager ma batterie ». Puis, dans le casque, tape le code affiché et appuie sur « Relier ». Les coups passent par le Wi-Fi de la maison.</p>
     <div class="row"><button type="button" class="tog" id="rlShare" aria-pressed="false">Partager ma batterie</button></div>
     <div class="row"><input id="rlCode" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="Code à 6 chiffres" aria-label="Code du relais" style="width:11em;font-size:1.1em;letter-spacing:.15em"><button type="button" class="tog" id="rlJoin" aria-pressed="false">Relier</button></div>
     <p class="hint" id="rlMsg" role="status" aria-live="polite"></p>
-    <h3 class="rg-h">Mode simple</h3>
-    <p class="hint">Cache ce qui sert moins : il reste Jouer, Apprendre pas à pas (le parcours) et les Réglages. Tu peux le couper à tout moment.</p>
-    <div class="row"><button type="button" class="tog" id="rgSimple" aria-pressed="false">Mode simple</button></div>
     <h3 class="rg-h" id="syH">Mes autres appareils</h3>
     <p class="hint">Retrouve tes chants importés et ta progression sur ton téléphone, ton ordinateur et ton casque. Sur le premier appareil, appuie sur « Afficher un code ». Sur l'autre, tape ce code et appuie sur « Relier ». Chacun reçoit ce qui lui manque, directement d'un appareil à l'autre : rien n'est mis en ligne, et rien n'est effacé (on garde le meilleur des deux).</p>
     <div class="row"><button type="button" class="btn" id="syShow">Afficher un code</button></div>
@@ -697,8 +708,7 @@
     <p class="hint">L'outil d'analyse de l'ordinateur range ses résultats dans le dossier « bilan batterie » de chaque enregistrement. Choisis <b>poum-tchak.json</b> et <b>rapport.md</b> (et, si tu veux tout l'historique, <b>historique.csv</b> du dossier « outil »). Plusieurs fichiers à la fois, c'est possible. L'accueil montre alors ta tendance semaine par semaine, et la séance choisit l'exercice de tempo selon ton point faible.</p>
     <div class="row"><button type="button" class="btn" id="anLoad">Importer mon analyse</button><button type="button" class="btn ghost" id="anDel">La retirer</button><input type="file" id="anFile" accept=".json,.md,.csv,.txt,application/json,text/markdown,text/csv,text/plain" multiple hidden></div>
     <p class="hint" id="anFileMsg" role="status" aria-live="polite"></p>
-    <h3 class="rg-h">Message de bienvenue</h3>
-    <div class="row"><button type="button" class="btn ghost" id="rgHello">Le revoir sur l'accueil</button></div>
+    </details>
   </section>
 
   <footer class="foot">
@@ -821,14 +831,14 @@
 </section>
 
 <section class="gm-play" id="gm" hidden aria-label="Partie en cours">
-  <div class="gm-top"><button type="button" class="gm-x" id="gmQuit" aria-label="Quitter la partie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button type="button" class="gm-x gm-pz" id="gmPauseB" aria-label="Pause (touche P)" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button><button type="button" class="gm-view" id="gmView" hidden>Vue : Partition ›</button><button type="button" class="gm-view" id="gmArr" hidden aria-pressed="false">Arranger</button><button type="button" class="gm-view" id="gmArrReset" hidden>Plan d'origine</button><div class="gm-prog" aria-hidden="true"><i id="gmProg"></i></div><div class="gm-gauge" id="gmGauge" role="meter" aria-label="Jauge d'erreurs : la partie s'arrête quand elle est vide" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="gmGaugeFill"></i></div><div class="gm-hearts" id="gmHearts" aria-hidden="true"><span>❤️</span><span>❤️</span><span>❤️</span></div><div class="gm-score" aria-hidden="true"><span id="gmPts">0</span><small id="gmCombo"></small></div></div>
+  <div class="gm-top"><button type="button" class="gm-x" id="gmQuit" aria-label="Quitter la partie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button type="button" class="gm-x gm-pz" id="gmPauseB" aria-label="Pause (touche P)" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button><button type="button" class="gm-view" id="gmView" hidden>Vue : Partition ›</button><button type="button" class="gm-view" id="gmArr" hidden aria-pressed="false">Arranger</button><button type="button" class="gm-view" id="gmArrReset" hidden>Plan d'origine</button><button type="button" class="gm-x gm-volb" id="gmVolB" aria-label="Volume" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg></button><div class="gm-volpop" id="gmVolPop" hidden><label class="vol"><span>Volume</span><input type="range" min="0" max="100" step="5" data-vol id="volGame" aria-label="Volume général"></label></div><div class="gm-prog" aria-hidden="true"><i id="gmProg"></i></div><div class="gm-gauge" id="gmGauge" role="meter" aria-label="Jauge d'erreurs : la partie s'arrête quand elle est vide" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="gmGaugeFill"></i></div><div class="gm-hearts" id="gmHearts" aria-hidden="true"><span>❤️</span><span>❤️</span><span>❤️</span></div><div class="gm-score" aria-hidden="true"><span id="gmPts">0</span><small id="gmCombo"></small></div></div>
   <p class="gm-name" id="gmName" aria-live="off"></p>
   <div class="gm-ff"><button type="button" class="btn" id="gmFast" aria-pressed="false" hidden>Accélérer ⏩</button><button type="button" class="btn" id="gmSkip" hidden>Passer ⏭</button><button type="button" class="btn" id="gmPlBack" hidden>⏮ Chant précédent</button><button type="button" class="btn" id="gmPlLive" hidden>Chant suivant ⏭</button></div>
   <p class="gm-race" id="gmRace" hidden></p>
   <p class="gm-plpos" id="gmPlTop" hidden></p>
   <div class="gm-ambi" id="gmAmbiFx" aria-hidden="true"><b id="gmAmbiTxt"></b></div>
   <p class="sr" id="gmSay" role="status"></p>
-  <div class="gm-pause" id="gmPauseBox" hidden role="dialog" aria-modal="true" aria-labelledby="gmPauseT"><div class="gm-pause-in"><b id="gmPauseT">Pause</b><p id="gmPauseS">La partie t'attend : rien n'est perdu.</p><button type="button" class="btn" id="gmPzGo">Reprendre</button><button type="button" class="btn ghost" id="gmPauseQuit">Arrêter la partie</button><small>Espace ou P pour reprendre</small></div></div>
+  <div class="gm-pause" id="gmPauseBox" hidden role="dialog" aria-modal="true" aria-labelledby="gmPauseT"><div class="gm-pause-in"><b id="gmPauseT">Pause</b><p id="gmPauseS">La partie t'attend : rien n'est perdu.</p><button type="button" class="btn" id="gmPzGo">Reprendre</button><button type="button" class="btn ghost" id="gmPauseQuit">Arrêter la partie</button><label class="vol"><span>Volume</span><input type="range" min="0" max="100" step="5" data-vol id="volPause" aria-label="Volume général"></label><small>Espace ou P pour reprendre</small></div></div>
   <canvas id="gmKit" class="gm-kit" aria-hidden="true" hidden></canvas>
   <canvas id="gmCv" tabindex="0" role="application" aria-label="Zone de jeu : tape au moment où les notes arrivent"></canvas>
 </section>

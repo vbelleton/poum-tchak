@@ -156,3 +156,121 @@ test('la version est affichée sur l\'accueil et dans Réglages, la même que le
   await rubrique(page, 'Réglages');
   await expect(page.locator('.foot [data-ver]')).toContainText('Version ' + v);
 });
+
+// ---------- Deuxième série de retours ----------
+
+for (const jeu of ['rebonds', 'orbite', 'ecoute']) {
+  test(`titre du chant aussi dans ${jeu}`, async ({ page }) => {
+    await rubrique(page, 'Jeux');
+    await page.locator('#gmPick').evaluate((d) => { d.open = true; });
+    await page.locator('#gmFree').selectOption('chant:libre-1125484');
+    await page.locator(`#gmGames [data-v="${jeu}"]`).click();
+    await page.locator('#gmGo').click();
+    await expect(page.locator('#gmName')).toHaveText('Freeway · Offenbach Project');
+    await expect(page.locator('#gmName')).toBeVisible();
+  });
+}
+
+test('Échap pendant une partie laisse une trace (temps, points), pas un abandon silencieux', async ({ page }) => {
+  await couloirsFreeway(page);
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#gm')).toBeHidden();
+  await expect(page.locator('#gmMsg')).toContainText('arrêtée au bout de');
+  await expect(page.locator('#prToast')).toContainText('Couloirs');
+});
+
+test('Rythme : Espace lance, met en pause et reprend, même avec un bouton qui a le focus', async ({ page }) => {
+  await page.locator('#clic').focus();
+  const clic = await page.locator('#clic').getAttribute('aria-pressed');
+  await page.keyboard.press(' ');
+  await expect(page.locator('#pzB')).toBeVisible();
+  expect(await page.locator('#clic').getAttribute('aria-pressed')).toBe(clic);
+  await page.keyboard.press(' ');
+  await expect(page.locator('#pzB')).toHaveText('Reprendre');
+  await page.keyboard.press(' ');
+  await expect(page.locator('#pzB')).toHaveText('Pause');
+  await page.locator('#play').click();
+});
+
+test('volume général : Réglages, menu Son et pendant la partie, gardé', async ({ page }) => {
+  await rubrique(page, 'Réglages');
+  await page.locator('#rgVol').fill('40');
+  expect(await page.evaluate(() => localStorage.getItem('poumtchak.volume'))).toBe('40');
+  await expect(page.locator('#volPop')).toHaveValue('40');
+  await couloirsFreeway(page);
+  await page.locator('#gmVolB').click();
+  await expect(page.locator('#volGame')).toBeVisible();
+  await expect(page.locator('#volGame')).toHaveValue('40');
+});
+
+test('leçon du Parcours : un rechargement propose de reprendre la leçon, et quitter revient au Parcours', async ({ page }) => {
+  await rubrique(page, 'Accueil');
+  await page.locator('#acAll').evaluate((d) => { d.open = true; });
+  await page.locator('#acCont').click();
+  await expect(page.locator('#pgT')).toHaveText('Mes deux mains');
+  await page.reload();
+  await expect(page.locator('#pcLiveGo')).toBeVisible();
+  await page.locator('#pcLiveGo').click();
+  await expect(page.locator('#pgT')).toHaveText('Mes deux mains');
+  await expect(page.locator('#pcLes')).toBeVisible();
+  await page.locator('#pcLesX').click();
+  await expect(page.locator('#pgT')).toHaveText('Parcours');
+});
+
+test('lancée depuis l\'accueil, une leçon rend la main au Parcours (Retour), et son tempo ne reste pas dans Rythme', async ({ page }) => {
+  const avant = await page.locator('#bpmIn').inputValue();
+  await rubrique(page, 'Accueil');
+  await page.locator('#acAll').evaluate((d) => { d.open = true; });
+  await page.locator('#acCont').click();
+  await expect(page.locator('#pgT')).toHaveText('Mes deux mains');
+  // le bouton Retour de l'en-tête mène au Parcours, pas à l'accueil
+  await page.locator('#pgBack').evaluate((b) => b.click());
+  await expect(page.locator('#pgT')).toHaveText('Parcours');
+  await rubrique(page, 'Rythme');
+  await expect(page.locator('#bpmIn')).toHaveValue(avant);
+});
+
+test('Échap quitte la leçon (fiche d\'étape) et revient au Parcours', async ({ page }) => {
+  await rubrique(page, 'Accueil');
+  await page.locator('#acAll').evaluate((d) => { d.open = true; });
+  await page.locator('#acCont').click();
+  await expect(page.locator('#pcLes')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#pgT')).toHaveText('Parcours');
+  await expect(page.locator('#pcLes')).toBeHidden();
+  await expect(page.locator('#pcBar')).toBeHidden();
+});
+
+test('recherche tolérante : fautes, son des mots, « tu voulais dire »', async ({ page }) => {
+  await page.locator('#g-cherche').click();
+  for (const [q, r] of [['batri electronik', 'Ma batterie électronique'], ['vitese du jeu', 'Vitesse du jeu'], ['sovgarder', 'Sauvegarder'], ['réinitialiser', 'valeurs par défaut']]) {
+    await page.locator('#fsQ').fill(q);
+    await expect(page.locator('#fsRes'), q).toContainText(r);
+  }
+  await page.locator('#fsQ').fill('tenpo');
+  await expect(page.locator('#fsDym')).toContainText('tempo');
+});
+
+test('Réglages : sections techniques repliées, valeurs par défaut sans toucher la progression', async ({ page }) => {
+  await rubrique(page, 'Réglages');
+  await expect(page.locator('#rgAdv')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#syShow')).toBeHidden();
+  await page.evaluate(() => { localStorage.setItem('poumtchak.volume', '30'); localStorage.setItem('poumtchak.parcours', JSON.stringify({ done: { a: 1 } })); });
+  await page.locator('#rgReset').click();
+  await page.locator('#rgReset').click();
+  await page.waitForEvent('load');
+  expect(await page.evaluate(() => localStorage.getItem('poumtchak.volume'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('poumtchak.parcours'))).toContain('"a":1');
+});
+
+test('Rebonds en mode Frapper : deux zones de frappe dessinées', async ({ page }) => {
+  await rubrique(page, 'Jeux');
+  await page.locator('#gmGames [data-v="rebonds"]').click();
+  await page.locator('#gmCtl').getByRole('button', { name: 'Frapper' }).click();
+  await page.locator('#gmGo').click();
+  await page.waitForTimeout(800);
+  // le bas de l'écran n'est plus vide : la zone de gauche a la couleur de poum
+  const px = await page.evaluate(() => { const c = document.querySelector('#gmCv'), x = c.getContext('2d'), d = window.devicePixelRatio || 1; const r = c.getBoundingClientRect(); const p = x.getImageData(Math.round(r.width * 0.25 * d), Math.round(r.height * 0.86 * d) - Math.round(40 * d), 1, 1).data; return p[0] + p[1] + p[2]; });
+  expect(px).toBeGreaterThan(30);
+});
