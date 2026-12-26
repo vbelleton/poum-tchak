@@ -25,7 +25,7 @@ test('aller-retour : séance jouée, texte exact pour Poum, séance du jour reç
   await page.locator('#gmFile').setInputFiles(fichierChant('Mon chant', false, { tags: ['culte-1'] }));
   await expect(page.locator('#lpMsg')).toContainText('1 chant importé');
   await rubrique(page, 'Accueil');
-  await page.locator('#acPlay').click();
+  await page.locator('#dmCard .dm-row').first().click();
   await expect(page.locator('#gm')).toBeVisible({ timeout: 15_000 });
   await page.evaluate(() => window.__defi.fin({ perfect: 15, good: 2, approx: 0, miss: 3, extra: 0, offs: [5, -10, 20, 0, 12, -30, 60, 8, -4, 15] }, 100));
   await expect(page.locator('#mnRes')).toBeVisible();
