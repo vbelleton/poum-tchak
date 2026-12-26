@@ -180,12 +180,17 @@ test.describe('Accueil, référencement et liens', () => {
     }
   });
 
-  test('Jeux : le bouton Jouer et le résumé du choix restent visibles', async ({ page }) => {
+  test('Jeux : le bouton Jouer et le résumé du choix restent visibles', async ({ page }, info) => {
+    // Sur ordinateur, « Ta partie » dépliée : la barre Jouer suit le choix au lieu de le recouvrir ; elle reste visible une fois repliée.
+    const plier = info.project.name === 'ordinateur' ? (o) => page.locator('#gmPick').evaluate((d, v) => { d.open = v; }, o) : async () => {};
     await rubrique(page, 'Jeux');
+    await plier(false);
     await expect(page.locator('#gmGo')).toBeInViewport();
     await expect(page.locator('#gmSum')).toContainText('Couloirs');
+    await plier(true);
     await page.locator('#gmGames [data-v="orbite"]').click();
     await expect(page.locator('#gmSum')).toContainText('Orbite');
+    await plier(false);
     await expect(page.locator('#gmGo')).toBeInViewport();
   });
 });

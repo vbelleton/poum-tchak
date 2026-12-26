@@ -777,7 +777,7 @@ function gmCoach(o){
   /* les notes jugées seulement (une partie arrêtée avant la fin ne compte que jusque-là) */
   const N=(o.notes||[]).filter(n=>!n.auto&&!n.light&&n.res);
   const out={lines:[],loop:null,wk:null};
-  if(N.length<12){out.lines.push({k:'info',t:'Trop peu de notes jouées pour un vrai bilan : joue au moins une minute.'});return out;}
+  if(N.length<12){out.lines.push({k:'info',t:'Trop peu de notes jouées pour un vrai bilan : joue au moins une minute.'});const bt=coBatt(o);if(bt)out.lines.push({k:'batt',t:bt});return out;}
   const ok=n=>!!hitK[n.res],off=n=>(n.at-n.t)*1000;
   /* par fût */
   const fut={};N.forEach(n=>{const k=n.id==='tchaa'?'tss':n.id;const f=fut[k]||(fut[k]={id:k,n:0,h:0,offs:[]});f.n++;if(ok(n)){f.h++;f.offs.push(off(n));}});
@@ -845,6 +845,8 @@ function gmCoach(o){
       if(n>=4){const r=Math.round(100*h/n);if(r-wk[2]>=10)t+='. Le passage qui coinçait ('+coBars(wk[0]+1,wk[0]+wk[1])+') : '+wk[2]+' % → '+r+' %';}}
     out.lines.push({k:'progres',t:t+'.'});
   }
+  /* 3 bis. écran, VR ou vraie batterie : ce que l'un apporte à l'autre (seulement avec les parties gardées sur cet appareil) */
+  const bt=coBatt(o);if(bt)out.lines.push({k:'batt',t:bt});
   /* 4. quoi faire ensuite */
   let next;
   if(out.loop)next='Travaille '+coBars(out.loop.bar+1,out.loop.bar+out.loop.len)+' en boucle 3 ou 4 fois, puis rejoue tout le chant.';
@@ -855,6 +857,29 @@ function gmCoach(o){
   else next='Rejoue en pensant seulement à ce point-là.';
   out.lines.push({k:'ensuite',t:next});
   return out;
+}
+/* o.src = avec quoi cette partie a été jouée ('batterie' : vraie batterie électronique ou micro ; 'vr' : baguettes du casque ;
+   'ecran' : doigts ou clavier) ; o.cmp = {src: {best, last, n}} : les parties d'avant sur ce même chant (même nombre de notes),
+   rangées par ce avec quoi elles ont été jouées. L'historique reste sur chaque appareil : on ne compare que ce qu'on a. */
+const CO_SRC={ecran:'à l\'écran',vr:'en VR',batterie:'sur ta vraie batterie'};
+function coBatt(o){
+  const C=o.cmp||{},src=o.src,p=o.pct;
+  if(!src)return '';
+  if(src==='batterie'){
+    const oth=['ecran','vr'].map(k=>C[k]&&{k,...C[k]}).filter(Boolean).sort((a,b)=>b.best-a.best)[0];
+    if(!oth)return C.batterie?'':'Première partie de ce chant sur ta vraie batterie. Joue-le aussi à l\'écran ou en VR sur cet appareil : je te dirai ce qui passe de l\'un à l\'autre.';
+    const w=CO_SRC[oth.k],d=p-oth.best;
+    if(d>=-5)return p+' % ici, et '+oth.best+' % au mieux '+w+' : ce que tu as travaillé '+w+' passe sur la vraie batterie.';
+    return p+' % ici contre '+oth.best+' % au mieux '+w+' : la tête connaît déjà le chant, les bras et les pieds rattrapent. '+(o.wk?'Reprends le passage ci-dessus sur la batterie.':'Rejoue-le un peu plus lentement sur la batterie.');
+  }
+  const b=C.batterie;
+  if(b){
+    if(p-b.best>=10)return 'Sur ta vraie batterie, ce chant est à '+b.best+' % au mieux, ici '+p+' % : il est prêt à passer sur la batterie, rejoue-le batterie branchée.';
+    if(b.best>=p-5)return 'Sur ta vraie batterie, ce chant est à '+b.best+' % au mieux : la batterie suit, bravo.';
+    return 'Sur ta vraie batterie, ce chant est à '+b.best+' % au mieux, ici '+p+' %.';
+  }
+  if(p<80)return '';
+  return 'Tu le joues bien '+CO_SRC[src]+' : essaie-le sur ta vraie batterie'+(src==='vr'?' (branchée sur le casque, ou par l\'ordinateur avec le relais)':'')+', je comparerai les deux.';
 }
 const GM_CHEER=['Ça viendra ! On remet ça ?','Pas mal du tout !','Bien joué !','Tchak ! Quel groove !'];
 /* Chants libres : de vraies chansons sous licence Creative Commons, extraits d'une minute tirés du jeu de
@@ -1170,6 +1195,11 @@ window.__voiceRender=async(id,sound,zone)=>{
 };
 /* Les kits de sons : la batterie enregistrée, et des batteries de synthèse de styles différents. */
 const SOUNDS={synth:'Synthé',kit:'Batterie',rock:'Rock',jazz:'Jazz',electro:'Électro'};
+/* Les kits gagnés avec les récompenses (voir « Récompenses ») : en plus des cinq de base, jamais à leur place. */
+const RW_SOUNDS={percus:'Percus',gospel:'Gospel',bit8:'8-bit',lofi:'Lo-fi'};
+function rwSoundsAdd(){let g={};try{g=JSON.parse(localStorage.getItem('poumtchak.recompenses')||'{}').got||{};}catch(e){}
+  for(const k in RW_SOUNDS)if(g['son-'+k])SOUNDS[k]=RW_SOUNDS[k];}
+rwSoundsAdd();
 function synthVoice(id,t,k){
   const T=(f0,f1,dur,peak,type)=>tone(t,f0,f1,dur,peak*k,type);
   const N=(dur,peak,opt)=>noise(t,dur,peak*k,opt);
@@ -1197,6 +1227,54 @@ function synthVoice(id,t,k){
     case 'psch':  crashSynth(t,k,2.8,0.75,0.9);return;
     case 'ding':  rideSynth(t,k,2.4,0.7,0.9);return;
     case 'pchi':  crashSynth(t,k,1.2,0.65,1.2);return;
+  }
+  if(st==='percus')switch(id){ /* djembé, cajón, shaker, cloche : la batterie à mains */
+    case 'poum':  T(95,62,0.32,1.1);N(0.015,0.25,{bp:900,q:1});return;
+    case 'toum':  T(150,130,0.35,0.85);N(0.02,0.3,{bp:1800,q:1.2});return;
+    case 'doum':  T(210,185,0.3,0.85);N(0.02,0.3,{bp:2400,q:1.2});return;
+    case 'tim':   T(290,260,0.25,0.8);N(0.02,0.3,{bp:3000,q:1.2});return;
+    case 'tchak': N(0.12,0.85,{bp:2600,q:0.7});T(320,190,0.06,0.4,'triangle');return;
+    case 'tss':   N(0.08,0.32,{bp:7500,q:1.4});return;
+    case 'tchaa': N(0.22,0.3,{bp:6500,q:1.2});noise(t+0.07,0.12,0.2*k,{bp:7000,q:1.2});return;
+    case 'psch':  N(0.5,0.4,{hp:5000});T(1320,1320,0.4,0.05);T(1760,1760,0.35,0.04);return;
+    case 'ding':  T(800,800,0.22,0.28,'square');T(540,540,0.25,0.22,'square');return;
+    case 'pchi':  N(0.28,0.42,{hp:6500});T(2900,2900,0.2,0.05);return;
+  }
+  if(st==='gospel')switch(id){ /* grosse caisse ample, claquement de mains sur la caisse claire, cymbales qui brillent */
+    case 'poum':  T(110,38,0.7,1.2);N(0.02,0.35,{bp:3000,q:0.8});return;
+    case 'toum':  T(95,52,0.9,1.0);N(0.035,0.2,{bp:550,q:0.8});return;
+    case 'doum':  T(150,82,0.7,0.95);N(0.035,0.2,{bp:900,q:0.8});return;
+    case 'tim':   T(205,115,0.55,0.9);N(0.03,0.2,{bp:1300,q:0.8});return;
+    case 'tchak': [0,0.011,0.023].forEach(d=>noise(t+d,0.03,0.5*k,{bp:1500,q:1}));N(0.3,0.6,{bp:1700,q:0.6});T(190,140,0.14,0.5,'triangle');return;
+    case 'tss':   N(0.07,0.45,{hp:7500});return;
+    case 'tchaa': N(0.7,0.4,{hp:6000});return;
+    case 'psch':  crashSynth(t,k,2.8,1.05,1.1);return;
+    case 'ding':  rideSynth(t,k,2.2,1,1.05);return;
+    case 'pchi':  crashSynth(t,k,1.3,0.9,1.45);return;
+  }
+  if(st==='bit8')switch(id){ /* sons de vieille console de jeu : des carrés et du bruit, rien d'autre */
+    case 'poum':  T(130,32,0.22,0.75,'square');return;
+    case 'toum':  T(180,70,0.2,0.6,'square');return;
+    case 'doum':  T(260,110,0.18,0.6,'square');return;
+    case 'tim':   T(360,160,0.16,0.6,'square');return;
+    case 'tchak': N(0.12,0.7,{hp:1200});T(440,220,0.06,0.3,'square');return;
+    case 'tss':   N(0.03,0.45,{hp:8000});return;
+    case 'tchaa': N(0.18,0.4,{hp:7000});return;
+    case 'psch':  N(0.55,0.5,{hp:3000});return;
+    case 'ding':  T(1320,1320,0.18,0.22,'square');return;
+    case 'pchi':  N(0.3,0.45,{hp:4500});T(1760,1760,0.08,0.15,'square');return;
+  }
+  if(st==='lofi')switch(id){ /* douce et feutrée, comme un vieux disque : rien ne claque trop */
+    case 'poum':  T(85,45,0.45,0.95);return;
+    case 'toum':  T(105,70,0.55,0.7);return;
+    case 'doum':  T(150,100,0.45,0.7);return;
+    case 'tim':   T(200,140,0.4,0.65);return;
+    case 'tchak': N(0.16,0.55,{bp:1200,q:0.7});T(180,150,0.08,0.35,'triangle');return;
+    case 'tss':   N(0.05,0.28,{bp:6000,q:1});return;
+    case 'tchaa': N(0.3,0.25,{bp:5500,q:1});return;
+    case 'psch':  N(1.0,0.32,{bp:4500,q:0.6});return;
+    case 'ding':  T(2600,2600,0.6,0.06);N(0.03,0.2,{bp:5000,q:1});return;
+    case 'pchi':  N(0.6,0.3,{bp:5000,q:0.6});return;
   }
   if(st==='electro')switch(id){ /* boîte à rythmes : grosse caisse qui descend, caisse claire et charley secs */
     case 'poum':  T(160,42,0.9,1.15);return;
@@ -2316,7 +2394,7 @@ function midiMsg(e){
   if(!state.playing)midiTempo(t);
   judge(id,t-midiLatency());
 }
-function midiRoute(e){if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);else padMidi(e);}
+function midiRoute(e){if(bd.open&&!bd.go&&bdBusy())bdClose();if(bd.open&&bdPad(e))return;if(gm.on){const d=e.data;if(d&&(d[0]&0xf0)===0x90&&d[2])gm.midiN=(gm.midiN||0)+1;}if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);else padMidi(e);}
 /* Ailleurs (Réglages, Parcours, Rythme…) : un coup sur la batterie allume le pad du haut et fait son son. */
 function padMidi(e){
   const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
@@ -2332,7 +2410,9 @@ function midiBind(){
   const ins=midiInputs();
   const on=kvMidi||mn.midi||gm.midi;
   /* partage en cours : chaque coup d'une vraie batterie part aussi vers l'autre appareil */
-  ins.forEach(i=>{i.onmidimessage=i===rl.input?(on?midiRoute:null):rl.role==='send'?(e=>{rlSend(e);if(on)midiRoute(e);}):on?midiRoute:null;});
+  /* batterie éteinte dans l'appli : un coup sur un pad propose quand même le petit défi (bdIdle) */
+  ins.forEach(i=>{i.onmidimessage=i===rl.input?(on?midiRoute:bdIdle):rl.role==='send'?(e=>{rlSend(e);if(on)midiRoute(e);else bdIdle(e);}):on?midiRoute:bdIdle;});
+  bdSeen(ins);
   if(!kvMidi)return;
   if(!ins.length)hear('MIDI : branche la batterie (câble USB).');
   else hear('MIDI : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓');
@@ -3984,7 +4064,7 @@ const SOUND_MSG={kit:'Sons de la batterie enregistrée.',rock:'Batterie rock enr
 function setSound(v,quiet){
   if(!SOUNDS[v])return;
   state.sound=v;updateControls();save();
-  if(!SAMPLED[v]){if(!quiet)smsg(v==='synth'?'Sons de synthèse.':'Boîte à rythmes électro (sons de synthèse).');return;}
+  if(!SAMPLED[v]){if(!quiet)smsg(v==='synth'?'Sons de synthèse.':v==='electro'?'Boîte à rythmes électro (sons de synthèse).':'Sons '+SOUNDS[v]+' (gagnés avec tes récompenses).');return;}
   const ok_=SOUND_MSG[v];
   if(kitBufs){if(!quiet)smsg(ok_);return;}
   if(kitState==='fail'){state.sound='synth';updateControls();smsg('Les sons de batterie n\'ont pas pu être chargés, retour à la synthèse.',true);return;}
@@ -4856,6 +4936,7 @@ $('#rlCode').addEventListener('keydown',e=>{if(e.key==='Enter')rlJoin($('#rlCode
 const midiBtns=()=>['#gmMidi','#lpMidi','#mnMidi','#rgMidi'];
 function midiMark(){midiBtns().forEach(q=>{const b=$(q);if(b)b.setAttribute('aria-pressed',String(gm.midi));});acMidiSync();}
 async function midiAll(say){
+  bd.manual=Date.now(); /* branchée à la main : pas de bandeau par-dessus ce qu'on est en train de faire */
   if(gm.midi){gm.midi=false;mn.midi=false;midiBind();midiMark();say('Batterie électronique coupée.');return;}
   if(rl.role==='recv'&&rl.conn&&!navigator.requestMIDIAccess){gm.midi=true;mn.midi=true;midiBind();midiMark();say('Batterie électronique : '+rl.input.name+' ✓');return;}
   if(!navigator.requestMIDIAccess){say('Pas de MIDI dans ce navigateur. Sur iPhone : « Web MIDI Browser » ; sinon Chrome (Android, ordinateur).');return;}
@@ -4893,6 +4974,118 @@ if(!navigator.requestMIDIAccess)acMidiMsg('Ce navigateur ne sait pas parler à u
 $('#gmMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#gmMsg').textContent=t;}));
 $('#lpMidi').addEventListener('click',()=>gmMidiToggle(t=>{$('#lpMsg').textContent=t;}));
 $('#rgMidi').addEventListener('click',()=>midiAll(t=>{$('#rgMidiMsg').textContent=t;}));
+/* ---------- Ma vraie batterie : s'y mettre sans effort ----------
+   Dès que la batterie électronique est branchée (ou qu'on frappe un pad), un bandeau propose un défi court sur un de
+   ses chants. On le lance en frappant la caisse claire, sans toucher la souris ; la crash ferme le bandeau.
+   Après une partie réussie à l'écran, « Rejouer sur ma vraie batterie » arme le même bandeau pour ce chant-là.
+   Le navigateur ne relie la batterie tout seul qu'une fois l'autorisation MIDI donnée (au premier « Brancher ma batterie ») :
+   poumtchak.midi.vu = une batterie a déjà été vue sur cet appareil. */
+const BD_SEEN='poumtchak.midi.vu';
+const bd={open:false,n:0,later:false,go:null,el:null,why:'',manual:0};
+const bdCan=()=>!!navigator.requestMIDIAccess||(rl.role==='recv'&&!!rl.conn);
+function bdSeen(ins){
+  const n=ins.length;
+  if(n){try{localStorage.setItem(BD_SEEN,'1');}catch(e){}}
+  /* une batterie vient d'apparaître (branchée maintenant, ou trouvée à l'ouverture de l'appli) */
+  if(n>bd.n&&!bd.later&&Date.now()-bd.manual>4000)setTimeout(()=>bdOffer('branchee'),400);
+  if(!n&&bd.open&&!bd.go)bdRender();
+  if(!n)bd.later=false; /* débranchée : la prochaine fois qu'on la branche, on repropose */
+  bd.n=n;
+  if(bd.open)bdRender();
+}
+function bdIdle(e){
+  const [st,,v]=e.data;if((st&0xf0)!==0x90||!v)return;
+  if(bd.open){bdPad(e);return;}
+  if(!bd.later)bdOffer('frappe');
+}
+/* le défi du moment, le plus utile d'abord. Tout vient de cet appareil (ses parties, ses chants). */
+function bdPick(){
+  const songs=gmAllSongs(),by=id=>songs.find(x=>x.id===id),now=Date.now();
+  const J=pr.s.filter(x=>x.g==='jeux'&&typeof x.rh==='string'&&x.rh.startsWith('chant:'));
+  const full=(id,lvl)=>()=>{if(!['couloirs'].includes(gm.game))gm.game='couloirs';gm.rh='chant:'+id;gm.pl=null;if(lvl&&GM_LEVELS[lvl])gm.lvl=lvl;gmSave();gmLaunch(null);};
+  /* 1. un chant réussi à l'écran ou en VR ces 14 derniers jours, pas encore rejoué sur la batterie depuis */
+  for(let i=J.length-1;i>=0;i--){const x=J[i];
+    if(now-(x.d||0)>14*864e5)break;
+    if(x.src==='batterie'||!x.src||x.pct<80||x.lent)continue;
+    const id=x.rh.slice(6),s=by(id);if(!s)continue;
+    if(J.slice(i+1).some(y=>y.rh===x.rh&&y.src==='batterie'))continue;
+    return {id,title:s.title,txt:'Tu l\'as réussi à '+x.pct+' % '+(x.src==='vr'?'en VR':'à l\'écran')+' : voyons ce que ça donne pour de vrai.',go:full(id,x.lvl)};
+  }
+  /* 2. le prochain culte, puis mes chants réguliers : le passage qui coince encore */
+  if(typeof dmNext==='function'&&dmOk){
+    for(const id of dmNext().concat(dmRegular())){const s=by(id);if(!s)continue;const st=dmStat(id);if(st.ready)continue;
+      return {id,title:s.title,txt:st.a!=null?'Les mesures '+(st.a+1)+' à '+(st.z+1)+', celles qui coincent encore.':'Pas encore joué : on le découvre.',go:()=>dmGo(id)};}
+  }
+  /* 3. le dernier chant joué */
+  const last=J[J.length-1],ls=last&&by(last.rh.slice(6));
+  if(ls)return {id:ls.id,title:ls.title,txt:'Ton dernier chant ('+last.pct+' % la dernière fois).',go:full(ls.id,last.lvl)};
+  /* 4. un chant libre pour s'échauffer */
+  const f=FREE_SONGS[0];
+  return {id:f.id,title:f.title,txt:'Un chant libre d\'une minute pour s\'échauffer.',go:full(f.id,null)};
+}
+const bdBusy=()=>kvMidi||state.playing||(typeof kvOpen!=='undefined'&&kvOpen)||(mn.midi&&state.tab==='mains')||cb.on||rt.on;
+function bdOffer(why,o){
+  if(gm.on||gm.vr||gm.busy||bd.open||document.hidden)return;
+  if(!o&&bdBusy())return; /* on joue déjà avec la batterie (vue « Jouer sur l'écran », grille qui tourne, Mains…) */
+  if(!$('#mnRes').hidden&&!o)return; /* un bilan est ouvert : on ne le cache pas */
+  const p=o||bdPick();if(!p)return;
+  bd.open=true;bd.why=why;bd.p=p;bd.go=null;
+  if(!bd.el){bd.el=el('div','bd-bar');bd.el.id='bdBar';bd.el.setAttribute('role','dialog');bd.el.setAttribute('aria-label','Ma vraie batterie');document.body.appendChild(bd.el);}
+  bd.el.hidden=false;bdRender();
+  setTimeout(()=>{const b=$('#bdGo');if(b&&bd.open)b.focus({preventScroll:true});},60);
+}
+function bdRender(){
+  if(!bd.el||!bd.open)return;
+  const p=bd.p,ins=midiInputs(),nm=ins.length?ins.map(i=>i.name||'batterie').join(', '):'';
+  const head=bd.why==='rejouer'?(ins.length?'Prêt sur ta batterie':'Branche ta batterie'):nm?'🥁 '+nm+' est branchée':'🥁 Ta batterie est là';
+  const how=ins.length?'<b>Frappe la caisse claire</b> pour commencer · la crash pour fermer.':'Branche-la avec le câble USB : dès que tu frappes la caisse claire, la partie démarre.';
+  bd.el.innerHTML='<p class="bd-h"></p><p class="bd-t"><b class="bd-song"></b> <span class="bd-why"></span></p><p class="bd-how">'+how+'</p><p class="bd-msg" id="bdMsg" hidden></p>'+
+    '<div class="row"><button type="button" class="btn" id="bdGo">Commencer</button><button type="button" class="btn ghost" id="bdOther">Un autre chant</button><button type="button" class="btn ghost" id="bdNo">Plus tard</button></div>';
+  bd.el.querySelector('.bd-h').textContent=head;
+  bd.el.querySelector('.bd-song').textContent='« '+p.title+' »';
+  bd.el.querySelector('.bd-why').textContent=p.txt;
+  $('#bdGo').addEventListener('click',()=>bdStart(true));
+  $('#bdNo').addEventListener('click',()=>{bd.later=true;bdClose();});
+  $('#bdOther').addEventListener('click',()=>{bdClose();showTab('jeux');});
+}
+function bdClose(){bd.open=false;bd.go=null;if(bd.el)bd.el.hidden=true;}
+function bdMsg(t){const m=$('#bdMsg');if(m){m.textContent=t;m.hidden=!t;}}
+/* un coup de pad pendant que le bandeau est ouvert : caisse claire = go, crash/ride/splash = fermer */
+function bdPad(e){
+  const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return false;
+  const id=GM_DRUM[nt];if(!id)return true;
+  if(id==='tchak')bdStart(false);
+  else if(id==='psch'||id==='pchi'||id==='ding'){bd.later=true;bdClose();}
+  else bdMsg('C\'est la caisse claire qui lance la partie (la crash ferme).');
+  return true;
+}
+function bdStart(clicked){
+  /* le son ne peut démarrer qu'après un premier geste sur la page (règle des navigateurs ; une appli installée sur ordinateur en est dispensée) */
+  const act=clicked||!navigator.userActivation||navigator.userActivation.hasBeenActive;
+  if(!act){bdMsg('Ton navigateur attend un premier clic ou une touche sur la page avant de jouer du son : clique une fois n\'importe où, puis refrappe la caisse claire.');return;}
+  ensureAudio();if(ctx&&ctx.state==='suspended')ctx.resume().catch(()=>{});
+  if(!gm.midi){gm.midi=true;mn.midi=true;midiBind();midiMark();}
+  const p=bd.p;bdClose();
+  if(p&&p.go)p.go();
+}
+/* après une partie réussie à l'écran : le même chant, sur la batterie (on garde le niveau de notes et le tempo) */
+/* lvl : le niveau de la partie à l'écran (le niveau a pu monter juste après) : sur la batterie on rejoue le même, pour comparer */
+async function bdReplay(title,lvl){
+  if(!gm.midi&&navigator.requestMIDIAccess){await midiAll(()=>{});}
+  if(lvl&&GM_LEVELS[lvl]&&gm.lvl!==lvl){gm.lvl=lvl;gmSave();gmRender();}
+  if(['rebonds','orbite'].includes(gm.game)){gm.game='couloirs';gmSave();}
+  bd.later=false;
+  bdOffer('rejouer',{title:title||'ce chant',txt:'Le même chant, cette fois sur ta vraie batterie : le coach comparera les deux.',go:()=>gmLaunch(null)});
+}
+/* à l'ouverture : si la batterie a déjà été autorisée sur cet appareil, on la relie sans rien demander */
+function bdBoot(){
+  if(midiAcc||!navigator.requestMIDIAccess)return;
+  let seen=false;try{seen=!!localStorage.getItem(BD_SEEN);}catch(e){}
+  if(!seen)return;
+  const go=()=>navigator.requestMIDIAccess({sysex:false}).then(a=>{if(midiAcc)return;midiAcc=a;midiAcc.onstatechange=()=>midiBind();midiBind();}).catch(()=>{});
+  if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:'midi'}).then(p=>{if(p.state==='granted')go();}).catch(()=>{});
+}
+setTimeout(bdBoot,1200);
 $('#gmImp').addEventListener('click',()=>$('#gmFile').click());
 $('#gmChQ').addEventListener('input',()=>gmRender());
 $('#gmChPerso').addEventListener('click',()=>{gm.chPerso=!gm.chPerso;gmRender();});
@@ -5113,6 +5306,7 @@ function gmTwoThumbs(notes,backing,song){
 }
 const gmThumbs=()=>gm.game==='couloirs'&&!gm.midi&&!gmWide();
 function gmStart(song,buffer,opt={}){
+  gm.midiN=0;
   stop();stopSong();mnStop();
   const say=t=>{$(opt.loop?'#lpMsg':'#gmMsg').textContent=t;};
   if(!ensureAudio()){say('Le son n\'est pas disponible sur cet appareil.');return;}
@@ -5145,7 +5339,7 @@ function gmStart(song,buffer,opt={}){
   if(gm.watch)ns.forEach(n=>{if(!n.done)n.light=true;});
   gm.until=gm.watch&&opt.until||null;
   gm.thinOn=false;gm.thinR=[];gm.missRun=0;gm.ambiAt=-99;gm.mix=1;gm.mixR=[];gm.cut=0;gm.cutAt=-99;gm.cutR=[];gmPlLiveRender();
-  gm.coach=null;gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};gm.acN=0;gm.acDone=0;
+  gm.coach=null;gm.srcN={all:0,bat:0};gm.sc={perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]};gm.acN=0;gm.acDone=0;
   if(ck)Object.assign(gm.sc,ck.sc,{streak:0,offs:(ck.sc.offs||[]).slice()});
   gm.sx=0;gm.vx=0;gm.sx2=0;gm.vx2=0;gm.tA=-9;gm.tB=-9;gmSides.clear();gm.tilt0=null;gm.tiltSeen=false;gm.fallAt=null;
   gmGaugeSet(1);gm.flash=new Array(c.nLanes).fill(-9);gm.bursts=[];gm.pops=[];gm.ended=false;gm.taps=[];gm.drop=null;gm.lastDrop=0;
@@ -5554,6 +5748,7 @@ function gmHit(lane,at,withSound,pad){
   gm.flash[lane]=gmNow();
   /* l'Esprit joue : on peut taper avec lui, rien ne compte */
   if(gm.watch){if(withSound)voice((GM_LANES[gm.game][lane]||{ids:[]}).ids[0]||'tss',ctx.currentTime,0.6);return;}
+  if(gm.srcN){gm.srcN.all++;if((pad&&pad.src)||gm.micSrc)gm.srcN.bat++;}
   const win=gmWin();let best=null,bd=1e9,autoNear=false;
   for(const n of gm.chart.notes){
     if(n.t-at>win)break;
@@ -5742,8 +5937,9 @@ function gmMicHit(at){
     if(n.done||n.light||n.auto||Math.abs(at-n.t)>win)continue;
     if(!best||Math.abs(at-n.t)<Math.abs(at-best.t))best=n;
   }
-  gm.micN=(gm.micN||0)+1;
+  gm.micN=(gm.micN||0)+1;gm.micSrc=true;
   if(best)gmHit(best.lane,at,false);else gmHit(gm.chart.nLanes>>1,at,false);
+  gm.micSrc=false;
 }
 function gmMidi(e){
   const [st,note,vel]=e.data;
@@ -5753,10 +5949,10 @@ function gmMidi(e){
   if(note===44&&!gm.hh.length)return;
   let t=ctx.currentTime;
   try{const o=ctx.getOutputTimestamp&&ctx.getOutputTimestamp();if(o&&o.performanceTime)t=o.contextTime+(e.timeStamp-o.performanceTime)/1000;else t=ctx.currentTime-(performance.now()-e.timeStamp)/1000;}catch(err){}
-  if(gm.hh.length&&(id==='tss'||id==='tchaa')){const a=gmToGame(t-midiLatency());if(gm.on&&!gm.ended&&!gm.paused&&!gm.watch)rjRec(a,id,vel/127);gmHHHit(a);return;}
+  if(gm.hh.length&&(id==='tss'||id==='tchaa')){const a=gmToGame(t-midiLatency());if(gm.on&&!gm.ended&&!gm.paused&&!gm.watch){rjRec(a,id,vel/127);if(gm.srcN){gm.srcN.all++;gm.srcN.bat++;}}gmHHHit(a);return;}
   const lanes=GM_LANES[gm.game];let lane=lanes.findIndex(l=>l.ids.includes(id));
   if(lane<0)lane=lanes.length-1; /* Rebonds : tout ce qui n'est pas la grosse caisse va à droite */
-  gmHit(lane,gmToGame(t-midiLatency()),false,{id,v:Math.max(0.15,vel/127)});
+  gmHit(lane,gmToGame(t-midiLatency()),false,{id,v:Math.max(0.15,vel/127),src:'midi'});
 }
 /* Pendant la partie : si l'horloge du son ne bouge plus (téléphone qui coupe le son), on la relance ;
    si elle reste figée, on arrête proprement et on recrée le son, au lieu d'un écran qui ne bouge plus. */
@@ -6496,7 +6692,8 @@ function gmConfetti(n){
   const box=el('div','gm-confetti');box.setAttribute('aria-hidden','true');
   const ids=['poum','tchak','tss','doum'];
   for(let i=0;i<(n>=3?26:14);i++){
-    const id=ids[i%4],b=el('span',null,singleWord(dict,id));
+    const F=typeof rwReady!=='undefined'&&rwReady&&rw.eq.fete&&rwHas('fete-'+rw.eq.fete)?RW_FETES[rw.eq.fete]:null;
+    const id=ids[i%4],b=el('span',null,F?F[i%F.length]:singleWord(dict,id));
     b.style.cssText='left:'+(3+Math.random()*88)+'%;--c:var(--c-'+id+');--z:'+Math.round(15+Math.random()*12)+'px;--d:'+(1.1+Math.random()*0.9).toFixed(2)+'s;--w:'+(Math.random()*0.5).toFixed(2)+'s;--r:'+Math.round(Math.random()*360-180)+'deg';
     box.appendChild(b);
   }
@@ -6614,15 +6811,26 @@ function gmPlLiveRender(){
 }
 /* Mon coach, branché sur la partie qui vient de finir (voir gmCoach) : les parties d'avant sur le même chant,
    même jeu, même niveau. Gardé dans gm.coach pour le casque. */
-function gmCoachNow(key,p){
+/* avec quoi la partie a été jouée : la moitié des coups au moins venus de la batterie (MIDI) ou du micro = vraie batterie */
+function gmSrc(){const s=gm.srcN;if(s&&s.all>=4&&s.bat>=s.all*0.5)return 'batterie';return gm.vr?'vr':'ecran';}
+/* les parties d'avant sur ce chant (même rythme, même niveau de notes, pas au ralenti), rangées par écran / VR / batterie */
+function gmSrcCmp(rh,lvl){
+  const out={};
+  pr.s.forEach(x=>{if(x.g!=='jeux'||x.rh!==rh||x.lvl!==lvl||x.lent||!x.src||typeof x.pct!=='number')return;
+    const o=out[x.src]||(out[x.src]={best:0,last:0,n:0,d:0});o.best=Math.max(o.best,x.pct);o.last=x.pct;o.n++;o.d=x.d||0;});
+  return out;
+}
+function gmCoachNow(key,p,src){
   const c=gm.chart||{},song=gm.song;
-  const prev=pr.s.filter(x=>x.g==='jeux'&&x.k===key).slice(-20);
+  /* les progrès se mesurent avec le même outil : une partie au doigt ne se compare pas à une partie sur la batterie */
+  const prev=pr.s.filter(x=>x.g==='jeux'&&x.k===key&&(!src||!x.src||x.src===src)).slice(-20);
   const loopable=!!(song&&!gm.vr&&c.kind!=='echo'&&c.kind!=='loop'&&(song.notes||[]).length);
-  gm.coach=gmCoach({notes:c.notes,bars:c.kind==='echo'?null:c.bars,pct:p,bpm:Math.round(gm.curBpm),extra:gm.sc.extra,prev,loopable});
+  const cmp=c.kind==='echo'||gm.seeks?{}:gmSrcCmp(gm.rh,gm.lvl);
+  gm.coach=gmCoach({notes:c.notes,bars:c.kind==='echo'?null:c.bars,pct:p,bpm:Math.round(gm.curBpm),extra:gm.sc.extra,prev,loopable,src,cmp});
   return gm.coach;
 }
-const CO_ICON={bien:'👍',travail:'🎯',progres:'📈',ensuite:'➡️',info:'ℹ️'};
-const CO_LABEL={bien:'Réussi',travail:'À travailler',progres:'Tes progrès',ensuite:'Ensuite',info:''};
+const CO_ICON={bien:'👍',travail:'🎯',progres:'📈',batt:'🥁',ensuite:'➡️',info:'ℹ️'};
+const CO_LABEL={bien:'Réussi',travail:'À travailler',progres:'Tes progrès',batt:'Vraie batterie',ensuite:'Ensuite',info:''};
 function gmCoachHtml(co){
   return '<div class="gm-coach" id="gmCoach"><p class="pr-k">Mon coach</p><ul>'+co.lines.map(l=>'<li class="co-'+l.k+'"><span aria-hidden="true">'+CO_ICON[l.k]+'</span><span>'+
     (CO_LABEL[l.k]?"<b>"+CO_LABEL[l.k]+" :</b> "+plsEsc(l.t.charAt(0).toLowerCase()+l.t.slice(1)):plsEsc(l.t))+'</span></li>').join('')+'</ul>'+
@@ -6643,13 +6851,16 @@ function gmFinish(fell){
   if(!fell)gmCkDrop(ckKey);
   const ck=fell?gmCkGet(ckKey):null;
   const before=gmBest(key);
-  const co=gmCoachNow(key,p);
-  const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined,wk:co.wk||undefined});
+  const bw=rwGameBonus(gm.song,fell||!n,!fell&&before&&sc.pts>before);
+  const src=gmSrc();
+  const co=gmCoachNow(key,p,src);
+  const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined,wk:co.wk||undefined,src,vr:gm.vr&&src==='batterie'?1:undefined});
   prToast(rec.up);
   const raceH=gmRecEnd(fell,n);gmRecShow(0);
   if(!pc.active)ssDone('jeux');
   exmAfter();
-  {const ps=pc.active&&pcStep(pc.active);if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
+  {const ps=pc.active&&pcStep(pc.active);if(ps&&bw.pts&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){ser.xp+=bw.pts;try{localStorage.setItem(SER_KEY,JSON.stringify(ser));}catch(e){}}
+   if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
   gmRender();
   const stars=fell?0:gmStars(p),offs=sc.offs.slice().sort((a,b)=>a-b),med=offs.length?offs[offs.length>>1]:0;
   const next=gm.song?gm.bpm:fell||p<60?Math.max(40,gm.bpm-5):p>=90?Math.min(220,gm.bpm+5):gm.bpm;
@@ -6670,8 +6881,9 @@ function gmFinish(fell){
   h+='<div class="pr-sec"><p class="pr-k">Précision</p><p class="pr-score"><b>'+p+' %</b> à '+Math.round(gm.curBpm)+' BPM · '+GM_LV_TXT[gm.lvl]+' · droit à l\'erreur : '+GM_TOL[gm.tol].label.toLowerCase()+(gm.game==='rebonds'?' · '+GM_CTL[gm.ctl]:'')+'</p><p class="pr-hint">'+
     (fell?(gm.game==='rebonds'?'La balle est tombée : ':'')+'la jauge d\'erreurs est vide. ':'')+sc.perfect+' parfaits, '+sc.good+' bien, '+sc.approx+' approximatifs, '+sc.miss+' ratés, '+sc.extra+' en trop. Meilleure série : '+sc.best+'.'+
     (offs.length>=8?' '+gmTiming(offs)+'.':'')+gmLaneTip(sc)+
-    (slowed?' Ralenti jusqu\'à '+Math.round(gm.minRate*100)+' % : record à part.':'')+(gm.hhSc&&gm.hhSc.n?' Charley : '+Math.round(100*gm.hhSc.ok/(gm.hhSc.n+gm.hhSc.x))+' % de coups justes.':'')+(gm.ckFrom?' Partie reprise à la '+gm.ckFrom+'.':'')+lvMsg+'</p></div>';
-  h+='<div class="row pr-btns">'+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(plP?'<button type="button" class="btn ghost" id="gmResPrev">Chant précédent : '+plsEsc(plsTitle(plP))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button>'+(rjOk()?'<button type="button" class="btn ghost" id="gmResEar">🎧 Réécouter ma partie</button>':'')+'</div>';
+    (slowed?' Ralenti jusqu\'à '+Math.round(gm.minRate*100)+' % : record à part.':'')+(gm.hhSc&&gm.hhSc.n?' Charley : '+Math.round(100*gm.hhSc.ok/(gm.hhSc.n+gm.hhSc.x))+' % de coups justes.':'')+(gm.ckFrom?' Partie reprise à la '+gm.ckFrom+'.':'')+lvMsg+'</p>'+(bw.txt?'<p class="pr-hint rw-bonus">'+bw.txt+'</p>':'')+'</div>';
+  const toBatt=!fell&&p>=60&&src!=='batterie'&&!gm.vr&&gm.game!=='ecoute'&&bdCan();
+  h+='<div class="row pr-btns">'+(toBatt?'<button type="button" class="btn" id="gmResBatt">🥁 Rejouer sur ma vraie batterie</button>':'')+(plN?'<button type="button" class="btn" id="gmResNext">Chant suivant : '+plsEsc(plsTitle(plN))+'</button>':'')+(plP?'<button type="button" class="btn ghost" id="gmResPrev">Chant précédent : '+plsEsc(plsTitle(plP))+'</button>':'')+(ck?'<button type="button" class="btn" id="gmResCk">Reprendre à la '+gmCkLabel(ck)+'</button>':'')+'<button type="button" class="btn'+(ck?' ghost':'')+'" id="gmResGo">'+(next!==gm.bpm?'Rejouer à '+next+' BPM':ck?'Rejouer du début':'Rejouer')+'</button><button type="button" class="btn ghost" id="gmResBack">Choisir un autre</button>'+(rjOk()?'<button type="button" class="btn ghost" id="gmResEar">🎧 Réécouter ma partie</button>':'')+'</div>';
   const fixMs=offs.length>=8&&Math.abs(med)>=30&&Math.abs(med)<=200?Math.round(med/5)*5:0;
   if(fixMs)h=h.replace('<div class="row pr-btns">','<div class="row pr-btns"><button type="button" class="btn" id="gmResFix">Corriger le décalage ('+(fixMs<0?'−':'+')+Math.abs(fixMs)+' ms)</button>');
   sheetOpen(h);
@@ -6679,8 +6891,9 @@ function gmFinish(fell){
   if(fixMs)$('#gmResFix').addEventListener('click',()=>{gmOffSet(gmOffCur()+fixMs);$('#gmResFix').textContent='Décalage corrigé : rejoue pour voir';$('#gmResFix').disabled=true;});
   if(!fell)gmConfetti(before&&sc.pts>before?Math.max(stars,2):stars);
   if(!fell&&stars>=2)gmCheer(stars>=3?2:1);
-  if(!fell&&n)serAdd(5+5*stars);
+  if(!fell&&n)serAdd(5+5*stars+bw.pts);
   if(ck)$('#gmResCk').addEventListener('click',()=>{sheetClose();gmLaunch(ck);});
+  if(toBatt){const t=gm.song?gm.song.title:gmRhLabel(gm.rh)||'Mon rythme';$('#gmResBatt').addEventListener('click',()=>{sheetClose();bdReplay(t,rec.x.lvl);});}
   if(co.loop&&$('#gmCoLoop'))$('#gmCoLoop').addEventListener('click',()=>{sheetClose();gmCoachLoop(co.loop);});
   $('#gmResGo').addEventListener('click',()=>{sheetClose();gmSetBpm(next);$('#gmGo').click();});
   $('#gmResBack').addEventListener('click',sheetClose);
@@ -8836,6 +9049,7 @@ function serAdd(xp){
   if(ser.day!==t){ser.day=t;ser.n=0;}
   ser.n++;ser.xp+=xp;
   try{localStorage.setItem(SER_KEY,JSON.stringify(ser));}catch(e){}
+  if(typeof rwReady!=='undefined'&&rwReady){rwDay();rwCheck(false);}
   serRender();
   return {xp,streak:ser.streak,n:ser.n,goal:ser.goal,goalNow:ser.n===ser.goal};
 }
@@ -8851,6 +9065,7 @@ function serRender(){
     if(st&&ser.last!==serDay())b.insertAdjacentHTML('beforeend','<div class="ser-warn" role="status">🌱 Ta série de '+st+' jour'+(st>1?'s':'')+' t\'attend : 5 minutes aujourd\'hui ou demain suffisent. Un jour de repos ne la casse pas.</div>');
     b.setAttribute('aria-label','Série : '+st+' jour'+(st>1?'s':'')+'. '+ser.xp+' points. Objectif du jour : '+Math.min(n,g)+' sur '+g+'.');
     b.setAttribute('role','group');
+    b.insertAdjacentHTML('beforeend',rwBarHtml());
   });
 }
 const PC_COL=['--c-poum','--c-doum','--c-toum','--c-tchak','--c-psch'];
@@ -10150,12 +10365,15 @@ function ssRender(){
   $('#ssCardT').textContent=ss.fin?'Séance du jour terminée ✓':started?'Continuer ma séance':'Ta séance du jour';
   $('#ssCardS').textContent=ss.fin?(B?'Meilleure séance du jour : '+B.n+'/'+B.of+' étapes. ':'')+'Reviens demain pour la suite, ou refais une séance.':started?(B?'Meilleure du jour : '+B.n+'/'+B.of+' étapes, elle reste gardée. ':'')+'Étape '+(ss.i+1)+' sur '+ss.keys.length+' : '+SS[ss.keys[ss.i]].t:keys.length+' étapes, environ '+ss.dur+' minutes : '+keys.map(x=>SS[x].t.toLowerCase()).join(', ')+'.';
   $('#ssCardGo').textContent=ss.fin?'Refaire une séance':started?'Continuer ›':'Commencer la séance';
-  {const ps=$('#acPlayS'),ct=$('#acContT');if(ps)ps.textContent=ss.fin?(ct&&ct.textContent?'Ma leçon : '+ct.textContent:'Refaire une séance'):started?'Continuer ma séance du jour':'Ta séance du jour, quelques minutes';}
+  {const a=$('#acSeance');if(a)a.textContent=ss.fin?'Séance du jour faite ✓ · en refaire une ›':started?'Ou continuer ma séance du jour ('+(ss.i+1)+'/'+ss.keys.length+') ›':'Ou ma séance du jour, '+ss.dur+' min ›';}
+  if(typeof acHero==='function')acHero();
 }
 $('#ssCardDur').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.dur=+b.dataset.d;ssSave();ssRender();});
 $('#ssCardGo').addEventListener('click',()=>{if(ss.fin){ss.fin=false;ss.keys=null;}ssStart();});
-/* Accueil : « Jouer maintenant » continue la séance du jour, ou la leçon si la séance est finie */
-$('#acPlay').addEventListener('click',()=>{if(ss.fin&&!$('#acCont').hidden)$('#acCont').click();else $('#ssCardGo').click();});
+/* Accueil : le gros bouton lance tout de suite un passage d'un chant (voir acPick) ; la séance du jour reste à côté */
+$('#acPlay').addEventListener('click',()=>{const h=acPick();if(h){dmGo(h.id);return;}if(ss.fin&&!$('#acCont').hidden)$('#acCont').click();else $('#ssCardGo').click();});
+$('#acSeance').addEventListener('click',()=>$('#ssCardGo').click());
+$('#acImport').addEventListener('click',()=>{$('#g-jeux').click();setTimeout(()=>{const b=$('#gmQImp')||$('#gmImp');if(b)b.click();},60);});
 $('#acDoorLearn').addEventListener('click',()=>$('#g-parcours').click());
 $('#acDoorSongs').addEventListener('click',()=>{$('#g-jeux').click();const m=$('#gmMine');if(m){m.open=true;setTimeout(()=>m.scrollIntoView({behavior:'smooth',block:'center'}),60);}});
 $('#acDoorEx').addEventListener('click',()=>{const a=$('#acAll');a.open=true;const h=a.querySelector('.ac-more');if(h)setTimeout(()=>h.scrollIntoView({behavior:'smooth',block:'start'}),60);});
@@ -10249,6 +10467,8 @@ function dmRow(x,reg){
 function dmRender(){
   const card=$('#dmCard');if(!card||!dmOk)return;
   const songs=dmSongs(),by=id=>songs.find(x=>x.id===id);
+  /* rien d'importé : la carte n'aurait qu'un conseil ; le lien « Importer mes chants du culte » sous le gros bouton suffit */
+  card.hidden=!songs.some(x=>!x.free);
   const sel=$('#dmPl'),p=dmPlaylist();sel.textContent='';
   sel.appendChild(new Option(p?'Pas de culte prévu':'Je joue au prochain culte…',''));
   gmPls.forEach(q=>sel.appendChild(new Option(q.name,q.id)));
@@ -10268,6 +10488,41 @@ function dmRender(){
     s.appendChild(new Option('☆ Ajouter un chant qui revient souvent…',''));rest.forEach(x=>s.appendChild(new Option(x.title,x.id)));
     s.addEventListener('change',()=>{if(!s.value)return;if(!dm.reg)dm.reg=dmRegular();dm.reg.push(s.value);dmSave();dmRender();});
     li.appendChild(s);L.appendChild(li);}
+  acHero();
+}
+/* ---------- Accueil : une seule proposition, jouer tout de suite ----------
+   Ce qui motive, ce sont les chants du culte : le gros bouton lance directement le passage le plus utile.
+   Ordre : chants du prochain culte, chants réguliers, mes autres chants importés, puis un chant libre
+   (rien à importer). Dans chaque groupe : d'abord un chant déjà joué qui a un passage faible (lancé en boucle),
+   le plus faible en premier ; sinon un chant jamais joué (en entier). Si tout est prêt : le culte joué il y a le plus longtemps. */
+function acPick(){
+  const songs=dmSongs();if(!songs.length)return null;
+  const by=id=>songs.find(x=>x.id===id),next=dmNext().filter(dmHas),reg=dmRegular().filter(id=>!next.includes(id));
+  const mine=songs.filter(x=>!x.free&&!next.includes(x.id)&&!reg.includes(x.id)).map(x=>x.id);
+  const day=Math.floor(Date.now()/864e5),fr=FREE_SONGS.map(x=>x.id),off=fr.length?day%fr.length:0;
+  const free=fr.slice(off).concat(fr.slice(0,off));
+  const p=dmPlaylist(),G=[[next,'Pour le culte'+(p?' · '+p.name:'')],[reg,'Un chant qui revient au culte'],[mine,'Un de mes chants'],[free,'Un chant libre, prêt à jouer']];
+  for(const [ids,k] of G){
+    const L=ids.map(id=>({id,st:dmStat(id)})).filter(x=>!x.st.ready);
+    const w=L.filter(x=>x.st.a!=null&&x.st.played).sort((a,b)=>a.st.pct-b.st.pct)[0]||L.find(x=>!x.st.played)||L[0];
+    if(w)return {id:w.id,st:w.st,k,song:by(w.id)};
+  }
+  const cu=next.concat(reg);
+  if(cu.length){const id=cu.slice().sort((a,b)=>((dm.s[a]||{}).d||0)-((dm.s[b]||{}).d||0))[0];return {id,st:dmStat(id),k:'Tous tes chants du culte sont prêts',song:by(id)};}
+  return null;
+}
+function acHero(){
+  if(!$('#acPlayT')||!dmOk)return;
+  const h=acPick(),bar=$('#acPlayBar');
+  $('#acImport').hidden=dmSongs().some(x=>!x.free);
+  if(!h||!h.song){$('#acPlayK').textContent='';$('#acPlayT').textContent='Jouer maintenant';bar.hidden=true;return;}
+  const st=h.st,t=h.song.free?h.song.free.title:h.song.title;
+  $('#acPlayK').textContent=h.k;
+  $('#acPlayT').textContent=t;
+  $('#acPlayS').textContent=st.ready?'Prêt ✓ · le rejouer en entier':st.a!=null&&st.played?(st.a===st.z?'Mesure '+(st.a+1):'Mesures '+(st.a+1)+' à '+(st.z+1))+' en boucle · prêt à '+st.pct+'\u00a0%':
+    h.song.free?'Une minute de vraie musique, tout de suite':'Pas encore joué : en entier, à ton rythme';
+  bar.hidden=!st.played;bar.firstElementChild.style.width=st.pct+'%';
+  $('#acPlay').setAttribute('aria-label','Jouer '+t+'. '+$('#acPlayS').textContent);
 }
 $('#dmPl').addEventListener('change',e=>{dm.pl=e.target.value||null;dmSave();dmRender();});
 dmOk=true;dmRender();
@@ -10358,6 +10613,267 @@ $('#bkLoad').addEventListener('click',()=>$('#bkFile').click());
 $('#bkFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)bkRead(f);e.target.value='';});
 $('#bkYes').addEventListener('click',bkApply);
 $('#bkNo').addEventListener('click',()=>{bk.pending=null;$('#bkAsk').hidden=true;$('#bkMsg').textContent='';});
+/* ---------- Mes autres appareils : chants importés et progression d'un appareil à l'autre ----------
+   Un appareil affiche un code à 6 chiffres, l'autre le tape. Les deux se parlent en direct (WebRTC, la même
+   bibliothèque PeerJS que le relais de la batterie : son service gratuit ne sert qu'à se trouver, les chants
+   ne passent pas par lui et ne sont jamais mis en ligne). Chacun envoie sa progression et la liste de ses
+   chants ; chacun demande les chants qui lui manquent. La progression est fusionnée sans jamais rien baisser :
+   on garde le meilleur des deux. Un chant déjà présent n'est ni renvoyé ni remplacé. */
+const SY_PRE='poumtchak-appareils-',SY_CHUNK=131072,SY_WAIT=10*60*1000;
+/* propres à l'appareil : on ne les envoie pas (calage du son, relais, partie en cours, volets ouverts…) */
+const SY_SKIP=/^poumtchak\.(calib|relais\.|install|plis$|jeux\.enCours$|jeux\.arret$|bienvenue$)/;
+const sy={role:null,peer:null,conn:null,code:'',timer:0,hi:false,peerWant:null,sentAll:false,want:new Set(),got:0,sent:0,toSend:0,inc:{},finSent:false,peerFin:false,merged:null,bad:''};
+const syJ=s=>{try{return JSON.parse(s);}catch(e){return undefined;}};
+const syObj=o=>o&&typeof o==='object'&&!Array.isArray(o);
+const syNum=v=>typeof v==='number'&&isFinite(v)?v:(+v||0);
+/* Fusion d'une clé présente des deux côtés. Rend la nouvelle valeur, ou null pour garder celle de l'appareil. */
+const SY_MERGE={
+  /* Parcours : une leçon faite d'un côté est faite ; on garde les meilleures étoiles et la leçon la plus avancée */
+  'poumtchak.parcours'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a};
+    o.done={...(syObj(a.done)?a.done:{})};if(syObj(b.done))for(const k in b.done)o.done[k]=Math.max(syNum(o.done[k]),syNum(b.done[k]))||1;
+    o.cr={...(syObj(a.cr)?a.cr:{})};if(syObj(b.cr))for(const k in b.cr)o.cr[k]=Math.max(syNum(o.cr[k]),syNum(b.cr[k]));
+    o.chest={...(syObj(b.chest)?b.chest:{}),...(syObj(a.chest)?a.chest:{})};
+    o.nf=!!(a.nf||b.nf);
+    const ix=id=>typeof PC_STEPS!=='undefined'?PC_STEPS.findIndex(x=>x.id===id):-1;
+    if(ix(b.cur)>ix(a.cur))o.cur=b.cur;
+    return o;
+  },
+  /* Série : les points les plus hauts, la série du jour joué le plus récent */
+  'poumtchak.serie'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a};
+    o.xp=Math.max(syNum(a.xp),syNum(b.xp));
+    const la=String(a.last||''),lb=String(b.last||'');
+    if(lb>la){o.last=lb;o.streak=syNum(b.streak);}else if(lb===la)o.streak=Math.max(syNum(a.streak),syNum(b.streak));
+    const da=String(a.day||''),db=String(b.day||'');
+    if(db>da){o.day=db;o.n=syNum(b.n);}else if(db===da)o.n=Math.max(syNum(a.n),syNum(b.n));
+    return o;
+  },
+  /* Historique des progrès : les séances des deux appareils, sans doublon */
+  'poumtchak.progres'(a,b){
+    if(!syObj(a)||!syObj(b))return null;
+    const uni=(x,y,max)=>{const m=new Map();[...(Array.isArray(x)?x:[]),...(Array.isArray(y)?y:[])].forEach(e=>{const k=JSON.stringify(e);if(!m.has(k))m.set(k,e);});
+      return [...m.values()].sort((p,q)=>syNum(p&&p.d)-syNum(q&&q.d)).slice(-max);};
+    const o={...a,s:uni(a.s,b.s,400),place:uni(a.place,b.place,120),trad:{...(syObj(a.trad)?a.trad:{})}};
+    if(syObj(b.trad))for(const k in b.trad)o.trad[k]=Math.max(syNum(o.trad[k]),syNum(b.trad[k]));
+    return o;
+  },
+  /* Tempos qui montent : par exercice, celui qui est allé le plus loin */
+  'poumtchak.prog'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a};
+    for(const k in b){const x=o[k],y=b[k];if(!syObj(y))continue;
+      if(!syObj(x)||syNum(y.bpm)>syNum(x.bpm)||(syNum(y.bpm)===syNum(x.bpm)&&syNum(y.wins)>syNum(x.wins)))o[k]=y;}
+    return o;
+  },
+  /* Records : par partie, le meilleur score */
+  'poumtchak.record'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a};
+    for(const k in b){if(!syObj(b[k]))continue;if(!syObj(o[k])||syNum(b[k].pts)>syNum(o[k].pts))o[k]=b[k];}
+    const ks=Object.keys(o);if(ks.length>80)ks.sort((p,q)=>syNum(o[p].d)-syNum(o[q].d)).slice(0,ks.length-80).forEach(k=>delete o[k]);
+    return o;
+  },
+  /* Playlists : on ajoute celles qui manquent, et les chants qui manquent à une même playlist */
+  'poumtchak.playlists'(a,b){
+    if(!Array.isArray(a)||!Array.isArray(b))return null;const o=a.map(p=>({...p,items:Array.isArray(p.items)?p.items.slice():[]}));
+    for(const p of b){if(!p||!p.id||!Array.isArray(p.items))continue;
+      const m=o.find(x=>x.id===p.id)||o.find(x=>x.name===p.name);
+      if(m)p.items.forEach(i=>{if(typeof i==='string'&&!m.items.includes(i)&&m.items.length<200)m.items.push(i);});else o.push(p);}
+    return o;
+  },
+  /* Exercices gardés (du prof) : on ajoute ceux qui manquent, par nom */
+  'poumtchak.exos'(a,b){
+    if(!Array.isArray(a)||!Array.isArray(b))return null;const o=a.slice(),n=new Set(a.map(e=>e&&e.name));
+    b.forEach(e=>{if(e&&typeof e.name==='string'&&!n.has(e.name)){o.push(e);n.add(e.name);}});return o;
+  },
+  /* Récompenses : ce qui est gagné d'un côté est gagné ; compteurs au plus haut ; ce qui est porté reste celui de l'appareil */
+  'poumtchak.recompenses'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a,got:{...(syObj(b.got)?b.got:{}),...(syObj(a.got)?a.got:{})}};
+    for(const k of ['midi','days','lv'])o[k]=Math.max(syNum(a[k]),syNum(b[k]));
+    if(String(b.dl||'')>String(a.dl||''))o.dl=b.dl;
+    return o;
+  },
+  'poumtchak.mainsexo'(a,b){return syObj(a)&&syObj(b)?{...b,...a}:null;},
+  'poumtchak.jeux.vus'(a,b){return syObj(a)&&syObj(b)?{...b,...a}:null;},
+  /* Reprises et chants du dimanche : par chant, la plus récente */
+  'poumtchak.jeux.reprises'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a};
+    for(const k in b)if(syObj(b[k])&&(!syObj(o[k])||syNum(b[k].d)>syNum(o[k].d)))o[k]=b[k];
+    return o;
+  },
+  'poumtchak.dimanche'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a,s:{...(syObj(a.s)?a.s:{})}};
+    if(syObj(b.s))for(const k in b.s)if(syObj(b.s[k])&&(!syObj(o.s[k])||syNum(b.s[k].d)>syNum(o.s[k].d)))o.s[k]=b.s[k];
+    if(!o.pl&&b.pl)o.pl=b.pl;if(!Array.isArray(o.reg)&&Array.isArray(b.reg))o.reg=b.reg;
+    return o;
+  },
+  /* Réglages et rythmes : les réglages restent ceux de l'appareil ; seuls les grooves enregistrés s'ajoutent */
+  'poumtchak.v2'(a,b){
+    if(!syObj(a)||!syObj(b)||!Array.isArray(b.grooves))return null;
+    const g=Array.isArray(a.grooves)?a.grooves.slice():[],n=new Set(g.map(x=>x&&x.n));
+    b.grooves.forEach(x=>{if(x&&typeof x.n==='string'&&!n.has(x.n)&&g.length<200){g.push(x);n.add(x.n);}});
+    return g.length===(Array.isArray(a.grooves)?a.grooves.length:0)?null:{...a,grooves:g};
+  }
+};
+/* La progression de l'autre appareil fusionnée dans la mienne : rend {clé: valeur} à écrire (seulement ce qui change) */
+function syMergeAll(mine,theirs){
+  const out={};
+  for(const k of Object.keys(theirs||{})){
+    const v=theirs[k];if(k.indexOf('poumtchak.')!==0||typeof v!=='string'||SY_SKIP.test(k))continue;
+    const cur=mine[k];
+    if(cur==null){out[k]=v;continue;}        // absent ici : on le prend
+    if(cur===v||!SY_MERGE[k])continue;        // ailleurs : ce qui est sur l'appareil reste
+    const a=syJ(cur),b=syJ(v);if(a===undefined||b===undefined)continue;
+    let r=null;try{r=SY_MERGE[k](a,b);}catch(e){r=null;}
+    if(r!=null){const s=JSON.stringify(r);if(s!==cur)out[k]=s;}
+  }
+  return out;
+}
+const syDevice=()=>/OculusBrowser|Quest/i.test(navigator.userAgent)?'du casque':/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)?'du téléphone':'de l\'ordinateur';
+function sySay(t){const m=$('#syMsg');if(m)m.textContent=t;}
+/* un chant gardé ici, remis dans le format d'un fichier .poumtchak : l'autre appareil le vérifie comme un import */
+function syPack(meta,audio){
+  const drums=IDS.slice();
+  const hb=new TextEncoder().encode(JSON.stringify({id:meta.id,title:meta.title,bpm:meta.bpm,dur:meta.dur,drums,
+    notes:meta.notes.map(n=>[n[0],n[1],drums.indexOf(n[2])]),downbeats:meta.downbeats||[],tags:meta.tags||[]}));
+  const out=new Uint8Array(9+hb.length+audio.byteLength);
+  out.set([0x50,0x54,0x43,0x48,1]);new DataView(out.buffer).setUint32(5,hb.length,true);
+  out.set(hb,9);out.set(new Uint8Array(audio),9+hb.length);
+  return out.buffer;
+}
+function syReset(){
+  clearTimeout(sy.timer);
+  try{sy.conn&&sy.conn.close();}catch(e){}try{sy.peer&&sy.peer.destroy();}catch(e){}
+  Object.assign(sy,{role:null,peer:null,conn:null,code:'',timer:0,hi:false,peerWant:null,sentAll:false,want:new Set(),got:0,sent:0,toSend:0,inc:{},finSent:false,peerFin:false,merged:null,bad:'',dev:'',ended:false});
+  $('#syBig').hidden=true;$('#syShow').textContent='Afficher un code';$('#syJoin').textContent='Relier';
+}
+function syStatus(){
+  const parts=[];
+  if(sy.want.size+sy.got)parts.push('chants reçus : '+sy.got+'/'+(sy.want.size+sy.got));
+  if(sy.toSend)parts.push('chants envoyés : '+sy.sent+'/'+sy.toSend);
+  sySay('Relié à l\'autre appareil ✓ '+(parts.length?parts.join(' · ')+'. Garde les deux écrans allumés.':'On compare…'));
+}
+/* les messages sont écoutés dès la liaison : un « bonjour » arrivé avant notre ouverture attend son tour */
+function syListen(c){const q=[];c.on('data',d=>{if(sy.conn===c){while(q.length)syOnData(q.shift()).catch(()=>{});syOnData(d).catch(()=>{});}else if(q.length<50)q.push(d);});c.__syQ=q;}
+/* attendre que le canal se vide un peu avant d'envoyer la suite (un chant fait plusieurs Mo) */
+const syDrain=c=>new Promise(ok=>{const f=()=>{const dc=c.dataChannel;if(!sy.conn)return ok();if((dc&&dc.bufferedAmount>2e6)||(c.bufferSize||0)>4)setTimeout(f,40);else ok();};f();});
+async function syStart(c){
+  sy.conn=c;clearTimeout(sy.timer);$('#syBig').hidden=true;
+  c.on('close',()=>{if(sy.conn===c&&!(sy.finSent&&sy.peerFin))syEnd(false);});
+  const q=c.__syQ||[];while(q.length)syOnData(q.shift()).catch(()=>{});
+  const mine=bkCollect();Object.keys(mine).forEach(k=>{if(SY_SKIP.test(k))delete mine[k];});
+  c.send({t:'hi',v:1,dev:syDevice(),data:mine,songs:gm.songs.map(s=>({id:s.id,title:s.title}))});
+  syStatus();
+}
+async function syOnData(d){
+  if(!d||typeof d!=='object'||!sy.conn)return;
+  const c=sy.conn;
+  if(d.t==='hi'&&!sy.hi){
+    sy.hi=true;sy.dev=['du casque','du téléphone','de l\'ordinateur'].includes(d.dev)?d.dev:'de l\'autre appareil';
+    sy.merged=syObj(d.data)?syMergeAll(bkCollect(),d.data):{};
+    const have=new Set(gm.songs.map(s=>s.id));
+    const want=(Array.isArray(d.songs)?d.songs:[]).map(s=>s&&s.id).filter(id=>typeof id==='string'&&!have.has(id)).slice(0,500);
+    sy.want=new Set(want);c.send({t:'want',ids:want});syStatus();syCheck();
+  }else if(d.t==='want'&&sy.peerWant===null){
+    const have=new Set(gm.songs.map(s=>s.id));
+    sy.peerWant=(Array.isArray(d.ids)?d.ids:[]).filter(id=>have.has(id));sy.toSend=sy.peerWant.length;syStatus();
+    for(const id of sy.peerWant){
+      if(sy.conn!==c)return;
+      let buf;
+      try{
+        const meta=gm.songs.find(s=>s.id===id);
+        const audio=await gmDbDo('readonly',tx=>tx.objectStore('audio').get(id));
+        if(!meta||!audio)throw new Error();buf=syPack(meta,audio);
+      }catch(e){c.send({t:'song',id,i:0,n:0});sy.sent++;continue;}
+      const n=Math.ceil(buf.byteLength/SY_CHUNK);
+      for(let i=0;i<n;i++){await syDrain(c);if(sy.conn!==c)return;c.send({t:'song',id,i,n,b:buf.slice(i*SY_CHUNK,(i+1)*SY_CHUNK)});}
+      sy.sent++;syStatus();
+    }
+    sy.sentAll=true;syCheck();
+  }else if(d.t==='song'&&typeof d.id==='string'&&sy.want.has(d.id)){
+    const n=d.n|0;
+    if(n<=0){sy.want.delete(d.id);sy.bad+=(sy.bad?', ':'')+d.id;syStatus();syCheck();return;}
+    const p=sy.inc[d.id]||(sy.inc[d.id]={n,parts:[],k:0});
+    if(d.i>=0&&d.i<n&&!p.parts[d.i]&&d.b){p.parts[d.i]=d.b instanceof ArrayBuffer?d.b:(d.b.buffer?d.b.buffer.slice(d.b.byteOffset,d.b.byteOffset+d.b.byteLength):d.b);p.k++;}
+    if(p.k<p.n)return;
+    delete sy.inc[d.id];
+    const len=p.parts.reduce((a,b)=>a+b.byteLength,0),u=new Uint8Array(len);let o=0;p.parts.forEach(b=>{u.set(new Uint8Array(b),o);o+=b.byteLength;});
+    try{
+      const song=gmParseSong(u.buffer);const {audio,...meta}=song;
+      if(!gm.songs.some(s=>s.id===song.id))await gmDbDo('readwrite',tx=>{tx.objectStore('meta').put(meta);tx.objectStore('audio').put(audio,song.id);});
+      sy.got++;
+    }catch(e){sy.bad+=(sy.bad?', ':'')+(e&&e.name==='QuotaExceededError'?'plus de place sur cet appareil':d.id);}
+    sy.want.delete(d.id);  // seulement une fois le chant rangé : la fin ne doit pas passer avant
+    syStatus();syCheck();
+  }else if(d.t==='fin'){sy.peerFin=true;syCheck();}
+}
+function syCheck(){
+  if(!sy.conn||!sy.hi||!sy.sentAll||sy.want.size)return;
+  if(!sy.finSent){sy.finSent=true;sy.conn.send({t:'fin'});}
+  if(sy.peerFin)syEnd(true);
+}
+/* fin (réussie ou coupée) : ce qui est arrivé est gardé ; si la progression a changé, l'appli redémarre pour la lire */
+async function syEnd(ok){
+  const merged=sy.merged||{},got=sy.got,bad=sy.bad,dev=sy.dev||'de l\'autre appareil';
+  if(sy.ended)return;sy.ended=true;
+  sy.merged=null;
+  setTimeout(syReset,ok?800:0);
+  if(got&&navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  if(got){await gmLoadSongs();gmSave();}
+  const ks=Object.keys(merged);
+  let txt=(ok?'Terminé ✓ ':'La liaison a été coupée. Ce qui est arrivé est gardé ; relie à nouveau pour finir. ')+
+    (got?got+(got>1?' chants reçus ':' chant reçu ')+dev+'. ':ok?'Aucun chant à recevoir. ':'')+
+    (bad?'Non reçus : '+bad+'. ':'');
+  if(ks.length){
+    clearTimeout(saveTimer);saveTimer=null;window.__bkDone=true;
+    try{ks.forEach(k=>localStorage.setItem(k,merged[k]));}
+    catch(e){window.__bkDone=false;sySay(txt+'Impossible d\'écrire la progression sur cet appareil (plus de place ?).');return;}
+    sySay(txt+'Progression mise à jour, l\'appli redémarre…');
+    setTimeout(()=>location.reload(),2500);
+  }else sySay(txt+(ok?'Ta progression était déjà à jour.':''));
+}
+async function syShow(){
+  if(sy.role){syReset();sySay('Arrêté.');return;}
+  sySay('Préparation…');
+  let P;try{P=await rlLoad();}catch(e){sySay('La liaison n\'a pas pu se charger : vérifie le réseau.');return;}
+  const code=String(Math.floor(100000+Math.random()*900000));
+  sy.role='show';sy.code=code;$('#syShow').textContent='Arrêter';
+  const peer=new P.Peer(SY_PRE+code);sy.peer=peer;
+  peer.on('open',()=>{
+    if(sy.peer!==peer)return;
+    const b=$('#syBig');b.textContent=code.slice(0,3)+' '+code.slice(3);b.hidden=false;
+    sySay('Sur l\'autre appareil : Réglages › Mes autres appareils, tape ce code puis « Relier ». Garde cette page ouverte.');
+    sy.timer=setTimeout(()=>{if(sy.peer===peer&&!sy.conn){syReset();sySay('Code expiré : appuie à nouveau sur « Afficher un code ».');}},SY_WAIT);
+  });
+  peer.on('connection',c=>{if(sy.peer!==peer||sy.conn){try{c.close();}catch(e){}return;}syListen(c);c.on('open',()=>{if(!sy.conn)syStart(c);});});
+  peer.on('error',e=>{
+    if(sy.peer!==peer)return;
+    if(e&&e.type==='unavailable-id'){syReset();syShow();return;}
+    if(!sy.conn){syReset();sySay('Liaison : '+(e&&e.type==='network'?'pas de réseau':'erreur ('+(e&&e.type||'?')+')')+'.');}
+  });
+}
+async function syJoin(){
+  if(sy.role){syReset();sySay('Arrêté.');return;}
+  const code=String($('#syCode').value||'').replace(/\D/g,'');
+  if(code.length!==6){sySay('Tape le code à 6 chiffres affiché sur l\'autre appareil.');return;}
+  sySay('Connexion à l\'autre appareil…');
+  let P;try{P=await rlLoad();}catch(e){sySay('La liaison n\'a pas pu se charger : vérifie le réseau.');return;}
+  sy.role='join';sy.code=code;$('#syJoin').textContent='Arrêter';
+  const peer=new P.Peer();sy.peer=peer;
+  peer.on('open',()=>{
+    if(sy.peer!==peer)return;
+    const c=peer.connect(SY_PRE+code,{reliable:true});syListen(c);
+    c.on('open',()=>{if(sy.peer===peer&&!sy.conn)syStart(c);});
+  });
+  peer.on('error',e=>{
+    if(sy.peer!==peer||sy.conn)return;
+    syReset();sySay(e&&e.type==='peer-unavailable'?'Appareil introuvable : vérifie le code, et que l\'autre appareil l\'affiche encore.':'Liaison : '+(e&&e.type==='network'?'pas de réseau':'erreur ('+(e&&e.type||'?')+')')+'.');
+  });
+}
+$('#syShow').addEventListener('click',()=>syShow());
+$('#syJoin').addEventListener('click',()=>syJoin());
+$('#syCode').addEventListener('keydown',e=>{if(e.key==='Enter')syJoin();});
+$('#gmSyGo').addEventListener('click',()=>fsGo('#syShow'));
+window.__sy={merge:syMergeAll,state:sy};
 acRender();
 fillDrumSelect();renderPick();renderDict();renderGrooves();updateWork();renderCal();
 setBpm(state.bpm);
@@ -10406,6 +10922,7 @@ const FS_LIST=[
   {t:'Mon analyse du culte',k:'analyse culte enregistrement rapport bilan importer json',go:'#anLoad'},
   {t:'Son de la batterie',k:'sons kit synthe rock jazz electro timbre volume bruit pads grosse caisse caisse claire charley toms cymbale',go:'?Son de la batterie'},
   {t:'Mode simple',k:'simplifier moins de boutons facile interface',go:'#rgSimple'},
+  {t:'Mes chants sur mes autres appareils',k:'synchroniser transferer envoyer recevoir code 6 chiffres telephone ordinateur casque quest chants progression appareil changer de telephone',go:'#syShow'},
   {t:'Sauvegarder ma progression',k:'sauvegarde restaurer exporter fichier changer de telephone backup',go:'#bkSave'},
   {t:'Message de bienvenue',k:'accueil tuto revoir aide debut',go:'#rgHello'},
   {t:'Séance du jour',k:'seance programme entrainement quotidien 5 10 20 minutes',go:'#ssCard'},
@@ -10707,4 +11224,152 @@ $('#zbBox').addEventListener('keydown',e=>{
 window.__zb={zones:()=>zbZones().map(z=>z.t),refresh:zbLayout};
 window.__fs={search:q=>{fsAll=fsIndex();return fsSearch(q).map(x=>({t:x.t,path:x.path}));}};
 if(navigator.webdriver)window.__exm={halt:()=>gmHalt('fin'),sheet:h=>sheetOpen(h),notes:s=>exmNotes(s),findSong:async e=>{const m=await exmFind(e);return m&&m.song.id;},addSong:s=>gm.songs.push(s),songs:()=>gmAllSongs(),next:()=>exmNext,after:exmAfter,find:async e=>{const m=await exmFind(e);return m&&{id:m.song.id,bar:m.bar,score:m.score,n:m.n};}};
+/* ---------- Récompenses : jouer ouvre des nouveautés ----------
+   Rien de ce qui existe n'est jamais fermé : on gagne des choses EN PLUS (sons, couleurs de l'appli, fêtes,
+   batteries du casque, titres). Deux chemins :
+   - les niveaux, avec les points déjà gagnés partout (leçons, parties, coffres, séances) : niveau n à 25·n·(n+1) points ;
+   - les trophées, pour ce qui compte le plus : la vraie batterie, les chants du culte prêts, les jours joués, le Parcours.
+   Ce qui a été joué avant compte (points, chants prêts, jours de l'historique). Aucun reproche si on manque un jour.
+   rw.got = {id: date}, rw.eq = ce qu'on utilise (theme, fete), rw.midi = parties finies sur la vraie batterie,
+   rw.days / rw.dl = jours joués / dernier jour compté. */
+var RW_KEY='poumtchak.recompenses';
+var RW_ITEMS=[
+  {id:'son-percus',k:'son',v:'percus',ic:'🪘',t:'Sons Percus',d:'Djembé, cajón, shaker et cloche.',lv:1},
+  {id:'theme-aube',k:'theme',v:'aube',ic:'🌅',t:'Couleurs Aube',d:'L\'appli en orange et rose.',lv:2},
+  {id:'fete-notes',k:'fete',v:'notes',ic:'🎶',t:'Pluie de notes',d:'Des ♪ ♫ tombent quand tu réussis une partie.',lv:3},
+  {id:'vr-violet',k:'vr',v:'violet',ic:'🟣',t:'Batterie violette',d:'Dans le casque : Ma batterie › Style.',lv:4},
+  {id:'son-gospel',k:'son',v:'gospel',ic:'🙌',t:'Sons Gospel',d:'Grosse caisse ample et claquements de mains.',lv:5},
+  {id:'theme-nuit',k:'theme',v:'nuit',ic:'🌌',t:'Couleurs Nuit étoilée',d:'L\'appli en bleu nuit et or.',lv:6},
+  {id:'vr-nacre',k:'vr',v:'nacre',ic:'🤍',t:'Batterie nacrée',d:'Dans le casque : des fûts blancs brillants.',lv:7},
+  {id:'son-bit8',k:'son',v:'bit8',ic:'👾',t:'Sons 8-bit',d:'Ta batterie comme dans un vieux jeu vidéo.',lv:8},
+  {id:'theme-foret',k:'theme',v:'foret',ic:'🌿',t:'Couleurs Forêt',d:'L\'appli en vert.',lv:9},
+  {id:'vr-arcenciel',k:'vr',v:'arcenciel',ic:'🌈',t:'Batterie arc-en-ciel',d:'Dans le casque : chaque fût de sa couleur.',lv:10},
+  {id:'vr-or',k:'vr',v:'or',ic:'🥇',t:'Batterie dorée',d:'Dans le casque : des fûts en or.',tr:'vraie1'},
+  {id:'theme-vitrail',k:'theme',v:'vitrail',ic:'⛪',t:'Couleurs Vitrail',d:'L\'appli en bleu, rouge et or, comme un vitrail.',tr:'culte1'},
+  {id:'fete-etoiles',k:'fete',v:'etoiles',ic:'✨',t:'Pluie d\'étoiles',d:'Des étoiles tombent quand tu réussis.',tr:'parcours3'},
+  {id:'son-lofi',k:'son',v:'lofi',ic:'📻',t:'Sons Lo-fi',d:'Une batterie douce et feutrée.',tr:'jours10'},
+  {id:'theme-scene',k:'theme',v:'scene',ic:'🎤',t:'Couleurs Scène',d:'L\'appli en rouge et noir, comme sous les projecteurs.',tr:'vraie10'},
+  {id:'fete-coeurs',k:'fete',v:'coeurs',ic:'💛',t:'Pluie de cœurs',d:'Des cœurs tombent quand tu réussis.',tr:'culte3'}
+];
+/* les trophées : ce qu'il faut faire, et où on en est (n sur goal) */
+var RW_TR={
+  vraie1:{t:'Joue une partie entière sur ta vraie batterie',goal:1,n:()=>rw.midi},
+  vraie10:{t:'Joue 10 parties sur ta vraie batterie',goal:10,n:()=>rw.midi},
+  culte1:{t:'Un chant du culte prêt (toutes ses mesures réussies)',goal:1,n:()=>rwCulteReady()},
+  culte3:{t:'3 chants du culte prêts',goal:3,n:()=>rwCulteReady()},
+  jours10:{t:'Joue 10 jours (pas besoin qu\'ils se suivent)',goal:10,n:()=>rw.days},
+  parcours3:{t:'Finis 3 chapitres du Parcours',goal:3,n:()=>PC_CH.filter((c,ci)=>PC_STEPS.filter(x=>x.ch===ci).every(x=>pc.done[x.id])).length}
+};
+var RW_TITRES=['Nouveau batteur','Apprenti batteur','Batteur en herbe','Batteur du dimanche','Groove régulier','Pilier du rythme','Batteur de louange','Main sûre','Batteur confirmé','Maître du tempo','Batteur inspiré','Pilier de la louange','Légende du groove'];
+var RW_THEMES={aube:'Aube',nuit:'Nuit étoilée',foret:'Forêt',vitrail:'Vitrail',scene:'Scène'};
+var RW_FETES={notes:['♪','♫','♬','♩'],etoiles:['★','✦','✧','⭐'],coeurs:['♥','💛','♡','💜']};
+var rw={got:{},eq:{theme:'',fete:''},midi:0,days:0,dl:'',lv:0};
+var rwFirst=false;
+try{const o=JSON.parse(localStorage.getItem(RW_KEY)||'null');if(o&&typeof o==='object')Object.assign(rw,o,{eq:Object.assign({theme:'',fete:''},o.eq||{}),got:o.got&&typeof o.got==='object'?o.got:{}});else rwFirst=true;}catch(e){rwFirst=true;}
+/* la première fois : les jours déjà joués d'après l'historique (Mes progrès) */
+if(rwFirst){const ds=new Set();(pr.s||[]).forEach(x=>{if(x&&x.d)ds.add(serDay(new Date(x.d)));});if(ser.last)ds.add(ser.last);rw.days=ds.size;rw.dl=ser.last||'';}
+function rwSave(){try{localStorage.setItem(RW_KEY,JSON.stringify(rw));}catch(e){}}
+const rwLvPts=n=>25*n*(n+1);
+function rwLevel(xp){let n=0;while(rwLvPts(n+1)<=xp)n++;return n;}
+const rwTitre=n=>n<RW_TITRES.length?RW_TITRES[n]:RW_TITRES[RW_TITRES.length-1]+' · niveau '+n;
+function rwCulteReady(){try{return dmRegular().filter(id=>dmStat(id).ready).length;}catch(e){return 0;}}
+const rwEarned=x=>x.lv?rwLevel(ser.xp)>=x.lv:(()=>{const T=RW_TR[x.tr];return T.n()>=T.goal;})();
+const rwHas=id=>!!rw.got[id];
+/* la prochaine chose à gagner : le prochain niveau, et les trophées les plus proches */
+function rwNext(){
+  const lv=rwLevel(ser.xp),a=rwLvPts(lv),b=rwLvPts(lv+1),item=RW_ITEMS.find(x=>x.lv===lv+1)||null;
+  const trs=Object.keys(RW_TR).map(k=>{const T=RW_TR[k],it=RW_ITEMS.find(x=>x.tr===k);return {k,t:T.t,n:Math.min(T.goal,T.n()),goal:T.goal,it,done:!!(it&&rwHas(it.id))};}).filter(x=>!x.done).sort((x,y)=>y.n/y.goal-x.n/x.goal);
+  return {lv,titre:rwTitre(lv),pts:ser.xp,from:a,to:b,left:b-ser.xp,p:Math.round(100*(ser.xp-a)/(b-a)),item,trs};
+}
+/* compter les nouveautés gagnées ; silent = sans annonce */
+function rwCheck(silent){
+  const fresh=RW_ITEMS.filter(x=>!rwHas(x.id)&&rwEarned(x)),lv=rwLevel(ser.xp),up=lv>rw.lv;
+  fresh.forEach(x=>{rw.got[x.id]=serDay();if(x.k==='son'){SOUNDS[x.v]=RW_SOUNDS[x.v];rwSoundBtns();}});
+  rw.lv=lv;
+  if(fresh.length||up)rwSave();
+  if(!silent&&(fresh.length||up))rwAnnounce(fresh,up?lv:0);
+  return fresh;
+}
+/* annonce : un petit bandeau (téléphone, ordinateur), un message dans le casque */
+let rwToastT=0;
+function rwAnnounce(fresh,lv){
+  const t=$('#rwToast');if(!t)return;
+  const what=fresh.map(x=>x.ic+' '+x.t).join(' · ');
+  const head=lv?'Niveau '+lv+' : '+rwTitre(lv):'Nouvelle récompense';
+  t.innerHTML='<span class="rw-gift" aria-hidden="true">🎁</span><span class="rw-tx"><b></b><span></span></span><button type="button" class="btn">'+(fresh.length?'Voir':'Ok')+'</button>';
+  t.querySelector('b').textContent=head;
+  t.querySelector('.rw-tx span').textContent=what||'Continue : la prochaine récompense approche.';
+  t.querySelector('button').addEventListener('click',()=>{t.hidden=true;if(fresh.length)rwOpen();});
+  t.hidden=false;t.classList.remove('in');void t.offsetWidth;t.classList.add('in');
+  clearTimeout(rwToastT);rwToastT=setTimeout(()=>{t.hidden=true;},9000);
+  if(gm.vr&&vrMod&&vrMod.notice)vrMod.notice('🎁 '+head+(what?' · '+what:''));
+}
+/* les boutons de son gagnés, dans les trois endroits où on choisit le son */
+function rwSoundBtns(){
+  ['#rgSound','#sndPop','#soundSeg'].forEach(sel=>{const box=$(sel);if(!box)return;
+    for(const k in RW_SOUNDS){if(!SOUNDS[k]||box.querySelector('[data-v="'+k+'"]'))continue;
+      const b=el('button',null,RW_SOUNDS[k]);b.type='button';b.dataset.v=k;b.dataset.rw='1';b.setAttribute('aria-pressed',String(state.sound===k));box.appendChild(b);}});
+}
+function rwApply(){
+  const h=document.documentElement;
+  if(rw.eq.theme&&RW_THEMES[rw.eq.theme]&&rwHas('theme-'+rw.eq.theme))h.dataset.acc=rw.eq.theme;else delete h.dataset.acc;
+}
+function rwUse(x){
+  if(x.k==='son'){setSound(x.v);}
+  else if(x.k==='theme'){rw.eq.theme=rw.eq.theme===x.v?'':x.v;rwSave();rwApply();}
+  else if(x.k==='fete'){rw.eq.fete=rw.eq.fete===x.v?'':x.v;rwSave();gmConfetti(3);}
+  else if(x.k==='vr'){let cur='';try{cur=localStorage.getItem('poumtchak.vr.style')||'';}catch(e){}try{localStorage.setItem('poumtchak.vr.style',cur===x.v?'pads':x.v);}catch(e){}}
+  rwOpen(true);
+}
+function rwInUse(x){
+  if(x.k==='son')return state.sound===x.v;
+  if(x.k==='theme')return rw.eq.theme===x.v;
+  if(x.k==='fete')return rw.eq.fete===x.v;
+  try{return localStorage.getItem('poumtchak.vr.style')===x.v;}catch(e){return false;}
+}
+/* la barre de progression vers le prochain niveau, sous la série (Accueil, Parcours) */
+function rwBarHtml(){
+  if(typeof rwReady==='undefined'||!rwReady)return '';
+  const N=rwNext(),it=N.item,tr=N.trs[0];
+  const nxt=it?it.ic+' '+it.t:tr&&tr.it?tr.it.ic+' '+tr.it.t:rwTitre(N.lv+1);
+  return '<button type="button" class="rw-bar" data-rw-open><span class="rw-lv">Niv. '+N.lv+'</span><span class="rw-mid"><b>🎁 '+esc(nxt)+'</b><small>encore '+N.left+' point'+(N.left>1?'s':'')+(tr&&!it?' · ou '+esc(tr.t.toLowerCase()):'')+'</small><i style="--p:'+N.p+'%"></i></span><span class="rw-go" aria-hidden="true">›</span></button>';
+}
+function rwItemHtml(x){
+  const got=rwHas(x.id),use=got&&rwInUse(x);
+  const how=x.lv?'Niveau '+x.lv+' ('+rwLvPts(x.lv)+' points)':RW_TR[x.tr].t+' : '+Math.min(RW_TR[x.tr].goal,RW_TR[x.tr].n())+'/'+RW_TR[x.tr].goal;
+  return '<li class="rw-it'+(got?' got':'')+'"><span class="rw-ic" aria-hidden="true">'+(got?x.ic:'🔒')+'</span><span class="rw-txt"><b>'+esc(x.t)+'</b><small>'+esc(got?x.d:how)+'</small></span>'
+    +(got?'<button type="button" class="btn'+(use?'':' ghost')+'" data-rw-use="'+x.id+'" aria-pressed="'+use+'">'+(use?'✓ Utilisé':x.k==='son'?'Écouter':'Utiliser')+'</button>':'')+'</li>';
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function rwOpen(keep){
+  const N=rwNext(),n=RW_ITEMS.filter(x=>rwHas(x.id)).length;
+  let h='<button type="button" class="ib pr-x" id="rwX" aria-label="Fermer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>';
+  h+='<div class="pr-sec pr-top"><div class="pr-hex" aria-hidden="true">🎁</div><div><h3>Mes récompenses</h3><p class="pr-txt">Niveau '+N.lv+' · '+esc(N.titre)+' · '+n+' sur '+RW_ITEMS.length+' gagnées</p></div></div>';
+  h+='<div class="pr-sec"><p class="pr-k">Prochain niveau</p><div class="rw-prog"><i style="--p:'+N.p+'%"></i></div><p class="pr-hint">⭐ '+N.pts+' points · encore '+N.left+' pour le niveau '+(N.lv+1)+(N.item?' : '+N.item.ic+' '+esc(N.item.t):' : '+esc(rwTitre(N.lv+1)))+'.</p>';
+  if(N.trs.length)h+='<p class="pr-k">Trophées les plus proches</p><ul class="rw-trs">'+N.trs.slice(0,3).map(x=>'<li><span>'+esc(x.t)+(x.it?' → '+x.it.ic+' '+esc(x.it.t):'')+'</span><b>'+x.n+'/'+x.goal+'</b><i style="--p:'+Math.round(100*x.n/x.goal)+'%"></i></li>').join('')+'</ul>';
+  h+='<p class="pr-hint">Points en plus : <b>+10</b> pour une partie sur ta vraie batterie, <b>+10</b> pour un chant du culte joué, <b>+5</b> pour un nouveau record.</p></div>';
+  h+='<div class="pr-sec"><p class="pr-k">Gagnées et à gagner</p><ul class="rw-list">'+RW_ITEMS.filter(x=>rwHas(x.id)).concat(RW_ITEMS.filter(x=>!rwHas(x.id))).map(rwItemHtml).join('')+'</ul></div>';
+  sheetOpen(h);
+  $('#rwX').addEventListener('click',sheetClose);
+  document.querySelectorAll('[data-rw-use]').forEach(b=>b.addEventListener('click',()=>{const x=RW_ITEMS.find(i=>i.id===b.dataset.rwUse);if(x)rwUse(x);}));
+  if(keep){const f=document.querySelector('[data-rw-use][aria-pressed="true"]');if(f)f.focus();}
+}
+/* une partie finie : les points en plus pour ce qui compte (vraie batterie, chant du culte, record) */
+function rwGameBonus(song,fell,rec){
+  const b=[];if(fell)return {pts:0,txt:''};
+  if((gm.midiN||0)>=16){b.push(['vraie batterie',10]);rw.midi++;rwSave();}
+  if(song&&(()=>{try{return dmRegular().includes(song.id);}catch(e){return false;}})())b.push(['chant du culte',10]);
+  if(rec)b.push(['nouveau record',5]);
+  const pts=b.reduce((a,x)=>a+x[1],0);
+  return {pts,txt:pts?'🎁 Bonus : '+b.map(x=>'+'+x[1]+' '+x[0]).join(', ')+'.':''};
+}
+/* un jour joué de plus (jamais de reproche pour ceux d'avant) */
+function rwDay(){const t=serDay();if(rw.dl!==t){rw.dl=t;rw.days++;rwSave();}}
+var rwReady=true;
+rwSoundBtns();rwApply();
+/* ce qui a été gagné avant (points, chants prêts…) : ouvert tout de suite, annoncé une fois */
+{const fr=rwCheck(true);if(rwFirst)rwSave();if(fr.length)setTimeout(()=>rwAnnounce(fr,0),1500);}
+serRender();
+document.addEventListener('click',e=>{if(e.target.closest('[data-rw-open]'))rwOpen();});
+if(navigator.webdriver)window.__rw={state:()=>JSON.parse(JSON.stringify(rw)),next:()=>{const N=rwNext();return {lv:N.lv,left:N.left,item:N.item&&N.item.id,trs:N.trs.map(x=>x.k)};},add:xp=>serAdd(xp),midi:n=>{gm.midiN=n;},bonus:(fell,rec)=>rwGameBonus(null,fell,rec),sounds:()=>Object.keys(SOUNDS)};
 })();
