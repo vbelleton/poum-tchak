@@ -1420,7 +1420,7 @@ html[data-noms] .ic .n{display:block;font:700 12px/1.1 var(--f-body);color:var(-
 #welcome:not([hidden])~.ac-hero{display:none}
 .ac-hero{margin:4px 0 14px}
 .ac-play{appearance:none;width:100%;display:flex;align-items:center;gap:16px;text-align:left;border:0;border-radius:22px;padding:20px 22px;color:#fff;cursor:pointer;background:var(--grad);box-shadow:0 10px 26px rgba(91,61,245,.35);touch-action:manipulation}
-.ac-play-i{flex:none;width:58px;height:58px;border-radius:50%;background:#fff;color:#5B3DF5;color:var(--acc);display:grid;place-items:center;font-size:24px;padding-left:4px;box-sizing:border-box}
+.ac-play-i{flex:none;width:58px;height:58px;border-radius:50%;background:#fff;color:#5B3DF5;display:grid;place-items:center;font-size:24px;padding-left:4px;box-sizing:border-box}
 .ac-play b{display:block;font:800 clamp(22px,5vw,28px)/1.1 var(--f-display)}
 .ac-play small{display:block;font-size:15px;opacity:.9;margin-top:4px}
 .ac-play:active{transform:scale(.98)}
