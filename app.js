@@ -889,6 +889,136 @@ const FREE_META=[{"id":"libre-1125484","title":"Freeway","artist":"Offenbach Pro
 const FREE_SONGS=FREE_META.map(m=>({id:m.id,title:m.title+' · '+m.artist,bpm:m.bpm,dur:m.dur,notes:[],free:m,
   downbeats:Array.from({length:m.n+1},(_,k)=>+(m.first+k*m.bar).toFixed(3))}));
 const gmStars=p=>p>=95?3:p>=80?2:p>=60?1:0;
+/* ---------- La carte du chant ----------
+   Les fichiers de chant ne disent pas où sont l'intro, les couplets, le refrain et le pont : on les devine
+   à partir de la batterie. Chaque mesure devient une empreinte (quel fût sur quelle double croche). Une partie
+   commence là où l'empreinte change (souvent avec une crash, après un roulement), et dure de préférence
+   4, 8 ou 16 mesures. Les parties qui se ressemblent forment une famille : la famille qui revient et tape
+   le plus fort est le refrain, l'autre qui revient est le couplet, une partie unique vers la fin est le pont.
+   Ce n'est qu'une estimation : l'élève peut renommer une partie ou déplacer une limite, et c'est gardé. */
+const CM_KINDS=[['intro','Intro'],['couplet','Couplet'],['prerefrain','Pré-refrain'],['refrain','Refrain'],['pont','Pont'],['instru','Instrumental'],['calme','Sans batterie'],['fin','Fin']];
+const CM_NAME=Object.fromEntries(CM_KINDS);
+const CM_JOIN=0.3;
+const CM_GROUP={poum:0,tchak:1,tss:2,tchaa:2,ding:5,pchi:4,psch:4,tim:3,doum:3,toum:3},CM_D=96;
+function cmPrints(song,bars){
+  const nb=bars.length-1,P=[],dens=new Array(nb).fill(0),crash=new Array(nb).fill(0),toms=new Array(nb).fill(0);
+  for(let i=0;i<nb;i++)P.push(new Float32Array(CM_D));
+  let k=0;
+  for(const [t,,id] of song.notes){
+    if(t<bars[0]-0.05)continue;
+    while(k<nb-1&&bars[k+1]<=t+0.05)k++;
+    if(t>=bars[nb]+0.05)break;
+    const g=CM_GROUP[id];if(g==null)continue;
+    const d=bars[k+1]-bars[k],s=Math.min(15,Math.max(0,Math.round((t-bars[k])/d*16)));
+    /* une note juste avant la barre appartient à la mesure suivante (temps 1) */
+    if(Math.round((t-bars[k])/d*16)>=16&&k<nb-1){P[k+1][g*16]=1;dens[k+1]++;if(g===4)crash[k+1]=1;continue;}
+    P[k][g*16+s]=1;dens[k]++;
+    if(g===4&&s<2)crash[k]=1;
+    if(g===3)toms[k]++;
+  }
+  return {P,dens,crash,toms,nb};
+}
+function cmSim(a,b){let ab=0,aa=0,bb=0;for(let i=0;i<CM_D;i++){ab+=a[i]*b[i];aa+=a[i]*a[i];bb+=b[i]*b[i];}return aa&&bb?ab/Math.sqrt(aa*bb):(aa||bb?0:1);}
+/* Découpe : programmation dynamique sur les débuts de parties. */
+function cmSegment(F,from,to){
+  const {P,dens,crash,toms}=F,n=to-from;if(n<=0)return [];
+  if(n<=4)return [[from,to]];
+  /* nouveauté : en quoi les 4 mesures après i diffèrent des 4 mesures avant */
+  const nov=new Array(n).fill(0),W=4;
+  for(let i=1;i<n;i++){
+    let x=0,c=0;
+    for(let a=Math.max(0,i-W);a<i;a++)for(let b=i;b<Math.min(n,i+W);b++){x+=cmSim(P[from+a],P[from+b]);c++;}
+    let w=0,cw=0;
+    for(let a=Math.max(0,i-W);a<i;a++)for(let b=a+1;b<i;b++){w+=cmSim(P[from+a],P[from+b]);cw++;}
+    for(let a=i;a<Math.min(n,i+W);a++)for(let b=a+1;b<Math.min(n,i+W);b++){w+=cmSim(P[from+a],P[from+b]);cw++;}
+    const inner=cw?w/cw:1,cross=c?x/c:1;
+    nov[i]=Math.max(0,inner-cross);
+  }
+  const mx=Math.max(0.05,...nov);
+  const med=dens.slice(from,to).sort((a,b)=>a-b)[n>>1]||1;
+  const str=i=>{if(i===0)return 0;const g=from+i;
+    const fill=toms[g-1]>=2||dens[g-1]>1.5*med&&dens[g-1]>dens[g]?1:0;
+    const jump=Math.abs(dens[g]-dens[g-1])/Math.max(4,med);
+    return 1.2*nov[i]/mx+0.7*crash[g]+0.5*fill+0.4*Math.min(1,jump);};
+  const LEN={4:0.35,8:0.5,16:0.35,12:0,2:-0.5,6:-0.45};
+  const best=new Array(n+1).fill(-Infinity),prev=new Array(n+1).fill(-1);best[0]=0;
+  for(let z=1;z<=n;z++)for(let L=1;L<=Math.min(24,z);L++){
+    const a=z-L;if(best[a]===-Infinity)continue;
+    const lp=LEN[L]!=null?LEN[L]:L>16?-0.3:-0.9;
+    const s=best[a]+str(a)-1.1+lp;
+    if(s>best[z]){best[z]=s;prev[z]=a;}
+  }
+  const out=[];for(let z=n;z>0;z=prev[z])out.unshift([from+prev[z],from+z]);
+  return out;
+}
+function cmEstimate(song,bars){
+  const F=cmPrints(song,bars),{P,dens,crash,nb}=F;if(nb<1)return [];
+  /* des tranches de mesures sans batterie (2 mesures vides ou plus) */
+  const full=dens.map(d=>d>0),seg=[];
+  let i=0;
+  while(i<nb){
+    let j=i;
+    if(!full[i]){while(j<nb&&!full[j])j++;
+      if(j-i>=2||i===0||j===nb){seg.push({a:i,z:j,calme:true});i=j;continue;}}
+    j=i;while(j<nb&&(full[j]||(j+1<nb&&full[j+1]&&!full[j]&&j>i)))j++;
+    cmSegment(F,i,j).forEach(([a,z])=>seg.push({a,z}));
+    i=j;
+  }
+  /* familles de parties qui se ressemblent */
+  const mean=s=>{const v=new Float32Array(CM_D);for(let b=s.a;b<s.z;b++)for(let k=0;k<CM_D;k++)v[k]+=P[b][k];return v;};
+  const D=s=>{let t=0;for(let b=s.a;b<s.z;b++)t+=dens[b];return t/(s.z-s.a);};
+  const fam=[];
+  const grp=s=>{const g=[0,0,0,0,0,0];for(let b=s.a;b<s.z;b++)for(let k=0;k<CM_D;k++)g[k>>4]+=P[b][k];return g.map(x=>x/(s.z-s.a));};
+  const dist=(x,y)=>{let d=0,t=0;for(let k=0;k<6;k++){d+=Math.abs(x.g[k]-y.g[k])*(k===4?2:1);t+=(x.g[k]+y.g[k])/2;}return d/Math.max(1,t)+0.6*(1-cmSim(x.v,y.v));};
+  seg.forEach(s=>{if(s.calme)return;s.v=mean(s);s.d=D(s);s.g=grp(s);s.c=crash.slice(s.a,s.z).reduce((x,y)=>x+y,0)/(s.z-s.a);});
+  const ds=seg.filter(s=>!s.calme);
+  /* regroupement par moyenne des distances, jusqu'à un seuil */
+  let C=ds.map(s=>[s]);
+  const cd=(A,B)=>{let t=0;for(const x of A)for(const y of B)t+=dist(x,y);return t/(A.length*B.length);};
+  for(;;){let bi=-1,bj=-1,bd=CM_JOIN;
+    for(let i=0;i<C.length;i++)for(let j=i+1;j<C.length;j++){const d=cd(C[i],C[j]);if(d<bd){bd=d;bi=i;bj=j;}}
+    if(bi<0)break;C[bi]=C[bi].concat(C[bj]);C.splice(bj,1);}
+  C.forEach(m=>{m.sort((x,y)=>x.a-y.a);const f={m};fam.push(f);m.forEach(s=>{s.f=f;});});
+  fam.forEach(f=>{f.d=f.m.reduce((t,s)=>t+s.d+6*s.c,0)/f.m.length;f.n=f.m.reduce((t,s)=>t+s.z-s.a,0);});
+  const rep=fam.filter(f=>f.m.length>=2).sort((x,y)=>y.d-x.d);
+  const drum=seg.filter(s=>!s.calme);
+  let refr=rep[0]||null;
+  if(!refr&&drum.length){const late=drum.slice().sort((x,y)=>(y.d+6*y.c)-(x.d+6*x.c))[0];refr=late.f;}
+  const coup=rep.filter(f=>f!==refr).sort((x,y)=>x.m[0].a-y.m[0].a)[0]||null;
+  /* une seule grande famille (batterie très régulière) : les parties qui tapent le plus fort sont le refrain */
+  const E=s=>s.d+6*s.c,drumBars=drum.reduce((t,s)=>t+s.z-s.a,0);
+  const hi=new Set();
+  if(refr&&refr.m.length>=4&&refr.m.reduce((t,s)=>t+s.z-s.a,0)>0.5*drumBars){
+    const e=refr.m.map(E).sort((x,y)=>x-y),med=(e[(e.length-1)>>1]+e[e.length>>1])/2;
+    refr.m.forEach(s=>{if(E(s)>med)hi.add(s);});
+    if(hi.size<2)hi.clear();
+  }
+  const isR=s=>s.f===refr&&(!hi.size||hi.has(s));
+  const fr=drum.find(isR),firstR=fr?fr.a:nb,lastR=drum.filter(isR).map(s=>s.a).pop()||0;
+  const uniq=drum.filter(s=>s.f.m.length<2&&s.a>firstR&&s!==drum[drum.length-1]);
+  const pont=uniq.filter(s=>s.a>nb*0.4).sort((x,y)=>(y.z-y.a)-(x.z-x.a))[0]||null;
+  seg.forEach((s,k)=>{
+    if(s.calme){s.k=k===0?'intro':k===seg.length-1?'fin':'calme';return;}
+    if(isR(s))s.k='refrain';
+    else if(s.f===refr||s.f===coup)s.k='couplet';
+    else if(s.f.m.length>=2)s.k=s.a>nb/2?'pont':'couplet';
+    else if(s===drum[0]&&s.a<firstR&&(s.z-s.a<=8||!coup||s.a<coup.m[0].a))s.k='intro';
+    else if(s===drum[drum.length-1]&&s.a>lastR)s.k='fin';
+    else if(s===pont)s.k='pont';
+    else if(s.z-s.a<=4&&seg[k+1]&&isR(seg[k+1]))s.k='prerefrain';
+    else if(s.a<firstR&&s.z-s.a>=8)s.k='couplet';
+    else s.k='instru';
+  });
+  /* deux parties voisines du même nom n'en font qu'une (16 mesures au plus), une mesure seule rejoint la précédente */
+  const out=[];
+  seg.forEach(s=>{const p=out[out.length-1];if(p&&(p.k===s.k&&s.z-p.a<=16||s.z-s.a<2&&s.k!=='calme'&&p.k!=='calme'))p.z=s.z;else out.push({a:s.a,z:s.z,k:s.k});});
+  return out;
+}
+/* Numéros : Couplet 1, Couplet 2… (seulement pour les parties qui reviennent) */
+function cmLabels(parts){
+  const tot={},n={};parts.forEach(p=>{tot[p.k]=(tot[p.k]||0)+1;});
+  return parts.map(p=>{n[p.k]=(n[p.k]||0)+1;return (CM_NAME[p.k]||'Partie')+(tot[p.k]>1&&p.k!=='calme'?' '+n[p.k]:'');});
+}
 //#pure-end
 
 const TAB_NAMES=['accueil','jeux','parcours','mains','indep','pratique','mots','rythme','ecoute','reglages'];
@@ -10456,13 +10586,15 @@ function dmRow(x,reg){
   b.innerHTML='<span class="dm-t"></span><span class="dm-p">'+st.pct+' %</span><span class="dm-bar"><i style="width:'+st.pct+'%"></i></span><small></small>';
   b.querySelector('.dm-t').textContent=x.title;
   b.querySelector('small').textContent=st.ready?'Prêt ✓ Appuie pour le rejouer en entier.':!st.played?'Pas encore joué : appuie pour le jouer en entier.':
-    'À travailler : mesures '+(st.a+1)+' à '+(st.z+1)+'. Appuie pour les jouer en boucle.';
+    'À travailler : '+cmPassage(x.id,st.a,st.z)+'. Appuie pour le jouer en boucle.';
   if(st.ready)b.classList.add('ok');
   b.addEventListener('click',()=>dmGo(x.id));
   const s=el('button','dm-star'+(reg?' on':''),reg?'★':'☆');s.type='button';
   s.setAttribute('aria-label',(reg?'Retirer de':'Ajouter à')+' mes chants réguliers : '+x.title);s.setAttribute('aria-pressed',reg?'true':'false');
   s.addEventListener('click',()=>{if(!dm.reg)dm.reg=dmRegular();const i=dm.reg.indexOf(x.id);if(i<0)dm.reg.push(x.id);else dm.reg.splice(i,1);dmSave();dmRender();});
-  li.append(b,s);return li;
+  li.append(b,s);
+  const m=cmStrip(x.id);if(m)li.appendChild(m);
+  return li;
 }
 function dmRender(){
   const card=$('#dmCard');if(!card||!dmOk)return;
@@ -10489,6 +10621,116 @@ function dmRender(){
     s.addEventListener('change',()=>{if(!s.value)return;if(!dm.reg)dm.reg=dmRegular();dm.reg.push(s.value);dmSave();dmRender();});
     li.appendChild(s);L.appendChild(li);}
   acHero();
+}
+/* ---------- La carte du chant (intro, couplets, refrain, pont) ----------
+   L'estimation (cmEstimate, plus haut) sert tant que l'élève n'a rien corrigé. Une correction remplace toute la
+   carte du chant : poumtchak.carte {id: [[1re mesure, sorte], …]} (mesures comptées depuis 0, comme dm.s).
+   Le niveau d'une partie = la moyenne des scores de ses mesures qui ont des notes (jamais jouée = 0). */
+const CM_KEY='poumtchak.carte';
+let cm={};try{const o=JSON.parse(localStorage.getItem(CM_KEY)||'null');if(o&&typeof o==='object')cm=o;}catch(e){}
+const cmSave=()=>{try{localStorage.setItem(CM_KEY,JSON.stringify(cm));}catch(e){}};
+const cmCache=new Map();
+function cmSong(id){const s=dmSongs().find(x=>x.id===id);return s&&Array.isArray(s.notes)&&s.notes.length?s:null;}
+function cmParts(id){
+  const song=cmSong(id);if(!song)return null;
+  const nb=gmBarCount(song),own=cm[id];
+  if(Array.isArray(own)&&own.length){
+    const st=own.filter(x=>Array.isArray(x)&&Number.isInteger(x[0])&&x[0]>=0&&x[0]<nb&&CM_NAME[x[1]]).sort((a,b)=>a[0]-b[0]);
+    if(st.length){st[0]=[0,st[0][1]];
+      const P=[];st.forEach((x,i)=>{if(P.length&&P[P.length-1].a===x[0])return;P.push({a:x[0],z:0,k:x[1]});});
+      P.forEach((p,i)=>{p.z=i+1<P.length?P[i+1].a:nb;});return {parts:P,own:true,nb};}
+  }
+  const key=id+':'+song.notes.length+':'+nb;
+  if(!cmCache.has(key))cmCache.set(key,cmEstimate(song,gmSongBars(song)));
+  return {parts:cmCache.get(key).map(p=>({...p})),own:false,nb};
+}
+function cmLevel(id,p){
+  const o=dm.s[id],W=o&&Array.isArray(o.w)?o.w.filter(i=>i>=p.a&&i<p.z):[];
+  if(!o||!W.length){
+    /* jamais jouée : on ne sait pas encore quelles mesures ont des notes ; une partie « Sans batterie » n'a rien à jouer */
+    return {pct:0,played:false,ready:false,none:p.k==='calme'||!!(o&&Array.isArray(o.w))};
+  }
+  const V=W.map(i=>typeof o.b[i]==='number'?o.b[i]:-1);
+  return {pct:Math.round(V.reduce((t,v)=>t+Math.max(0,v),0)/V.length),played:V.some(v=>v>=0),ready:V.every(v=>v>=DM_OK),none:false};
+}
+/* « Refrain 2 » : la partie où tombe une mesure (pour dire « le refrain » plutôt que « la mesure 34 ») */
+function cmWhere(id,bar){
+  const c=cmParts(id);if(!c)return '';
+  const i=c.parts.findIndex(p=>bar>=p.a&&bar<p.z);return i<0?'':cmLabels(c.parts)[i];
+}
+function cmPassage(id,a,z){
+  const w=cmWhere(id,a),m=a===z?'mesure '+(a+1):'mesures '+(a+1)+' à '+(z+1);
+  return w&&w!=='Sans batterie'?w+' ('+m+')':m.charAt(0).toUpperCase()+m.slice(1);
+}
+function cmPlay(id,p){
+  if(gm.game==='ecoute'||gm.game==='vr')gm.game='couloirs';
+  gm.rh='chant:'+id;gm.pl=null;gmSave();sheetClose();
+  dmLoop=p?{i:p.a,j:p.z}:null;
+  gmLaunch(p?{at:p.a,unit:'mesure',sc:{perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]}}:null);
+}
+/* le petit ruban de couleurs, sur la ligne du chant */
+function cmStrip(id){
+  const c=cmParts(id);if(!c)return null;
+  const b=el('button','cm-strip');b.type='button';
+  const lab=cmLabels(c.parts);
+  c.parts.forEach((p,i)=>{const lv=cmLevel(id,p),s=el('i','cm-k-'+p.k+(lv.ready?' ok':lv.played?' half':''));s.style.flexGrow=p.z-p.a;s.title=lab[i];b.appendChild(s);});
+  b.setAttribute('aria-label','Carte du chant : '+lab.join(', ')+'. Appuie pour choisir une partie à travailler.');
+  b.addEventListener('click',()=>cmOpen(id));
+  return b;
+}
+let cmEdit=false;
+function cmOpen(id,edit){
+  const song=cmSong(id),c=cmParts(id);if(!song||!c)return;
+  cmEdit=!!edit;
+  const title=song.title;
+  sheetOpen('<div class="pr-sec cm-sheet"><h3>Carte du chant</h3><p class="cm-song"></p><p class="pr-hint" id="cmHint"></p>'+
+    '<div class="cm-map" id="cmMap" aria-hidden="true"></div><ol class="cm-parts" id="cmParts"></ol></div>'+
+    '<div class="row pr-btns"><button type="button" class="btn ghost" id="cmFix"></button><button type="button" class="btn" id="cmAll"></button></div>');
+  $('.cm-song').textContent=title;
+  $('#cmFix').addEventListener('click',()=>{
+    if(cmEdit&&cm[id]){delete cm[id];cmSave();cmEdit=false;try{dmRender();}catch(e){}}else cmEdit=!cmEdit;
+    cmDraw(id);});
+  $('#cmAll').addEventListener('click',()=>{if(cmEdit){cmEdit=false;cmDraw(id);}else cmPlay(id,null);});
+  cmDraw(id);
+}
+/* une correction : on garde toute la carte telle qu'elle est maintenant */
+function cmKeep(id,parts){cm[id]=parts.map(p=>[p.a,p.k]);cmSave();cmDraw(id);try{dmRender();}catch(e){}}
+function cmDraw(id){
+  const c=cmParts(id),host=$('#cmParts');if(!c||!host)return;
+  const P=c.parts,lab=cmLabels(P),map=$('#cmMap');
+  $('#cmHint').textContent=cmEdit?'Renomme une partie, ou déplace son début d\'une mesure avec ◀ ▶. ✂ la coupe en deux, ⤒ la réunit à la précédente.':
+    (c.own?'Ta carte. ':'L\'appli a deviné les parties d\'après la batterie : si un nom ou une limite est faux, appuie sur « Corriger ». ')+'Appuie sur une partie pour la jouer en boucle.';
+  $('#cmFix').textContent=cmEdit?(c.own?'Revenir à l\'estimation':'Annuler'):'Corriger la carte';
+  $('#cmAll').textContent=cmEdit?'Terminé':'Jouer tout le chant';
+  map.textContent='';P.forEach(p=>{const s=el('i','cm-k-'+p.k);s.style.flexGrow=p.z-p.a;map.appendChild(s);});
+  host.textContent='';
+  P.forEach((p,i)=>{
+    const li=el('li','cm-part cm-k-'+p.k),lv=cmLevel(id,p),m=p.z-p.a===1?'Mesure '+(p.a+1):'Mesures '+(p.a+1)+' à '+p.z;
+    if(!cmEdit){
+      const b=el('button','cm-go');b.type='button';
+      b.innerHTML='<b></b><span class="cm-p"></span><span class="cm-m"></span><span class="cm-bar"><i></i></span>';
+      b.querySelector('b').textContent=lab[i];b.querySelector('.cm-m').textContent=m;
+      b.querySelector('.cm-p').textContent=lv.none?'rien à jouer':lv.ready?lv.pct+' % ✓':lv.played?lv.pct+' %':'pas encore jouée';
+      b.querySelector('.cm-bar i').style.width=lv.pct+'%';if(lv.ready)li.classList.add('ok');
+      b.setAttribute('aria-label',lab[i]+', '+m.toLowerCase()+', '+b.querySelector('.cm-p').textContent+'. Jouer en boucle.');
+      if(lv.none&&p.k==='calme')b.disabled=true;
+      b.addEventListener('click',()=>cmPlay(id,p));
+      li.appendChild(b);
+    }else{
+      const sel=document.createElement('select');sel.setAttribute('aria-label','Nom de la partie '+(i+1));
+      CM_KINDS.forEach(([k,n])=>sel.appendChild(new Option(n,k)));sel.value=p.k;
+      sel.addEventListener('change',()=>{p.k=sel.value;cmKeep(id,P);});
+      const sp=el('span','cm-m',m);
+      const btn=(t,lbl,ok,fn)=>{const x=el('button','cm-ed',t);x.type='button';x.setAttribute('aria-label',lbl);x.disabled=!ok;x.addEventListener('click',fn);return x;};
+      const prev=P[i-1];
+      li.append(sel,sp,
+        btn('◀','Commencer une mesure plus tôt',i>0&&p.a-1>prev.a,()=>{p.a--;cmKeep(id,P);}),
+        btn('▶','Commencer une mesure plus tard',i>0&&p.a+1<p.z,()=>{p.a++;cmKeep(id,P);}),
+        btn('✂','Couper en deux',p.z-p.a>=2,()=>{const L=p.z-p.a;P.splice(i+1,0,{a:p.a+(L>=8?4*Math.floor(L/8):Math.floor(L/2)),z:p.z,k:p.k});cmKeep(id,P);}),
+        btn('⤒','Réunir à la partie d\'avant',i>0,()=>{P.splice(i,1);cmKeep(id,P);}));
+    }
+    host.appendChild(li);
+  });
 }
 /* ---------- Accueil : une seule proposition, jouer tout de suite ----------
    Ce qui motive, ce sont les chants du culte : le gros bouton lance directement le passage le plus utile.
@@ -10519,7 +10761,7 @@ function acHero(){
   const st=h.st,t=h.song.free?h.song.free.title:h.song.title;
   $('#acPlayK').textContent=h.k;
   $('#acPlayT').textContent=t;
-  $('#acPlayS').textContent=st.ready?'Prêt ✓ · le rejouer en entier':st.a!=null&&st.played?(st.a===st.z?'Mesure '+(st.a+1):'Mesures '+(st.a+1)+' à '+(st.z+1))+' en boucle · prêt à '+st.pct+'\u00a0%':
+  $('#acPlayS').textContent=st.ready?'Prêt ✓ · le rejouer en entier':st.a!=null&&st.played?cmPassage(h.id,st.a,st.z)+' en boucle · prêt à '+st.pct+'\u00a0%':
     h.song.free?'Une minute de vraie musique, tout de suite':'Pas encore joué : en entier, à ton rythme';
   bar.hidden=!st.played;bar.firstElementChild.style.width=st.pct+'%';
   $('#acPlay').setAttribute('aria-label','Jouer '+t+'. '+$('#acPlayS').textContent);
@@ -10706,6 +10948,8 @@ const SY_MERGE={
     if(!o.pl&&b.pl)o.pl=b.pl;if(!Array.isArray(o.reg)&&Array.isArray(b.reg))o.reg=b.reg;
     return o;
   },
+  /* Cartes des chants corrigées : celle de l'appareil reste, celles qui manquent s'ajoutent */
+  'poumtchak.carte'(a,b){return syObj(a)&&syObj(b)?{...b,...a}:null;},
   /* Réglages et rythmes : les réglages restent ceux de l'appareil ; seuls les grooves enregistrés s'ajoutent */
   'poumtchak.v2'(a,b){
     if(!syObj(a)||!syObj(b)||!Array.isArray(b.grooves))return null;

@@ -32,7 +32,7 @@ test('un chant du culte joué : le gros bouton propose son passage faible, en bo
   await page.evaluate(() => window.__dm.jouer(2));
   await page.keyboard.press('Escape');
   await rubrique(page, 'Accueil');
-  await expect(page.locator('#acPlayS')).toHaveText('Mesures 1 à 4 en boucle · prêt à 50\u00a0%');
+  await expect(page.locator('#acPlayS')).toHaveText('Refrain (mesures 1 à 4) en boucle · prêt à 50\u00a0%');
   await expect(page.locator('#acPlayBar')).toBeVisible();
   await page.locator('#acPlay').click();
   await expect(page.locator('#gm')).toBeVisible({ timeout: 10_000 });
