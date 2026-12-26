@@ -673,6 +673,8 @@ body.mn-live #p-mains,body.cb-open .cb{touch-action:manipulation}
 .pr-res{position:fixed;inset:0;z-index:28;background:var(--bg);overflow:auto;overscroll-behavior:contain;padding:max(10px,env(safe-area-inset-top,0px)) 0 calc(16px + env(safe-area-inset-bottom,0px))}
 .pr-res>*{max-width:520px;margin-left:auto;margin-right:auto}
 .pr-res .pr-in{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:16px;margin:8px 12px;overflow:hidden}
+/* grand écran : le bilan et l'aide au centre, comme la fenêtre de calage (pas collés à gauche) */
+@media (min-width:560px){.pr-res{display:flex;flex-direction:column}.pr-res>*{width:calc(100% - 24px);max-width:600px}.pr-res .pr-in{margin:auto}}
 body.res-open{overflow:hidden}
 .pr-x{position:absolute;right:8px;top:8px;z-index:1}
 .pr-sec{padding:12px 14px;border-top:1px solid var(--line)}
@@ -927,7 +929,7 @@ html[data-simple] #g-rythme,html[data-simple] .ac-more,html[data-simple] .ac-til
 .gm-plnav p{flex:1;margin:0;text-align:center;font-weight:700;font-size:14px;line-height:1.25}
 .gm-plnav p small{display:block;font-weight:500;color:var(--muted);font-size:12.5px}
 .gm-plnav .btn{min-width:46px;font-size:20px;padding:6px}
-.gm-plpos{position:absolute;z-index:1;left:12px;top:calc(62px + env(safe-area-inset-top,0px));margin:0;font:700 12px var(--f-mono);color:#D5DBE5;pointer-events:none}
+.gm-plpos{position:absolute;z-index:1;left:12px;top:calc(92px + env(safe-area-inset-top,0px));margin:0;font:700 12px var(--f-mono);color:#D5DBE5;pointer-events:none}
 .gm-ambi{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;display:grid;place-items:start center;padding-top:calc(110px + env(safe-area-inset-top,0px))}
 .gm-ambi b{font:800 26px var(--f-display);color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6)}
 .gm-ambi.yay{animation:gm-yay 1.4s ease-out}
@@ -1434,7 +1436,8 @@ html[data-noms] .ic .n{display:block;font:700 12px/1.1 var(--f-body);color:var(-
 .ac-alt{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;margin:8px 0 2px}
 .ac-link{appearance:none;background:none;border:0;padding:8px 4px;min-height:40px;color:var(--acc);font:700 15px/1.2 var(--f-body);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .ac-link[hidden]{display:none}
-.ac-doors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.ac-doors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px}
+@media (max-width:460px){.ac-doors{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ac-door{appearance:none;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 6px;cursor:pointer;color:var(--ink);box-shadow:var(--sh);touch-action:manipulation}
 .ac-door svg{width:44px;height:44px;padding:10px;border-radius:14px;box-sizing:border-box;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ac-door:nth-child(1) svg{background:var(--c-tchak)}.ac-door:nth-child(2) svg{background:var(--c-poum)}.ac-door:nth-child(3) svg{background:var(--c-doum)}
@@ -1597,3 +1600,38 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .cm-ed:disabled{opacity:.35;cursor:default}
 .cm-part:has(select){padding-right:6px}
 .cm-part:has(select) .cm-m{padding-left:8px}
+
+/* Titre du chant pendant la partie (en haut à gauche, sous la barre) */
+.gm-name{position:absolute;z-index:1;left:12px;top:calc(60px + env(safe-area-inset-top,0px));max-width:min(60%,calc(100% - 260px));margin:0;padding:4px 12px;border-radius:999px;background:rgba(21,26,35,.82);color:#EEF1F6;font:700 14px/1.4 var(--f-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.gm-name::before{content:'♪ ';color:#9AA3B2}
+.gm-name:empty{display:none}
+@media (max-width:520px){.gm-name{max-width:calc(100% - 24px);font-size:13px}.gm-ff{top:calc(96px + env(safe-area-inset-top,0px))}.gm-plpos{top:calc(96px + env(safe-area-inset-top,0px))}}
+
+/* Pause d'une partie : par-dessus le jeu, au centre */
+.gm-top .gm-pz svg{stroke-width:3}
+.gm-top .gm-pz[aria-pressed="true"]{background:rgba(255,255,255,.14)}
+.gm-pause{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:rgba(11,14,20,.72);padding:16px}
+.gm-pause[hidden]{display:none}
+.gm-pause-in{display:flex;flex-direction:column;gap:10px;align-items:stretch;text-align:center;width:min(360px,100%);background:#151A23;border:1px solid #39414F;border-radius:18px;padding:20px}
+.gm-pause-in b{font:800 26px/1.1 var(--f-display)}
+.gm-pause-in p{margin:0 0 4px;color:#C9D1DD}
+.gm-pause-in small{color:#9AA3B2}
+.gm-pause-in .btn.ghost{background:transparent;color:#EEF1F6;border-color:#39414F}
+.dock .pz{flex:none}
+.tog.nodev[aria-pressed="true"]{border-style:dashed}
+.tog.nodev[aria-pressed="true"]::after{content:' · en attente';font-weight:500;color:var(--muted)}
+/* Mains en cours, écran en largeur (ordinateur) : le réglage du cercle se cache et la double frise aussi quand la hauteur manque,
+   pour que les deux pads et leurs touches F/J restent au-dessus de la barre du bas */
+body.mn-live #p-mains .mn-eu{display:none}
+@media (max-height:980px){body.mn-live .mn-time{display:none}}
+body.mn-live #p-mains{padding-bottom:12px}
+/* Volume général : un curseur (menu Son, Réglages, pendant la partie) */
+.vol{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700}
+.vol input{flex:1;min-width:120px;accent-color:var(--acc)}
+.ph-pop .vol{flex-direction:column;align-items:stretch;gap:4px;padding:8px 8px 4px;border-top:1px solid var(--line);margin-top:4px}
+.rg-vol{max-width:420px;margin:4px 0 10px}
+.gm-volpop{position:absolute;z-index:2;left:12px;top:calc(56px + env(safe-area-inset-top,0px));background:#151A23;border:1px solid #39414F;border-radius:14px;padding:10px 14px;color:#EEF1F6;width:min(300px,calc(100% - 24px))}
+.gm-volpop[hidden]{display:none}
+.gm-pause-in .vol{color:#EEF1F6;justify-content:center}
+.fs-dym{margin:6px 0 4px;font-size:15px}
+.fs-dym button{appearance:none;border:0;background:none;color:var(--acc);font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:0 2px}
