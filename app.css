@@ -1502,6 +1502,8 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .dm-star.on{color:var(--warn)}
 /* Mon coach : le bilan en quelques phrases, toujours visible (pas dans « Le détail ») */
 .gm-coach{text-align:left;background:var(--card,rgba(255,255,255,.04));border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}
+.gm-mem{text-align:left;background:var(--card,rgba(255,255,255,.04));border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}
+.gm-mem p:last-child{margin:6px 0 0;font-size:15px;line-height:1.35}
 .gm-coach ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
 .gm-coach li{display:flex;gap:8px;font-size:15px;line-height:1.35}
 .gm-coach li>span:first-child{flex:none}
@@ -1570,6 +1572,33 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .rw-txt small{color:var(--muted);font-size:13px}
 .rw-it .btn{flex:none;min-height:44px}
 .rw-bonus{font-weight:700;color:var(--acc)}
+/* Carte du chant : une couleur par sorte de partie */
+.cm-k-intro{--cmc:#7c8aa5}.cm-k-couplet{--cmc:#3b82f6}.cm-k-prerefrain{--cmc:#14b8a6}.cm-k-refrain{--cmc:#f59e0b}
+.cm-k-pont{--cmc:#a855f7}.cm-k-instru{--cmc:#64748b}.cm-k-calme{--cmc:#cbd5e1}.cm-k-fin{--cmc:#475569}
+.dm-list li:has(.cm-strip){flex-wrap:wrap}
+.cm-strip{flex:1 0 100%;display:flex;gap:2px;height:16px;padding:0;border:0;border-radius:6px;overflow:hidden;background:none;cursor:pointer;margin-top:-2px}
+.cm-strip i,.cm-map i{display:block;min-width:3px;background:var(--cmc);opacity:.45}
+.cm-strip i.half{opacity:.75}.cm-strip i.ok{opacity:1;box-shadow:inset 0 -3px 0 var(--ok)}
+.cm-song{margin:0 0 4px;font-weight:700}
+.cm-map{display:flex;gap:2px;height:14px;border-radius:6px;overflow:hidden;margin:8px 0}
+.cm-map i{opacity:1}
+.cm-parts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cm-part{display:flex;gap:6px;align-items:center;flex-wrap:wrap;border-left:6px solid var(--cmc);border-radius:8px;background:var(--surface);padding:0}
+.cm-go{flex:1;display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:baseline;text-align:left;padding:8px 12px;border:1px solid var(--line);border-left:0;border-radius:0 8px 8px 0;background:none;color:var(--ink);font:inherit;cursor:pointer;min-height:48px}
+.cm-go:disabled{cursor:default;opacity:.6}
+.cm-go b{font-weight:800}
+.cm-p{font-weight:700;font-size:14px;text-align:right;color:var(--muted)}
+.cm-go .cm-m{grid-column:1/-1}
+.cm-m{color:var(--muted);font-size:13px}
+.cm-bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.cm-bar i{display:block;height:100%;background:var(--warn)}
+.cm-part.ok .cm-bar i{background:var(--ok)}
+.cm-part select{font:inherit;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);margin:6px 0 6px 8px}
+.cm-part .cm-m{flex:1 1 auto}
+.cm-ed{min-width:44px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:18px;cursor:pointer}
+.cm-ed:disabled{opacity:.35;cursor:default}
+.cm-part:has(select){padding-right:6px}
+.cm-part:has(select) .cm-m{padding-left:8px}
 
 /* Titre du chant pendant la partie (en haut à gauche, sous la barre) */
 .gm-name{position:absolute;z-index:1;left:12px;top:calc(60px + env(safe-area-inset-top,0px));max-width:min(60%,calc(100% - 260px));margin:0;padding:4px 12px;border-radius:999px;background:rgba(21,26,35,.82);color:#EEF1F6;font:700 14px/1.4 var(--f-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
