@@ -2394,7 +2394,7 @@ function midiMsg(e){
   if(!state.playing)midiTempo(t);
   judge(id,t-midiLatency());
 }
-function midiRoute(e){if(bd.open&&bdPad(e))return;if(gm.on){const d=e.data;if(d&&(d[0]&0xf0)===0x90&&d[2])gm.midiN=(gm.midiN||0)+1;}if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);else padMidi(e);}
+function midiRoute(e){if(bd.open&&!bd.go&&bdBusy())bdClose();if(bd.open&&bdPad(e))return;if(gm.on){const d=e.data;if(d&&(d[0]&0xf0)===0x90&&d[2])gm.midiN=(gm.midiN||0)+1;}if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);else padMidi(e);}
 /* Ailleurs (Réglages, Parcours, Rythme…) : un coup sur la batterie allume le pad du haut et fait son son. */
 function padMidi(e){
   const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
@@ -5023,8 +5023,10 @@ function bdPick(){
   const f=FREE_SONGS[0];
   return {id:f.id,title:f.title,txt:'Un chant libre d\'une minute pour s\'échauffer.',go:full(f.id,null)};
 }
+const bdBusy=()=>kvMidi||state.playing||(typeof kvOpen!=='undefined'&&kvOpen)||(mn.midi&&state.tab==='mains')||cb.on||rt.on;
 function bdOffer(why,o){
   if(gm.on||gm.vr||gm.busy||bd.open||document.hidden)return;
+  if(!o&&bdBusy())return; /* on joue déjà avec la batterie (vue « Jouer sur l'écran », grille qui tourne, Mains…) */
   if(!$('#mnRes').hidden&&!o)return; /* un bilan est ouvert : on ne le cache pas */
   const p=o||bdPick();if(!p)return;
   bd.open=true;bd.why=why;bd.p=p;bd.go=null;
@@ -5067,8 +5069,10 @@ function bdStart(clicked){
   if(p&&p.go)p.go();
 }
 /* après une partie réussie à l'écran : le même chant, sur la batterie (on garde le niveau de notes et le tempo) */
-async function bdReplay(title){
+/* lvl : le niveau de la partie à l'écran (le niveau a pu monter juste après) : sur la batterie on rejoue le même, pour comparer */
+async function bdReplay(title,lvl){
   if(!gm.midi&&navigator.requestMIDIAccess){await midiAll(()=>{});}
+  if(lvl&&GM_LEVELS[lvl]&&gm.lvl!==lvl){gm.lvl=lvl;gmSave();gmRender();}
   if(['rebonds','orbite'].includes(gm.game)){gm.game='couloirs';gmSave();}
   bd.later=false;
   bdOffer('rejouer',{title:title||'ce chant',txt:'Le même chant, cette fois sur ta vraie batterie : le coach comparera les deux.',go:()=>gmLaunch(null)});
@@ -6889,7 +6893,7 @@ function gmFinish(fell){
   if(!fell&&stars>=2)gmCheer(stars>=3?2:1);
   if(!fell&&n)serAdd(5+5*stars+bw.pts);
   if(ck)$('#gmResCk').addEventListener('click',()=>{sheetClose();gmLaunch(ck);});
-  if(toBatt){const t=gm.song?gm.song.title:gmRhLabel(gm.rh)||'Mon rythme';$('#gmResBatt').addEventListener('click',()=>{sheetClose();bdReplay(t);});}
+  if(toBatt){const t=gm.song?gm.song.title:gmRhLabel(gm.rh)||'Mon rythme';$('#gmResBatt').addEventListener('click',()=>{sheetClose();bdReplay(t,rec.x.lvl);});}
   if(co.loop&&$('#gmCoLoop'))$('#gmCoLoop').addEventListener('click',()=>{sheetClose();gmCoachLoop(co.loop);});
   $('#gmResGo').addEventListener('click',()=>{sheetClose();gmSetBpm(next);$('#gmGo').click();});
   $('#gmResBack').addEventListener('click',sheetClose);
