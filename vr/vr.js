@@ -962,7 +962,7 @@ function buildWorld(){
   S.banner=new THREE.Mesh(new THREE.PlaneGeometry(0.64,0.2),new THREE.MeshBasicMaterial({map:popTexture('×2 !','ok'),transparent:true,depthWrite:false}));
   S.banner.visible=false;S.banner.renderOrder=6;kit.add(S.banner);S.bannerT=-1e9;S.banners=[];
   S.menu=panel(MW/100,MH/100,700);S.ui=new THREE.Group();scene.add(S.ui);S.ui.add(S.menu.mesh);
-  S.histP=panel(0.9,0.3);S.histP.mesh.visible=false;S.ui.add(S.histP.mesh);S.coP=panel(0.9,0.38);S.coP.mesh.visible=false;S.ui.add(S.coP.mesh);S.menuMoved=false;S.items=[];S.hover=new Map();
+  S.histP=panel(0.9,0.3);S.histP.mesh.visible=false;S.ui.add(S.histP.mesh);S.coP=panel(0.9,0.46);S.coP.mesh.visible=false;S.ui.add(S.coP.mesh);S.menuMoved=false;S.items=[];S.hover=new Map();
 }
 
 /* Exercices du prof : un pupitre devant la batterie (la mesure en cours sur une portée, têtes de notes aux couleurs des fûts,
@@ -1998,7 +1998,7 @@ function finished(){
 }
 /* Après une partie : la courbe des dernières parties sur ce chant, au-dessus de la batterie */
 /* le texte du coach, coupé en lignes courtes (le panneau ne revient pas à la ligne tout seul) */
-const CO_VR={bien:['Réussi','#7BE3A6'],travail:['À travailler','#F2BB4A'],progres:['Progrès','#8EC5FF'],ensuite:['Ensuite','#C9D1DC'],info:['','#C9D1DC']};
+const CO_VR={bien:['Réussi','#7BE3A6'],travail:['À travailler','#F2BB4A'],progres:['Progrès','#8EC5FF'],batt:['Vraie batterie','#FFB27A'],ensuite:['Ensuite','#C9D1DC'],info:['','#C9D1DC']};
 function coWrap(t,n){const out=[];let cur='';for(const w of t.split(' ')){if(cur&&(cur+' '+w).length>n){out.push(cur);cur=w;}else cur=cur?cur+' '+w:w;}if(cur)out.push(cur);return out;}
 function coachLines(co){
   const L=[{t:'Mon coach',size:4.2,weight:800}];
@@ -2006,7 +2006,7 @@ function coachLines(co){
     const [lab,col]=CO_VR[l.k]||CO_VR.info;
     coWrap(lab?lab+' : '+l.t.charAt(0).toLowerCase()+l.t.slice(1):l.t,54).forEach((t,i)=>L.push({t,size:3,color:col,weight:i?600:700}));
   }
-  return L.slice(0,9);
+  return L.slice(0,11);
 }
 function histLines(h){
   const n=h.length,last=h[n-1].pct,best=Math.max(...h.map(x=>x.pct));
@@ -2128,7 +2128,7 @@ function draw(t){
     const m=S.menu.mesh,L=coachLines(co);S.coText=L.map(l=>l.t).join(' | ');
     drawPanel(S.coP,L);
     S.coP.mesh.quaternion.copy(m.quaternion);S.coP.mesh.scale.copy(m.scale);
-    S.coP.mesh.position.set(MW/200+0.47,hist?-0.36:0,0).multiply(m.scale).applyQuaternion(m.quaternion).add(m.position);
+    S.coP.mesh.position.set(MW/200+0.47,hist?-0.4:0,0).multiply(m.scale).applyQuaternion(m.quaternion).add(m.position);
   }
   if(on){
     const sc=gm.sc,mult=Math.min(4,1+Math.floor(sc.streak/8));

@@ -1511,3 +1511,13 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 @media (hover:hover) and (pointer:fine){
   #p-jeux:has(#gmPick[open]) .gm-cta{position:static}
 }
+/* Ma vraie batterie : le bandeau « frappe la caisse claire pour commencer » */
+.bd-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + var(--bnav-h,0px) + env(safe-area-inset-bottom,0px));z-index:40;width:min(520px,calc(100% - 24px));background:var(--surface);color:var(--ink);border:2px solid var(--c-tchak);border-radius:16px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.28);animation:prIn .35s ease-out}
+.bd-bar[hidden]{display:none}
+.bd-bar p{margin:0 0 6px}
+.bd-bar .bd-h{font-family:var(--f-display);font-weight:800;font-size:18px}
+.bd-bar .bd-how b{color:var(--c-tchak)}
+.bd-bar .bd-msg{color:var(--warn);font-weight:600}
+.bd-bar .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.gm-coach .co-batt{font-weight:600}
+@media (prefers-reduced-motion:reduce){.bd-bar{animation:none}}
