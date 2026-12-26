@@ -1,3 +1,5 @@
+/* Version de l'appli : la même que le cache hors ligne (sw.js, V = 'poum-tchak-vNN'), à changer ensemble. */
+const APP_V=87,APP_DATE='26/12/2026';
 (function(){
 'use strict';
 
@@ -4501,7 +4503,7 @@ function mnResShow(rec){
   h+='<div class="pr-sec pr-tempo"><div><span class="pr-k">Tempo</span><b>'+x.bpm+'</b><small>BPM</small></div>'+prGauge(x.bpm,next)+
     '<div class="nx"><span class="pr-k">Prochain</span><b>'+next+'</b><small>BPM</small></div></div>';
   h+='<div class="pr-sec"><p class="pr-k">Précision</p><p class="pr-acc">'+acc+'</p><p class="pr-hint">'+
-    (minA>=85?'Les deux mains tiennent : on peut monter.':minA<70?'Ça coince : on redescend un peu.':'Encore un essai à ce tempo pour passer à 85 %.')+(x.pf?' Parfait sur '+x.pf+' % des coups justes.':'')+'</p>'+(timing?'<p class="pr-hint">'+timing+'.</p>':'')+'</div>';
+    (minA>=85?'Les deux mains tiennent : on peut monter.':minA<70?'Ça coince : on redescend un peu.':'Encore un essai à ce tempo pour passer à 85 %.')+(x.pf&&minA>=50?' Parmi tes coups justes, '+x.pf+' % tombaient pile sur le temps.':'')+'</p>'+(timing?'<p class="pr-hint">'+timing+'.</p>':'')+'</div>';
   h+='<div class="row pr-btns"><button type="button" class="btn" id="mnResGo">'+(next!==x.bpm?'Continuer à '+next+' BPM':'Rejouer')+'</button>'+
     (next!==x.bpm?'<button type="button" class="btn ghost" id="mnResAgain">Rejouer à '+x.bpm+'</button>':'')+'</div>';
   sheetOpen(h);
@@ -4864,7 +4866,10 @@ function gmRender(){
   gmExoViewMark();
   $('#gmGames').innerHTML=Object.entries(GM_INFO).filter(([id])=>id!=='vr').map(([id,g])=>{
     const best=pr.s.reduce((b,x)=>x.g==='jeux'&&x.game===id&&!x.lent&&x.score>b?x.score:b,0);
-    return '<button type="button" class="gm-game" data-v="'+id+'" aria-pressed="'+(gm.game===id)+'">'+gmArt(id)+'<b>'+g.name+'</b><span>'+g.txt+'</span><small>'+(best?'Record : '+best:'Pas encore joué')+'</small></button>';
+    /* une partie perdue (ou ralentie) compte quand même : on ne dit pas « pas encore joué » */
+    const nP=pr.s.filter(x=>x.g==='jeux'&&x.game===id).length;
+    const rec=best?'Record : '+best:nP?'Joué '+nP+' fois · pas encore de points':'Pas encore joué';
+    return '<button type="button" class="gm-game" data-v="'+id+'" aria-pressed="'+(gm.game===id)+'">'+gmArt(id)+'<b>'+g.name+'</b><span>'+g.txt+'</span><small>'+rec+'</small></button>';
   }).join('');
   const rh=$('#gmRh');rh.textContent='';
   const chip=(host,id,label)=>{const b=el('button','chip',label);b.type='button';b.dataset.v=id;b.title=label;b.setAttribute('aria-pressed',String(gm.rh===id));host.appendChild(b);};
@@ -5104,19 +5109,26 @@ $('#rlCode').addEventListener('keydown',e=>{if(e.key==='Enter')rlJoin($('#rlCode
 {const c=localStorage.getItem(RL_CODE);if(/^\d{6}$/.test(c||'')){$('#rlCode').value=c;setTimeout(()=>rlJoin(c,true),300);}}
 /* Un seul interrupteur MIDI pour toute l'appli : Jeux, Boucle, Mains et Réglages allument et éteignent la même chose. */
 const midiBtns=()=>['#gmMidi','#lpMidi','#mnMidi','#rgMidi'];
-function midiMark(){midiBtns().forEach(q=>{const b=$(q);if(b)b.setAttribute('aria-pressed',String(gm.midi));});acMidiSync();}
+function midiMark(){midiBtns().forEach(q=>{const b=$(q);if(b)b.setAttribute('aria-pressed',String(gm.midi));});midiNoDev();acMidiSync();}
 async function midiAll(say){
   bd.manual=Date.now(); /* branchée à la main : pas de bandeau par-dessus ce qu'on est en train de faire */
   if(gm.midi){gm.midi=false;mn.midi=false;midiBind();midiMark();say('Batterie électronique coupée.');return;}
   if(rl.role==='recv'&&rl.conn&&!navigator.requestMIDIAccess){gm.midi=true;mn.midi=true;midiBind();midiMark();say('Batterie électronique : '+rl.input.name+' ✓');return;}
   if(!navigator.requestMIDIAccess){say('Pas de MIDI dans ce navigateur. Sur iPhone : « Web MIDI Browser » ; sinon Chrome (Android, ordinateur).');return;}
-  try{if(!midiAcc){midiAcc=await navigator.requestMIDIAccess({sysex:false});midiAcc.onstatechange=()=>midiBind();}}
-  catch(err){say('MIDI refusé par le navigateur.');return;}
+  /* tout de suite un retour : le navigateur peut afficher sa demande d'autorisation et attendre la réponse */
+  say('Recherche de ta batterie électronique… Si le navigateur demande l\'autorisation (appareils MIDI), accepte.');
+  try{if(!midiAcc){midiAcc=await navigator.requestMIDIAccess({sysex:false});midiAcc.onstatechange=()=>{midiBind();midiNoDev();};}}
+  catch(err){say('Le navigateur a refusé l\'accès à la batterie électronique (MIDI). Autorise « Appareils MIDI » pour ce site (icône à gauche de l\'adresse), puis réessaie.');prToastTxt('Batterie électronique : accès refusé par le navigateur');return;}
   gm.midi=true;mn.midi=true;midiBind();midiMark();
   const ins=midiInputs();
-  say(ins.length?'Batterie électronique : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓':'Branche la batterie électronique au téléphone (câble USB).');
+  if(ins.length){say('Batterie électronique : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓');prToastTxt('Batterie reconnue : '+ins.map(i=>i.name||'batterie').join(', ')+' ✓');}
+  else{say('Aucune batterie électronique détectée. Branche-la avec un câble USB (à l\'ordinateur ou au téléphone) et allume-la : elle sera reconnue toute seule. En attendant, tu joues au clavier ou à l\'écran.');prToastTxt('Aucune batterie électronique détectée : branche-la (câble USB), elle sera reconnue toute seule.');}
 }
 const gmMidiToggle=midiAll;
+/* un petit message en bas de l'écran (le même que pour les points gagnés) */
+function prToastTxt(t){const b=$('#prToast');if(!b)return;b.innerHTML='';b.appendChild(el('span',null,t));b.hidden=false;b.classList.remove('in');void b.offsetWidth;b.classList.add('in');clearTimeout(prToastT);prToastT=setTimeout(()=>{b.hidden=true;},5200);}
+/* batterie allumée mais débranchée : on le dit sur les boutons */
+function midiNoDev(){const n=gm.midi&&!midiInputs().length;midiBtns().forEach(q=>{const b=$(q);if(b)b.classList.toggle('nodev',n);});}
 /* Accueil : la carte « batterie électronique » (donne envie de brancher, puis test des pads en direct) */
 const AC_PADS=[['poum','Grosse caisse'],['tchak','Caisse claire'],['tss','Charley'],['tchaa','Charley ouvert'],['tim','Tom aigu'],['doum','Tom médium'],['toum','Tom basse'],['psch','Cymbale'],['ding','Ride'],['pchi','Splash']];
 const acPadsEl=$('#acMidiPads');
@@ -5319,7 +5331,7 @@ async function gmGoSong(song,ck){
   try{
     const buffer=await gmDecode(song);
     say('');
-    withCalib(gm.midi?'midi':'screen',()=>gmStart(song,buffer,{ck}));
+    withCalib(gmCalSrc(),()=>gmStart(song,buffer,{ck}));
   }catch(e){say('Impossible de charger ce chant.'+(navigator.onLine?' Vérifie ta connexion la première fois.':' Tu es hors ligne : ce chant n\'a pas encore été gardé sur ton téléphone, il faut une connexion une première fois.')+'');}
   gm.busy=false;btn.disabled=false;$('#gmResume').disabled=false;
 }
@@ -5345,7 +5357,7 @@ async function gmLaunch(ck){
   const song=gmCurSong();
   if(song){gmGoSong(song,ck);return;}
   if(gm.rh==='mine'&&!gmMyGroove()){gmRender();return;}
-  withCalib(gm.midi?'midi':'screen',()=>gmStart(null,null,{ck}));
+  withCalib(gmCalSrc(),()=>gmStart(null,null,{ck}));
 }
 $('#gmGo').addEventListener('click',()=>gmLaunch(null));
 $('#gmView').addEventListener('click',gmExoViewCycle);
@@ -5637,7 +5649,7 @@ $('#lpGo').addEventListener('click',async()=>{
   try{
     const buffer=await gmDecode(song);
     say('');
-    withCalib(gm.midi?'midi':'screen',()=>gmStart(song,buffer,{loop:{bar:lp.bar,len:lp.len,lvl:lp.lvl}}));
+    withCalib(gmCalSrc(),()=>gmStart(song,buffer,{loop:{bar:lp.bar,len:lp.len,lvl:lp.lvl}}));
   }catch(e){say('Impossible de lire le son de ce chant sur cet appareil.');}
   gm.busy=false;btn.disabled=false;
 });
@@ -6203,10 +6215,10 @@ function gmPause(on,why){
   if(on)ctx.suspend().catch(()=>{});else{gm.stT=-1;gm.stP=0;ctx.resume().catch(()=>{});}
   $('#gmPauseS').textContent=why==='masquee'?'L\'appli est passée en arrière-plan : la partie s\'est mise en pause, rien n\'est perdu.':'La partie t\'attend : rien n\'est perdu.';
   $('#gmPauseBox').hidden=!on;$('#gmPauseB').setAttribute('aria-pressed',String(on));
-  if(on)setTimeout(()=>{if(gm.paused)$('#gmResume').focus({preventScroll:true});},30);else $('#gmCv').focus({preventScroll:true});
+  if(on)setTimeout(()=>{if(gm.paused)$('#gmPzGo').focus({preventScroll:true});},30);else $('#gmCv').focus({preventScroll:true});
 }
 $('#gmPauseB').addEventListener('click',()=>gmPause(!gm.paused));
-$('#gmResume').addEventListener('click',()=>gmPause(false));
+$('#gmPzGo').addEventListener('click',()=>gmPause(false));
 $('#gmPauseQuit').addEventListener('click',()=>gmHalt());
 /* l'appli passe en arrière-plan (appel, écran verrouillé, autre onglet) : pause, au lieu d'arrêter la partie.
    Dans le casque, la page peut passer pour cachée : la partie continue. */
@@ -8204,7 +8216,7 @@ document.querySelectorAll('.pl-go').forEach(b=>b.addEventListener('click',plStar
 document.querySelectorAll('.pl-no').forEach(b=>b.addEventListener('click',()=>{try{localStorage.setItem('poumtchak.test.passe',plDay(Date.now()));}catch(e){}plBanners();}));
 plBanners();
 /* ---------- Calage avant de jouer ----------
-   4 clics pour écouter, puis 8 clics sur lesquels tu frappes. Le retard médian de tes frappes
+   2 clics pour écouter, puis 5 clics sur lesquels tu frappes. Le retard médian de tes frappes
    devient le décalage de l'entrée utilisée (écran, batterie MIDI ou micro). Demandé une fois par
    séance et par entrée, et de nouveau si le délai du son change (écouteurs Bluetooth branchés…). */
 const CB_BPM=100,CB_LISTEN=2,CB_TAPS=5,CB_MIN=4;
@@ -8214,7 +8226,9 @@ const cb={on:false,src:'screen',go:null,t0:0,clicks:[],taps:[],raf:0,done:{},lat
 Object.keys(cbMem).forEach(k=>{if(typeof cbMem[k]==='number'){cb.done[k]=true;cb.lat[k]=cbMem[k];}});
 function cbRemember(src){cb.done[src]=true;cb.lat[src]=outLat();cbMem[src]=cb.lat[src];try{localStorage.setItem(CB_KEY,JSON.stringify(cbMem));}catch(e){}}
 const CB_WHERE={screen:'sur le grand bouton',midi:'sur ta batterie MIDI',mic:'sur ta batterie'};
-const mnSrc=()=>mn.midi?'midi':'screen';
+/* sans batterie vraiment branchée, on cale l'écran : allumer « batterie électronique » sans appareil ne redemande pas un calage */
+const gmCalSrc=()=>gm.midi&&midiInputs().length?'midi':'screen';
+const mnSrc=()=>mn.midi&&midiInputs().length?'midi':'screen';
 const kvSrc=()=>kvMidi?'midi':kvMic?'mic':'screen';
 function cbNeeded(src){
   let force=window.__calibForce===true;
@@ -8337,6 +8351,8 @@ function cbEnd(){
   $('#cbGo').focus({preventScroll:true});
 }
 function cbFinish(){
+  /* « Jouer sans caler » après un calage raté : le choix est gardé, la fenêtre ne revient pas à chaque jeu */
+  if(!cb.done[cb.src])cbRemember(cb.src);
   const go=cb.go;cb.go=null;cbClose();
   if(go)go();
 }
@@ -8653,6 +8669,7 @@ function exoRender(){
     li.appendChild(x);host.appendChild(li);
   });
   exmFill();
+  if(typeof exosDoor==='function'&&$('#acDoorProf'))exosDoor();
 }
 /* ---------- Un exercice du prof, et le passage d'un chant qui lui ressemble ----------
    Chaque mesure devient un ensemble de frappes (famille de fût + double croche). Les fûts proches comptent ensemble
@@ -10488,6 +10505,13 @@ state.tab='accueil';
 {const q=new URLSearchParams(location.search).get('rubrique');if(q&&TABS.includes(q))state.tab=q;}
 {const h=location.hash.slice(1);showTab(TAB_NAMES.includes(h)?h:state.tab);}
 tabHist=true;
+/* le numéro de version, visible sur l'accueil et dans Réglages, pour savoir quelle version on teste */
+function verShow(){
+  const base='Version '+APP_V+' du '+APP_DATE;
+  const put=t=>document.querySelectorAll('[data-ver]').forEach(e=>{e.textContent=t;});put(base);
+  try{if(window.caches)caches.keys().then(K=>{const v=K.map(k=>(/^poum-tchak-v(\d+)$/.exec(k)||[])[1]).filter(Boolean).map(Number);if(!v.length)return;const c=Math.max(...v);put(base+(c===APP_V?' · hors ligne à jour':' · hors ligne : version '+c+' (recharge la page pour finir la mise à jour)'));}).catch(()=>{});}catch(e){}
+}
+verShow();
 window.addEventListener('hashchange',()=>{
   const h=location.hash.slice(1);if(!TAB_NAMES.includes(h))return;
   /* « Précédent » pendant une partie : pause, on reste sur la partie (rien n'est perdu) */
@@ -10688,6 +10712,11 @@ $('#acSeance').addEventListener('click',()=>$('#ssCardGo').click());
 $('#acImport').addEventListener('click',()=>{$('#g-jeux').click();setTimeout(()=>{const b=$('#gmQImp')||$('#gmImp');if(b)b.click();},60);});
 $('#acDoorLearn').addEventListener('click',()=>$('#g-parcours').click());
 $('#acDoorSongs').addEventListener('click',()=>{$('#g-jeux').click();const m=$('#gmMine');if(m){m.open=true;setTimeout(()=>m.scrollIntoView({behavior:'smooth',block:'center'}),60);}});
+/* Les exercices du prof : une porte sur l'accueil, une tuile, et la recherche (« prof », son prénom, le nom d'un exercice) */
+function exosGo(){showTab('mots');const h=$('#h-exos');if(h)requestAnimationFrame(()=>{h.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});h.classList.remove('fs-hit');void h.offsetWidth;h.classList.add('fs-hit');setTimeout(()=>h.classList.remove('fs-hit'),3200);});}
+function exosDoor(){const n=exoSaved().length,by=[...new Set(Object.values(defiAll()).map(d=>d&&d.by).filter(Boolean))];const t=$('#acDoorProfS');if(t)t.textContent=n?(n+(n>1?' exercices':' exercice')+(by.length?' de '+by.slice(0,2).join(', '):'')):'Les exercices de ton prof';}
+$('#acDoorProf').addEventListener('click',exosGo);
+exosDoor();
 $('#acDoorEx').addEventListener('click',()=>{const a=$('#acAll');a.open=true;const h=a.querySelector('.ac-more');if(h)setTimeout(()=>h.scrollIntoView({behavior:'smooth',block:'start'}),60);});
 $('#ssNx').addEventListener('click',()=>{
   const k=ssCur();if(!k)return;
@@ -10966,7 +10995,7 @@ $('#acCont').addEventListener('click',()=>pcStart(pc.cur));
 $('#acLevel').addEventListener('click',pcLevelOpen);
 document.querySelectorAll('.ac-tile').forEach(b=>b.addEventListener('click',()=>{
   const v=b.dataset.go;
-  if(v==='kit'){showTab('pratique');$('#kitBtn').click();}else showTab(v);
+  if(v==='kit'){showTab('pratique');$('#kitBtn').click();}else if(v==='exos')exosGo();else showTab(v);
 }));
 {
   /* Jeux : la musique d'abord (chants libres, mes chants, playlists, rythmes), puis le jeu. */
@@ -11364,7 +11393,7 @@ const FS_LIST=[
   {t:'Reconnaître mes fûts',k:'calibration micro futs reconnaitre',go:'?Reconnaître mes fûts'},
   {t:'Traduire les mots en rythme',k:'mots onomatopees poum tchak traduire consigne',go:'tab:mots'},
   {t:'Dictionnaire des mots',k:'dictionnaire mots fondus',go:'?Dictionnaire'},
-  {t:'Exercices pour le casque VR',k:'exercices vr casque',go:'?Exercices pour le casque'},
+  {t:'Exercices de mon prof',k:'exercices prof professeur prof de batterie cours consignes devoirs maitre enseignant defi casque vr jouer sur l ordi',go:'#h-exos'},
   {t:'Solfège rythmique',k:'solfege kodaly ta ti lire',go:'#h-solf'},
   {t:'Installer Poum Tchak',k:'installer icone ecran d accueil application',go:'#inst'},
   {t:'Crédits des chants libres',k:'credits licences auteurs',go:'?Crédits des chants libres'},
@@ -11408,6 +11437,11 @@ function fsIndex(){
     add(x.t,x.k,x.go,el,p.id.slice(2),2);
   });
   TABS.forEach(tab=>add(TAB_TITLE[tab],'page',('tab:'+tab),null,tab,1));
+  /* sans casque, le bouton « Jouer en VR » est caché : la recherche explique où il apparaît, au lieu de mener ailleurs */
+  if($('#gmVR')&&$('#gmVR').hidden&&TABS.includes('jeux'))add('Jouer en VR (casque Meta Quest)','casque quest meta realite virtuelle 3d vr oculus','vrinfo',null,'jeux',2);
+  /* chaque exercice gardé se trouve par son nom, et par le prénom du prof qui l'a envoyé */
+  {const h=$('#h-exos'),D=defiAll();if(h)exoSaved().forEach(e=>{const by=(D[e.name]&&D[e.name].by)||'';add('Exercice : '+e.name,'exercices prof professeur '+by,'#h-exos',h,'mots',3);});
+   const bys=[...new Set(Object.values(D).map(d=>d&&d.by).filter(Boolean))];if(h&&bys.length)add('Exercices de '+bys.join(', '),'exercices prof professeur defi','#h-exos',h,'mots',3);}
   document.querySelectorAll('.panel h3, .panel .lab, .panel details>summary, .panel button.btn, .panel button.tog, .panel .ac-tile b').forEach(el=>{
     if(fsGone(el))return;
     let t=el.tagName==='SUMMARY'?fsSumLabel(el):el.textContent.replace(/\s+/g,' ').trim();
@@ -11479,6 +11513,7 @@ function fsClose(going){
 }
 /* Emmène vers un élément : sa page, ses plis ouverts, puis il clignote en couleur. */
 function fsGo(go){
+  if(go==='vrinfo'){showTab('jeux',true);const t='Le bouton « Jouer en VR » apparaît ici, dans Jeux, quand tu ouvres Poum Tchak dans le navigateur de ton casque (Meta Quest Browser).';$('#gmMsg').textContent=t;prToastTxt(t);return;}
   if(typeof go==='string'&&go.startsWith('tab:')){showTab(go.slice(4),true);return;}
   const el=typeof go==='string'?fsFind(go):go;if(!el)return;
   const p=el.closest('.panel');if(p&&state.tab!==p.id.slice(2))showTab(p.id.slice(2));

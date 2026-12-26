@@ -1436,7 +1436,8 @@ html[data-noms] .ic .n{display:block;font:700 12px/1.1 var(--f-body);color:var(-
 .ac-alt{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;margin:8px 0 2px}
 .ac-link{appearance:none;background:none;border:0;padding:8px 4px;min-height:40px;color:var(--acc);font:700 15px/1.2 var(--f-body);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .ac-link[hidden]{display:none}
-.ac-doors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.ac-doors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px}
+@media (max-width:460px){.ac-doors{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ac-door{appearance:none;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 6px;cursor:pointer;color:var(--ink);box-shadow:var(--sh);touch-action:manipulation}
 .ac-door svg{width:44px;height:44px;padding:10px;border-radius:14px;box-sizing:border-box;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ac-door:nth-child(1) svg{background:var(--c-tchak)}.ac-door:nth-child(2) svg{background:var(--c-poum)}.ac-door:nth-child(3) svg{background:var(--c-doum)}
@@ -1617,3 +1618,10 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .gm-pause-in small{color:#9AA3B2}
 .gm-pause-in .btn.ghost{background:transparent;color:#EEF1F6;border-color:#39414F}
 .dock .pz{flex:none}
+.tog.nodev[aria-pressed="true"]{border-style:dashed}
+.tog.nodev[aria-pressed="true"]::after{content:' · en attente';font-weight:500;color:var(--muted)}
+/* Mains en cours, écran en largeur (ordinateur) : le réglage du cercle se cache et la double frise aussi quand la hauteur manque,
+   pour que les deux pads et leurs touches F/J restent au-dessus de la barre du bas */
+body.mn-live #p-mains .mn-eu{display:none}
+@media (max-height:980px){body.mn-live .mn-time{display:none}}
+body.mn-live #p-mains{padding-bottom:12px}

@@ -914,14 +914,16 @@ test.describe('Pourquoi une partie s\'est arrêtée', () => {
     await expect(page.locator('#gmMsg')).toContainText('la page s\'est rechargée');
   });
 
-  test('une appli passée en arrière-plan est signalée, quitter ne l\'est pas', async ({ page }) => {
+  test('une appli passée en arrière-plan met la partie en pause (elle n\'est plus perdue), quitter est noté', async ({ page }) => {
     await rubrique(page, 'Jeux');
     await page.locator('#gmGo').click();
     await page.waitForFunction(() => window.__gm.now() > 1, null, { timeout: 8000 });
     await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
-    await expect(page.locator('#gm')).toBeHidden();
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.jeux.arret')).r)).toBe('masquee');
+    await expect(page.locator('#gmPauseBox')).toBeVisible();
+    expect(await page.evaluate(() => window.__gm.pause())).toBe(true);
     await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false, configurable: true }); });
+    await page.locator('#gmPauseQuit').click();
+    await expect(page.locator('#gm')).toBeHidden();
     await page.locator('#gmGo').click();
     await page.locator('#gmQuit').click();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('poumtchak.jeux.arret')).r)).toBe('quitter');
