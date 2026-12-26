@@ -126,6 +126,8 @@ test('la fusion ne baisse jamais rien', async ({ page }) => {
       pls: m({ 'poumtchak.playlists': J([{ id: 'p1', name: 'Culte', items: ['chant:a'] }]) }, { 'poumtchak.playlists': J([{ id: 'p1', name: 'Culte', items: ['chant:b', 'chant:a'] }, { id: 'p2', name: 'Noël', items: ['chant:c'] }]) }),
       prog2: m({ 'poumtchak.progres': J({ s: [{ d: 1, g: 'mains' }], trad: { 1: 4 }, place: [] }) }, { 'poumtchak.progres': J({ s: [{ d: 2, g: 'jeux' }, { d: 1, g: 'mains' }], trad: { 1: 2, 2: 1 }, place: [] }) }),
       grv: m({ 'poumtchak.v2': J({ bpm: 80, grooves: [{ n: 'A' }] }) }, { 'poumtchak.v2': J({ bpm: 140, grooves: [{ n: 'A', x: 1 }, { n: 'B' }] }) }),
+      rw: m({ 'poumtchak.recompenses': J({ got: { 'son-percus': 1 }, eq: { theme: 'aube', fete: '' }, midi: 3, days: 5, dl: '2026-12-20', lv: 2 }) }, { 'poumtchak.recompenses': J({ got: { 'vr-or': 1 }, eq: { theme: 'nuit', fete: 'notes' }, midi: 12, days: 2, dl: '2026-12-25', lv: 1 }) }),
+      src: m({ 'poumtchak.progres': J({ s: [{ d: 1, g: 'jeux', src: 'ecran' }], place: [] }) }, { 'poumtchak.progres': J({ s: [{ d: 2, g: 'jeux', src: 'batterie' }], place: [] }) }),
       skip: m({}, { 'poumtchak.calib': '1', 'poumtchak.relais.code': '123456', 'poumtchak.plis': '{}', autre: 'x' }),
     };
   });
@@ -138,5 +140,9 @@ test('la fusion ne baisse jamais rien', async ({ page }) => {
   expect(pg.s).toEqual([{ d: 1, g: 'mains' }, { d: 2, g: 'jeux' }]);
   expect(pg.trad).toEqual({ 1: 4, 2: 1 });
   expect(JSON.parse(r.grv['poumtchak.v2'])).toEqual({ bpm: 80, grooves: [{ n: 'A' }, { n: 'B' }] });
+  // récompenses (PR 167) : rien de gagné ne se perd, les couleurs portées restent celles de l'appareil
+  expect(JSON.parse(r.rw['poumtchak.recompenses'])).toEqual({ got: { 'vr-or': 1, 'son-percus': 1 }, eq: { theme: 'aube', fete: '' }, midi: 12, days: 5, dl: '2026-12-25', lv: 2 });
+  // parties marquées écran / batterie (PR 164) : la marque suit la partie
+  expect(JSON.parse(r.src['poumtchak.progres']).s.map((x) => x.src)).toEqual(['ecran', 'batterie']);
   expect(r.skip).toEqual({});
 });

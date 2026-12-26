@@ -10681,6 +10681,13 @@ const SY_MERGE={
     if(!Array.isArray(a)||!Array.isArray(b))return null;const o=a.slice(),n=new Set(a.map(e=>e&&e.name));
     b.forEach(e=>{if(e&&typeof e.name==='string'&&!n.has(e.name)){o.push(e);n.add(e.name);}});return o;
   },
+  /* Récompenses : ce qui est gagné d'un côté est gagné ; compteurs au plus haut ; ce qui est porté reste celui de l'appareil */
+  'poumtchak.recompenses'(a,b){
+    if(!syObj(a)||!syObj(b))return null;const o={...a,got:{...(syObj(b.got)?b.got:{}),...(syObj(a.got)?a.got:{})}};
+    for(const k of ['midi','days','lv'])o[k]=Math.max(syNum(a[k]),syNum(b[k]));
+    if(String(b.dl||'')>String(a.dl||''))o.dl=b.dl;
+    return o;
+  },
   'poumtchak.mainsexo'(a,b){return syObj(a)&&syObj(b)?{...b,...a}:null;},
   'poumtchak.jeux.vus'(a,b){return syObj(a)&&syObj(b)?{...b,...a}:null;},
   /* Reprises et chants du dimanche : par chant, la plus récente */
