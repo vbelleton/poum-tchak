@@ -6240,6 +6240,7 @@ document.addEventListener('keydown',e=>{
 function gmQuitUser(){
   if(!gm.on)return;
   const loop=!!gm.loop,watch=!!gm.watch,t=gm.chart&&!watch?Math.max(0,Math.round(gmNow()-(gm.chart.start||0))):0,pts=gm.sc?gm.sc.pts:0,game=GM_INFO[gm.game]?GM_INFO[gm.game].name:'';
+  if(typeof duo!=='undefined'&&duo&&duo.active&&gm.rh==='chant:'+duo.id)duo=null;
   gmHalt('quitter');if(!gm.vr){gm.fixRate=0;gm.pgId=null;gm.j5=null;}
   if(loop||watch)return;
   const txt='Partie de '+game+' arrêtée au bout de '+(t>=60?Math.floor(t/60)+' min '+String(t%60).padStart(2,'0'):t+' s')+(pts?', '+pts+' points':'')+'. Rejoue quand tu veux.';
@@ -7267,6 +7268,7 @@ function gmFinish(fell){
   if(plP)$('#gmResPrev').addEventListener('click',()=>{sheetClose();if(plsBack())gmLaunch(null);});
   $('#gmResX').addEventListener('click',sheetClose);
   if(rjOk())$('#gmResEar').addEventListener('click',rjOpen);
+  duoAfter(p,fell);
   gmMiniRestore();
 }
 /* Réécouter ma partie : pendant la partie, chaque coup est noté tel qu'il a été joué (moment dans le chant,
@@ -8978,6 +8980,43 @@ function defiReply(raw){
   if(!has)lines.push('Cet exercice n\'est pas sur cet appareil.');
   defiSheet('Score reçu',lines,[['Fermer',sheetClose]]);
   return true;
+}
+/* Défi à deux sur un chant du culte, sur le même appareil : chacun son tour, puis comparaison des scores. */
+let duo=null;
+function duoPlay(id){
+  if(gm.game==='ecoute'||gm.game==='vr')gm.game='couloirs';
+  gm.rh='chant:'+id;gm.pl=null;gmSave();dmLoop=null;gmLaunch(null);
+}
+function duoAsk(id){
+  const song=dmSongs().find(x=>x.id===id);if(!song)return;
+  const w=el('div','defi-nom'),lb=el('label','f','Prénom de ton ami'),inp=el('input');
+  lb.htmlFor='duoNomAmi';inp.id='duoNomAmi';inp.type='text';inp.maxLength=20;inp.autocomplete='off';inp.placeholder='Par exemple Jonathan';w.append(lb,inp);
+  const sec=defiSheet('Défi à deux',['« '+song.title+' » : chacun son tour, en entier. Tu joues le premier, ton score est gardé, puis ton ami joue sur cet appareil.',w],[]);
+  const say=defiSay(sec),row=$('#mnRes .pr-btns');
+  const go=el('button','btn','Lancer mon tour'),plain=el('button','btn ghost','Annuler');go.type=plain.type='button';
+  go.addEventListener('click',()=>{const name=defiTxt(inp.value,20);if(!name){say('Écris le prénom de ton ami.',true);inp.focus();return;}duo={id,name,stage:1,s1:null,active:true,b:gm.bpm};sheetClose();duoPlay(id);});
+  plain.addEventListener('click',sheetClose);row.append(go,plain);
+}
+function duoAfter(p,fell){
+  if(!duo||!duo.active||gm.rh!=='chant:'+duo.id)return;
+  const inn=$('#mnRes .pr-in'),top=inn&&inn.querySelector('.pr-top');if(!top)return;
+  const sec=el('div','pr-sec defi duo');top.after(sec);
+  if(duo.stage===1){
+    duo.s1=p;duo.stage=2;duo.active=false;
+    sec.appendChild(el('p','pr-k','Défi à deux · premier tour'));
+    sec.appendChild(el('p','pr-score','Ton score : '+p+' %'+(fell?' (jauge vide)':'')));
+    sec.appendChild(el('p','pr-hint','À '+duo.name+' de jouer le même chant en entier, sur cet appareil.'));
+    const id=duo.id,nb=el('button','btn','Au tour de '+duo.name+' ›');nb.type='button';
+    nb.addEventListener('click',()=>{if(!duo||duo.id!==id)return;duo.active=true;if(duo.b)gmSetBpm(duo.b);sheetClose();duoPlay(id);});
+    sec.appendChild(nb);
+  }else{
+    const s1=duo.s1,s2=p,name=duo.name;
+    sec.appendChild(el('p','pr-k','Défi à deux · résultat'));
+    const verdict=s2>s1?name+' gagne : '+s2+' % contre '+s1+' %.' : s1>s2?'Tu gagnes : '+s1+' % contre '+s2+' % pour '+name+'.' : 'Égalité : '+s1+' % partout.';
+    sec.appendChild(el('p','pr-score',verdict));
+    sec.appendChild(el('p','pr-hint','Toi : '+s1+' % · '+name+' : '+s2+' %. Rejouez quand vous voulez pour la revanche.'));
+    duo=null;
+  }
 }
 $('#exoSave').addEventListener('click',()=>{
   if(!gmMyGroove()){msg('La grille est vide : écris d\'abord la consigne ci-dessus.',true);return;}
@@ -11104,7 +11143,7 @@ ssReady=true;ssRender();
 var dmOk=false;/* var : l'accueil peut se dessiner avant ce bloc */
 const DM_KEY='poumtchak.dimanche',DM_OK=80,DM_LEN=4;
 let dm={pl:null,reg:null,s:{}};
-try{const o=JSON.parse(localStorage.getItem(DM_KEY)||'null');if(o&&typeof o==='object')dm={pl:o.pl||null,reg:Array.isArray(o.reg)?o.reg.filter(x=>typeof x==='string'):null,s:o.s&&typeof o.s==='object'?o.s:{}};}catch(e){}
+try{const o=JSON.parse(localStorage.getItem(DM_KEY)||'null');if(o&&typeof o==='object')dm={pl:o.pl||null,reg:Array.isArray(o.reg)?o.reg.filter(x=>typeof x==='string'):null,s:o.s&&typeof o.s==='object'?o.s:{},date:typeof o.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(o.date)?o.date:''};}catch(e){}
 const dmSave=()=>{try{localStorage.setItem(DM_KEY,JSON.stringify(dm));}catch(e){}};
 let dmLoop=null;
 /* lim : dans une boucle, les notes du passage pas encore jugées au moment de repartir comptent comme ratées */
@@ -11138,6 +11177,15 @@ const dmHas=id=>dmSongs().some(x=>x.id===id);
 /* le prochain culte : seulement s'il a été choisi (une vieille playlist n'est pas le prochain culte) */
 function dmPlaylist(){return dm.pl&&plsGet(dm.pl)||null;}
 function dmNext(){const p=dmPlaylist();return p?plsItems(p).map(x=>x.slice(6)):[];}
+/* Date du prochain culte : celle choisie, sinon le dimanche qui vient. */
+function dmDateParse(v){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');if(!m)return null;
+  const d=new Date(+m[1],+m[2]-1,+m[3],12);
+  return d.getFullYear()==+m[1]&&d.getMonth()==+m[2]-1&&d.getDate()==+m[3]?d:null;
+}
+function dmDateLong(v){const d=dmDateParse(v);return d?d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';}
+function dmNextSunday(){const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+((7-d.getDay())%7));return serDay(d);}
+function dmWhen(v){const d=dmDateParse(v);if(!d)return '';const t=new Date();t.setHours(12,0,0,0);const n=Math.round((d-t)/864e5);return n===0?'aujourd’hui':n===1?'demain':n>1?'dans '+n+' jours':'passé';}
 /* chants réguliers : ceux que Victor a marqués (reg: null tant qu'il n'a rien touché) ; à défaut, ceux de 2 playlists ou plus, ou d'un enregistrement de culte */
 function dmRegular(){
   if(dm.reg)return dm.reg.filter(dmHas);
@@ -11151,7 +11199,21 @@ function dmGo(id){
   dmLoop=st.a!=null?{i:st.a,j:st.z+1}:null;
   gmLaunch(dmLoop?{at:st.a,unit:'mesure',sc:{perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]}}:null);
 }
-function dmRow(x,reg){
+/* Objectif par chant du culte : savoir jouer un refrain en entier. Si le chant en a plusieurs, le meilleur compte. */
+function dmGoal(id){
+  const c=cmParts(id);if(!c||!c.parts||!c.parts.length)return null;
+  const names=cmLabels(c.parts),refs=[];
+  c.parts.forEach((p,i)=>{if(p.k==='refrain')refs.push({p,i});});
+  let text='savoir jouer le refrain en entier',cand=refs;
+  if(!cand.length){
+    let bi=-1,bl=0;c.parts.forEach((p,i)=>{const L=p.z-p.a;if(p.k!=='calme'&&L>bl){bl=L;bi=i;}});
+    if(bi<0)return null;cand=[{p:c.parts[bi],i:bi}];text='savoir jouer « '+names[bi]+' » en entier';
+  }
+  let best=null;
+  cand.forEach(o=>{const lv=cmLevel(id,o.p),sc=(lv.ready?1000:0)+lv.pct;if(!best||sc>best.sc)best={sc,pct:lv.pct,ready:lv.ready,played:lv.played};});
+  return {pct:best.pct,ready:best.ready,played:best.played,text};
+}
+function dmRow(x,reg,goal){
   const st=dmStat(x.id),li=el('li'),b=el('button','dm-row');b.type='button';
   b.innerHTML='<span class="dm-t"></span><span class="dm-p">'+st.pct+' %</span><span class="dm-bar"><i style="width:'+st.pct+'%"></i></span><small></small>';
   b.querySelector('.dm-t').textContent=x.title;
@@ -11163,6 +11225,22 @@ function dmRow(x,reg){
   s.setAttribute('aria-label',(reg?'Retirer de':'Ajouter à')+' mes chants réguliers : '+x.title);s.setAttribute('aria-pressed',reg?'true':'false');
   s.addEventListener('click',()=>{if(!dm.reg)dm.reg=dmRegular();const i=dm.reg.indexOf(x.id);if(i<0)dm.reg.push(x.id);else dm.reg.splice(i,1);dmSave();dmRender();});
   li.append(b,s);
+  if(goal){
+    const g=dmGoal(x.id);
+    if(g){
+      const d=el('div','dm-goal'+(g.ready?' ok':''));
+      d.innerHTML='<span class="dm-gt"></span><span class="dm-gp"></span><span class="dm-bar"><i style="width:'+g.pct+'%"></i></span><small></small>';
+      d.querySelector('.dm-gt').textContent='Objectif : '+g.text;
+      d.querySelector('.dm-gp').textContent=g.pct+' %';
+      d.querySelector('small').textContent=g.ready?'Objectif atteint ✓':g.played?'En cours':'Pas encore joué';
+      li.appendChild(d);
+    }
+  }
+  if(goal){
+    const db=el('button','btn ghost dm-duo','⚔️ Défi à deux');db.type='button';
+    db.setAttribute('aria-label','Lancer un défi à deux sur '+x.title);
+    db.addEventListener('click',()=>duoAsk(x.id));li.appendChild(db);
+  }
   const m=cmStrip(x.id);if(m)li.appendChild(m);
   return li;
 }
@@ -11176,14 +11254,22 @@ function dmRender(){
   gmPls.forEach(q=>sel.appendChild(new Option(q.name,q.id)));
     sel.value=p?p.id:'';sel.hidden=!gmPls.length;
   const next=dmNext().map(by).filter(Boolean),regIds=dmRegular(),reg=regIds.filter(id=>!dmNext().includes(id)).map(by).filter(Boolean);
+  const picked=dmDateParse(dm.date),today0=new Date();today0.setHours(12,0,0,0);
+  const showDate=!!(p&&next.length),dt=picked&&picked>=today0?dm.date:dmNextSunday();
+  $('#dmDateL').hidden=!showDate;if(showDate)$('#dmDate').value=dt;
   const L=$('#dmList');L.textContent='';
   const head=t=>{const h=el('li','dm-sec',t);L.appendChild(h);};
-  if(next.length){head('Au prochain culte : '+p.name);next.forEach(x=>L.appendChild(dmRow(x,regIds.includes(x.id))));}
+  if(next.length){head('Au prochain culte : '+p.name);next.forEach(x=>L.appendChild(dmRow(x,regIds.includes(x.id),true)));}
   if(reg.length){head('Mes chants réguliers');reg.forEach(x=>L.appendChild(dmRow(x,true)));}
   const all=next.concat(reg),mean=all.length?Math.round(all.reduce((t,x)=>t+dmStat(x.id).pct,0)/all.length):0;
-  $('#dmS').textContent=!songs.some(x=>!x.free)&&!all.length?'Importe les chants du culte, puis choisis-les ici : tu verras où tu en es sur chacun.':
-    !all.length?(gmPls.length?'Ajoute ci-dessous les chants qui reviennent souvent. Si tu joues au prochain culte, choisis sa playlist en haut.':'Fais une playlist avec les chants du culte (Jeux › Mes chants et playlists), ou ajoute ci-dessous les chants qui reviennent souvent.'):
-    'Prêt à '+mean+' % sur '+all.length+' chant'+(all.length>1?'s':'')+'. Chaque partie jouée compte.';
+  let msg;
+  if(!songs.some(x=>!x.free)&&!all.length)msg='Importe les chants du culte, puis choisis-les ici : tu verras où tu en es sur chacun.';
+  else if(!all.length)msg=gmPls.length?'Ajoute ci-dessous les chants qui reviennent souvent. Si tu joues au prochain culte, choisis sa playlist en haut.':'Fais une playlist avec les chants du culte (Jeux › Mes chants et playlists), ou ajoute ci-dessous les chants qui reviennent souvent.';
+  else if(p&&next.length){
+    const ok=next.filter(x=>dmStat(x.id).ready).length,tot=next.length,wn=dmWhen(dt);
+    msg='Prochain culte : '+dmDateLong(dt)+(wn?' ('+wn+')':'')+'. '+(ok===tot?'Prêt pour dimanche ✓ ('+ok+' chant'+(tot>1?'s':'')+' prêt'+(tot>1?'s':'')+' sur '+tot+').':'En préparation : '+ok+' chant'+(ok>1?'s':'')+' prêt'+(ok>1?'s':'')+' sur '+tot+'.')+' Moyenne : '+mean+' %.';
+  }else msg='Prêt à '+mean+' % sur '+all.length+' chant'+(all.length>1?'s':'')+'. Chaque partie jouée compte.';
+  $('#dmS').textContent=msg;
   /* pour ajouter un chant régulier qui n'est dans aucune liste */
   const rest=songs.filter(x=>!x.free&&!all.some(y=>y.id===x.id));
   if(rest.length){const li=el('li','dm-add'),s=document.createElement('select');s.setAttribute('aria-label','Ajouter un chant régulier');
@@ -11341,7 +11427,8 @@ function acHero(){
   if(h&&h.song){const t=h.song.free?h.song.free.title:h.song.title;sg.textContent='Ou juste jouer « '+t+' » ›';sg.hidden=false;}else sg.hidden=true;
   acMiniShow();
 }
-$('#dmPl').addEventListener('change',e=>{dm.pl=e.target.value||null;dmSave();dmRender();});
+$('#dmPl').addEventListener('change',e=>{dm.pl=e.target.value||null;dm.date='';dmSave();dmRender();});
+$('#dmDate').addEventListener('change',e=>{dm.date=dmDateParse(e.target.value)?e.target.value:'';dmSave();dmRender();});
 dmOk=true;dmRender();
 if(navigator.webdriver)window.__dm={stat:dmStat,ab:()=>gm.ab&&[gm.ab.i,gm.ab.j],addPl:(id,name,items)=>{gmPls.push({id,name,items});plsSave();},
   jouer:(ok,rate)=>{const B=gm.chart.bars;gm.chart.notes.forEach(n=>{n.res=n.t<B[ok]?'perfect':n.t<B[ok+1]?'miss':'';});if(rate)gm.rate=rate;dmRec(-1);}};

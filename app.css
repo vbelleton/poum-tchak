@@ -1497,6 +1497,9 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .dm-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dm-h b{font:800 19px/1.2 var(--f-display);flex:1 1 auto}
 .dm-h select,.dm-add select{max-width:100%;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.dm-date{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
+.dm-date[hidden]{display:none}
+.dm-date input{font:inherit;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
 .dm-s{margin:0;font-size:14px;color:var(--muted)}
 .dm-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .dm-list li{display:flex;gap:6px;align-items:stretch}
@@ -1508,6 +1511,17 @@ body[data-mnview="orbites"] .mn-orbit{height:480px;max-height:66vh}
 .dm-bar i{display:block;height:100%;background:var(--warn)}
 .dm-row.ok .dm-bar i{background:var(--ok)}
 .dm-row small{grid-column:1/-1;color:var(--muted)}
+.dm-list li:has(.dm-goal){flex-wrap:wrap}
+.dm-goal{flex:1 0 100%;display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;padding:8px 12px;border-radius:10px;border:1px dashed var(--line);background:var(--surface);font-size:13px}
+.dm-goal .dm-gt{font-weight:700}
+.dm-goal .dm-gp{font-family:var(--f-mono);font-weight:700}
+.dm-goal .dm-bar{grid-column:1/-1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.dm-goal .dm-bar i{display:block;height:100%;background:var(--warn)}
+.dm-goal.ok .dm-bar i{background:var(--ok)}
+.dm-goal small{grid-column:1/-1;color:var(--muted)}
+.dm-goal.ok small{color:var(--ok);font-weight:700}
+.dm-list li:has(.dm-duo){flex-wrap:wrap}
+.dm-duo{flex:1 0 100%;min-height:40px;font-size:13px}
 .dm-star{min-width:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:20px;cursor:pointer}
 .dm-star.on{color:var(--warn)}
 /* Mon coach : le bilan en quelques phrases, toujours visible (pas dans « Le détail ») */
