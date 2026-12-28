@@ -6230,6 +6230,7 @@ document.addEventListener('keydown',e=>{
 function gmQuitUser(){
   if(!gm.on)return;
   const loop=!!gm.loop,watch=!!gm.watch,t=gm.chart&&!watch?Math.max(0,Math.round(gmNow()-(gm.chart.start||0))):0,pts=gm.sc?gm.sc.pts:0,game=GM_INFO[gm.game]?GM_INFO[gm.game].name:'';
+  if(typeof duo!=='undefined'&&duo&&duo.active&&gm.rh==='chant:'+duo.id)duo=null;
   gmHalt('quitter');if(!gm.vr){gm.fixRate=0;gm.pgId=null;gm.j5=null;}
   if(loop||watch)return;
   const txt='Partie de '+game+' arrêtée au bout de '+(t>=60?Math.floor(t/60)+' min '+String(t%60).padStart(2,'0'):t+' s')+(pts?', '+pts+' points':'')+'. Rejoue quand tu veux.';
@@ -7257,6 +7258,7 @@ function gmFinish(fell){
   if(plP)$('#gmResPrev').addEventListener('click',()=>{sheetClose();if(plsBack())gmLaunch(null);});
   $('#gmResX').addEventListener('click',sheetClose);
   if(rjOk())$('#gmResEar').addEventListener('click',rjOpen);
+  duoAfter(p,fell);
 }
 /* Réécouter ma partie : pendant la partie, chaque coup est noté tel qu'il a été joué (moment dans le chant,
    fût, force). À la fin, on réentend le chant avec sa batterie dedans, et on peut l'envoyer en fichier son.
@@ -8967,6 +8969,43 @@ function defiReply(raw){
   if(!has)lines.push('Cet exercice n\'est pas sur cet appareil.');
   defiSheet('Score reçu',lines,[['Fermer',sheetClose]]);
   return true;
+}
+/* Défi à deux sur un chant du culte, sur le même appareil : chacun son tour, puis comparaison des scores. */
+let duo=null;
+function duoPlay(id){
+  if(gm.game==='ecoute'||gm.game==='vr')gm.game='couloirs';
+  gm.rh='chant:'+id;gm.pl=null;gmSave();dmLoop=null;gmLaunch(null);
+}
+function duoAsk(id){
+  const song=dmSongs().find(x=>x.id===id);if(!song)return;
+  const w=el('div','defi-nom'),lb=el('label','f','Prénom de ton ami'),inp=el('input');
+  lb.htmlFor='duoNomAmi';inp.id='duoNomAmi';inp.type='text';inp.maxLength=20;inp.autocomplete='off';inp.placeholder='Par exemple Jonathan';w.append(lb,inp);
+  const sec=defiSheet('Défi à deux',['« '+song.title+' » : chacun son tour, en entier. Tu joues le premier, ton score est gardé, puis ton ami joue sur cet appareil.',w],[]);
+  const say=defiSay(sec),row=$('#mnRes .pr-btns');
+  const go=el('button','btn','Lancer mon tour'),plain=el('button','btn ghost','Annuler');go.type=plain.type='button';
+  go.addEventListener('click',()=>{const name=defiTxt(inp.value,20);if(!name){say('Écris le prénom de ton ami.',true);inp.focus();return;}duo={id,name,stage:1,s1:null,active:true,b:gm.bpm};sheetClose();duoPlay(id);});
+  plain.addEventListener('click',sheetClose);row.append(go,plain);
+}
+function duoAfter(p,fell){
+  if(!duo||!duo.active||gm.rh!=='chant:'+duo.id)return;
+  const inn=$('#mnRes .pr-in'),top=inn&&inn.querySelector('.pr-top');if(!top)return;
+  const sec=el('div','pr-sec defi duo');top.after(sec);
+  if(duo.stage===1){
+    duo.s1=p;duo.stage=2;duo.active=false;
+    sec.appendChild(el('p','pr-k','Défi à deux · premier tour'));
+    sec.appendChild(el('p','pr-score','Ton score : '+p+' %'+(fell?' (jauge vide)':'')));
+    sec.appendChild(el('p','pr-hint','À '+duo.name+' de jouer le même chant en entier, sur cet appareil.'));
+    const id=duo.id,nb=el('button','btn','Au tour de '+duo.name+' ›');nb.type='button';
+    nb.addEventListener('click',()=>{if(!duo||duo.id!==id)return;duo.active=true;if(duo.b)gmSetBpm(duo.b);sheetClose();duoPlay(id);});
+    sec.appendChild(nb);
+  }else{
+    const s1=duo.s1,s2=p,name=duo.name;
+    sec.appendChild(el('p','pr-k','Défi à deux · résultat'));
+    const verdict=s2>s1?name+' gagne : '+s2+' % contre '+s1+' %.' : s1>s2?'Tu gagnes : '+s1+' % contre '+s2+' % pour '+name+'.' : 'Égalité : '+s1+' % partout.';
+    sec.appendChild(el('p','pr-score',verdict));
+    sec.appendChild(el('p','pr-hint','Toi : '+s1+' % · '+name+' : '+s2+' %. Rejouez quand vous voulez pour la revanche.'));
+    duo=null;
+  }
 }
 $('#exoSave').addEventListener('click',()=>{
   if(!gmMyGroove()){msg('La grille est vide : écris d\'abord la consigne ci-dessus.',true);return;}
@@ -11125,6 +11164,11 @@ function dmRow(x,reg,goal){
       d.querySelector('small').textContent=g.ready?'Objectif atteint ✓':g.played?'En cours':'Pas encore joué';
       li.appendChild(d);
     }
+  }
+  if(goal){
+    const db=el('button','btn ghost dm-duo','⚔️ Défi à deux');db.type='button';
+    db.setAttribute('aria-label','Lancer un défi à deux sur '+x.title);
+    db.addEventListener('click',()=>duoAsk(x.id));li.appendChild(db);
   }
   const m=cmStrip(x.id);if(m)li.appendChild(m);
   return li;
