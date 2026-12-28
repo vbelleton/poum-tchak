@@ -111,9 +111,9 @@ test('aperçu VR : 5 minutes = échauffement, exercice, chant, défi ; le défi 
   await expect.poll(async () => (await vr()).placed).toBe(true);
   const keys = await page.evaluate(() => window.__gm.vrApi.ssStart(5).keys.map((x) => x.k));
   expect(keys[0]).toBe('mains');
-  expect(['prof', 'tempo']).toContain(keys[1]);
+  expect(keys[1]).toBe('prof');
   expect(keys.slice(2)).toEqual(['chant', 'defi']);
-  if (keys[1] === 'prof') expect(await page.evaluate(() => window.__gm.vrApi.ssVr().keys[1].d)).toContain('Alexis 1');
+  expect(await page.evaluate(() => window.__gm.vrApi.ssVr().keys[1].d)).toContain('Alexis 1');
   // le défi se lance tout de suite, sur le rythme du jour
   await page.evaluate(() => { const v = window.__gm.vr(); window.__gm.vrApi.ssPick(3); v.menuPress('ssmenu'); v.menuPress('ssgo'); });
   await expect.poll(() => page.evaluate(() => window.__gm.on()), { timeout: 15_000 }).toBe(true);
