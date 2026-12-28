@@ -1419,6 +1419,7 @@ html[data-noms] .ic .n{display:block;font:700 12px/1.1 var(--f-body);color:var(-
 .tape-tip::before{content:"";position:absolute;bottom:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-bottom-color:#1D1838}
 @media (prefers-reduced-motion:reduce){.ic.tape-moi{animation:none;box-shadow:0 0 0 3px var(--c)}}
 .ser-bar[hidden]{display:none}
+.ac-bilan{width:100%;margin:0 0 14px;min-height:44px}
 .ac-tile:nth-child(6) svg{background:var(--c-psch)}
 /* Accueil : un seul gros bouton, trois portes, le reste replié */
 #welcome:not([hidden])~.ac-hero{display:none}
