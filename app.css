@@ -946,6 +946,8 @@ html[data-simple] #g-rythme,html[data-simple] .ac-more,html[data-simple] .ac-til
 .ser-bar i{display:block;height:6px;border-radius:9px;background:var(--cell-a);margin-top:4px;overflow:hidden}
 .ser-bar i::after{content:"";display:block;height:100%;width:var(--p,0%);background:var(--ok);border-radius:9px}
 .ser-bar .on b{color:#E8590C}
+.ser-bar>.ser-week{flex:1 1 100%;margin:0;padding:8px 12px;border-radius:14px;background:var(--surface);border:1px solid var(--line);font-size:14px;font-weight:600}
+.pc-top .ser-bar>.ser-week{display:none}
 .ac-lvl{width:100%;margin:-4px 0 16px}
 .pc-chb{position:relative;margin:22px 0 10px;padding:14px 16px;border-radius:20px;background:color-mix(in srgb,var(--chc) 78%,#000);color:#fff;box-shadow:0 6px 0 color-mix(in srgb,var(--chc) 65%,#000)}
 .pc-chb .pc-ch{margin:0;font:800 19px/1.2 var(--f-display);color:#fff}
