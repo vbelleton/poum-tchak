@@ -11033,7 +11033,7 @@ ssReady=true;ssRender();
 var dmOk=false;/* var : l'accueil peut se dessiner avant ce bloc */
 const DM_KEY='poumtchak.dimanche',DM_OK=80,DM_LEN=4;
 let dm={pl:null,reg:null,s:{}};
-try{const o=JSON.parse(localStorage.getItem(DM_KEY)||'null');if(o&&typeof o==='object')dm={pl:o.pl||null,reg:Array.isArray(o.reg)?o.reg.filter(x=>typeof x==='string'):null,s:o.s&&typeof o.s==='object'?o.s:{}};}catch(e){}
+try{const o=JSON.parse(localStorage.getItem(DM_KEY)||'null');if(o&&typeof o==='object')dm={pl:o.pl||null,reg:Array.isArray(o.reg)?o.reg.filter(x=>typeof x==='string'):null,s:o.s&&typeof o.s==='object'?o.s:{},date:typeof o.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(o.date)?o.date:''};}catch(e){}
 const dmSave=()=>{try{localStorage.setItem(DM_KEY,JSON.stringify(dm));}catch(e){}};
 let dmLoop=null;
 /* lim : dans une boucle, les notes du passage pas encore jugées au moment de repartir comptent comme ratées */
@@ -11067,6 +11067,15 @@ const dmHas=id=>dmSongs().some(x=>x.id===id);
 /* le prochain culte : seulement s'il a été choisi (une vieille playlist n'est pas le prochain culte) */
 function dmPlaylist(){return dm.pl&&plsGet(dm.pl)||null;}
 function dmNext(){const p=dmPlaylist();return p?plsItems(p).map(x=>x.slice(6)):[];}
+/* Date du prochain culte : celle choisie, sinon le dimanche qui vient. */
+function dmDateParse(v){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');if(!m)return null;
+  const d=new Date(+m[1],+m[2]-1,+m[3],12);
+  return d.getFullYear()==+m[1]&&d.getMonth()==+m[2]-1&&d.getDate()==+m[3]?d:null;
+}
+function dmDateLong(v){const d=dmDateParse(v);return d?d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';}
+function dmNextSunday(){const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+((7-d.getDay())%7));return serDay(d);}
+function dmWhen(v){const d=dmDateParse(v);if(!d)return '';const t=new Date();t.setHours(12,0,0,0);const n=Math.round((d-t)/864e5);return n===0?'aujourd’hui':n===1?'demain':n>1?'dans '+n+' jours':'passé';}
 /* chants réguliers : ceux que Victor a marqués (reg: null tant qu'il n'a rien touché) ; à défaut, ceux de 2 playlists ou plus, ou d'un enregistrement de culte */
 function dmRegular(){
   if(dm.reg)return dm.reg.filter(dmHas);
@@ -11105,14 +11114,22 @@ function dmRender(){
   gmPls.forEach(q=>sel.appendChild(new Option(q.name,q.id)));
     sel.value=p?p.id:'';sel.hidden=!gmPls.length;
   const next=dmNext().map(by).filter(Boolean),regIds=dmRegular(),reg=regIds.filter(id=>!dmNext().includes(id)).map(by).filter(Boolean);
+  const picked=dmDateParse(dm.date),today0=new Date();today0.setHours(12,0,0,0);
+  const showDate=!!(p&&next.length),dt=picked&&picked>=today0?dm.date:dmNextSunday();
+  $('#dmDateL').hidden=!showDate;if(showDate)$('#dmDate').value=dt;
   const L=$('#dmList');L.textContent='';
   const head=t=>{const h=el('li','dm-sec',t);L.appendChild(h);};
   if(next.length){head('Au prochain culte : '+p.name);next.forEach(x=>L.appendChild(dmRow(x,regIds.includes(x.id))));}
   if(reg.length){head('Mes chants réguliers');reg.forEach(x=>L.appendChild(dmRow(x,true)));}
   const all=next.concat(reg),mean=all.length?Math.round(all.reduce((t,x)=>t+dmStat(x.id).pct,0)/all.length):0;
-  $('#dmS').textContent=!songs.some(x=>!x.free)&&!all.length?'Importe les chants du culte, puis choisis-les ici : tu verras où tu en es sur chacun.':
-    !all.length?(gmPls.length?'Ajoute ci-dessous les chants qui reviennent souvent. Si tu joues au prochain culte, choisis sa playlist en haut.':'Fais une playlist avec les chants du culte (Jeux › Mes chants et playlists), ou ajoute ci-dessous les chants qui reviennent souvent.'):
-    'Prêt à '+mean+' % sur '+all.length+' chant'+(all.length>1?'s':'')+'. Chaque partie jouée compte.';
+  let msg;
+  if(!songs.some(x=>!x.free)&&!all.length)msg='Importe les chants du culte, puis choisis-les ici : tu verras où tu en es sur chacun.';
+  else if(!all.length)msg=gmPls.length?'Ajoute ci-dessous les chants qui reviennent souvent. Si tu joues au prochain culte, choisis sa playlist en haut.':'Fais une playlist avec les chants du culte (Jeux › Mes chants et playlists), ou ajoute ci-dessous les chants qui reviennent souvent.';
+  else if(p&&next.length){
+    const ok=next.filter(x=>dmStat(x.id).ready).length,tot=next.length,wn=dmWhen(dt);
+    msg='Prochain culte : '+dmDateLong(dt)+(wn?' ('+wn+')':'')+'. '+(ok===tot?'Prêt pour dimanche ✓ ('+ok+' chant'+(tot>1?'s':'')+' prêt'+(tot>1?'s':'')+' sur '+tot+').':'En préparation : '+ok+' chant'+(ok>1?'s':'')+' prêt'+(ok>1?'s':'')+' sur '+tot+'.')+' Moyenne : '+mean+' %.';
+  }else msg='Prêt à '+mean+' % sur '+all.length+' chant'+(all.length>1?'s':'')+'. Chaque partie jouée compte.';
+  $('#dmS').textContent=msg;
   /* pour ajouter un chant régulier qui n'est dans aucune liste */
   const rest=songs.filter(x=>!x.free&&!all.some(y=>y.id===x.id));
   if(rest.length){const li=el('li','dm-add'),s=document.createElement('select');s.setAttribute('aria-label','Ajouter un chant régulier');
@@ -11269,7 +11286,8 @@ function acHero(){
   const sg=$('#acSong');
   if(h&&h.song){const t=h.song.free?h.song.free.title:h.song.title;sg.textContent='Ou juste jouer « '+t+' » ›';sg.hidden=false;}else sg.hidden=true;
 }
-$('#dmPl').addEventListener('change',e=>{dm.pl=e.target.value||null;dmSave();dmRender();});
+$('#dmPl').addEventListener('change',e=>{dm.pl=e.target.value||null;dm.date='';dmSave();dmRender();});
+$('#dmDate').addEventListener('change',e=>{dm.date=dmDateParse(e.target.value)?e.target.value:'';dmSave();dmRender();});
 dmOk=true;dmRender();
 if(navigator.webdriver)window.__dm={stat:dmStat,ab:()=>gm.ab&&[gm.ab.i,gm.ab.j],addPl:(id,name,items)=>{gmPls.push({id,name,items});plsSave();},
   jouer:(ok,rate)=>{const B=gm.chart.bars;gm.chart.notes.forEach(n=>{n.res=n.t<B[ok]?'perfect':n.t<B[ok+1]?'miss':'';});if(rate)gm.rate=rate;dmRec(-1);}};
