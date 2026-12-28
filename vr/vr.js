@@ -1211,7 +1211,8 @@ function menuDefault(){
   headPose();
   const d=menuMode()==='pause'?2.0:2.4,m=S.menu.mesh,yaw=Math.atan2(-_mf.x,-_mf.z);
   /* au-delà de la grosse caisse (à 1,9 m) : le menu ne chevauche plus les pads ; plus grand pour rester lisible */
-  m.position.set(_mh.x+_mf.x*d,_mh.y+0.5,_mh.z+_mf.z*d);m.scale.setScalar(d/1.25);
+  const sc=S.preview?d/1.45:d/1.25,dy=S.preview?0.42:0.5;
+  m.position.set(_mh.x+_mf.x*d,_mh.y+dy,_mh.z+_mf.z*d);m.scale.setScalar(sc);
   m.rotation.set(0.1,yaw,0,'YXZ');
   S.menuT=performance.now();
 }
@@ -1657,7 +1658,7 @@ function pulse(st,v,ms){
 /* Réglages partagés avec la version téléphone (clé poumtchak.jeux) : mots sur les pads, endroit des verdicts */
 const JEUX_KEY='poumtchak.jeux';
 function jeuxOpt(){
-  const d={words:'oui',popAt:'pads'};
+  const d={words:'oui',popAt:'haut'};
   try{return Object.assign(d,JSON.parse(localStorage.getItem(JEUX_KEY)||'{}'));}catch(e){return d;}
 }
 function setJeux(k,v){
@@ -2611,7 +2612,7 @@ function drawMenu(mode){
   const hov=[...S.hover.values()].filter(Boolean);
   const R=S.result,nc=S.checked.size;
   let title='Poum Tchak · VR',status=null,foot=[];
-  if(mode==='pause'){const bm=api.bars&&api.bars();title='Pause';status={t:api.title()+(bm?'  ·  mesure '+(bm.i+1)+'/'+bm.n+(bm.ab?'  ·  boucle '+(bm.ab.i+1)+'–'+bm.ab.j+(bm.ab.laps?' ('+bm.ab.laps+' tours)':''):''):''),c:'#97A1B2'};foot=[{t:'B/Y ou A/X : reprendre · vise un bouton, gâchette pour choisir',c:'#C9D1DC'}];}
+  if(mode==='pause'){const bm=api.bars&&api.bars();title='Pause';status={t:api.title()+(bm?'  ·  mesure '+(bm.i+1)+'/'+bm.n+(bm.ab?'  ·  boucle '+(bm.ab.i+1)+'–'+bm.ab.j+(bm.ab.laps?' ('+bm.ab.laps+' tours)':''):''):''),c:'#97A1B2'};foot=[S.preview?{t:'P ou Échap : reprendre · flèches : choisir · Entrée : valider',c:'#C9D1DC'}:{t:'B/Y ou A/X : reprendre · vise un bouton, gâchette pour choisir',c:'#C9D1DC'}];}
   else if(mode==='spin'){
     title='Drumstick Spin';
     status=S.msg?{t:S.msg,c:'#F2BB4A'}:{t:'Mets tes mains devant le casque, mains suivies activées',c:'#97A1B2'};

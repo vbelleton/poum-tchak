@@ -3941,8 +3941,9 @@ function mnStop(fromGoal){
   }else mnRender();
   if(rec){if(inPc)prToast(rec.up);else mnResShow(rec);}
   if(!inPc&&rec&&mn.st&&(mn.st.l.n+mn.st.r.n)>0){
-    if(mn.pgJ5&&ssCur()==='mains'){const q=h=>mn.st[h].n?mnPct(mn.st[h].ok,mn.st[h].n,mn.st[h].extra):0;j5After(Math.round((q('l')+q('r'))/2),false);}
-    ssDone('mains');}
+    let bad5=false;
+    if(mn.pgJ5&&ssCur()==='mains'){const q=h=>mn.st[h].n?mnPct(mn.st[h].ok,mn.st[h].n,mn.st[h].extra):0;j5After(Math.round((q('l')+q('r'))/2),false);bad5=j5Bad((ss.res||[])[ss.i]);}
+    ssDone('mains',bad5);}
   mn.pgJ5=false;
   keepAwake(false);updateControls();
 }
@@ -4503,7 +4504,7 @@ function mnResShow(rec){
     sk=skills.find(s=>ids.includes(s.id))||null;
   }
   const acc=['l','r'].filter(h=>x.acc[h]!=null).map(h=>'<span><b>'+x.acc[h]+' %</b> '+mnName(h)+'</span>').join('');
-  const stars=gmStars(minA),timing=['l','r'].filter(h=>mn.st&&mn.st[h].offs.length>=8).map(h=>'<b>'+mnName(h)+'</b> : '+gmTiming(mn.st[h].offs.map(v=>v*1000))).join('<br>');
+  const stars=(mn.pgJ5?pcStars:gmStars)(minA),timing=['l','r'].filter(h=>mn.st&&mn.st[h].offs.length>=8).map(h=>'<b>'+mnName(h)+'</b> : '+gmTiming(mn.st[h].offs.map(v=>v*1000))).join('<br>');
   let h='<button type="button" class="ib pr-x" id="mnResX" aria-label="Fermer le bilan"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>';
   h+='<div class="pr-sec pr-top"><div class="pr-hex" aria-hidden="true">'+(x.k==='duos'?'16':mnVal(x.l<0?x.r:x.l)+'·'+mnVal(x.r<0?x.l:x.r))+'</div><div><h3>'+prTitle(x)+'</h3><p class="gm-cheer">'+GM_CHEER[stars]+'</p><p class="gm-stars" aria-label="'+stars+' étoile'+(stars>1?'s':'')+' sur 3">'+[0,1,2].map(i=>'<span'+(i<stars?'':' class="off"')+'>★</span>').join('')+'</p>'+
     '<p class="pr-score"><b>'+x.score+'</b> points · '+(isRec?'<span class="new">nouveau record !</span>':'record : '+best)+'</p></div></div>';
@@ -7209,7 +7210,7 @@ function gmFinish(fell){
   const rec=prAdd({g:'jeux',d:Date.now(),game:gm.game,k:key,rh:gm.rh,lvl:gm.lvl,pct:p,n,score:sc.pts,bpm:Math.round(gm.curBpm),lent:slowed||undefined,wk:co.wk||undefined,src,vr:gm.vr&&src==='batterie'?1:undefined});
   prToast(rec.up);
   const raceH=gmRecEnd(fell,n);gmRecShow(0);
-  if(!pc.active){j5After(p,fell);const sk=ssCur();ssDone(['prof','chant','defi'].includes(sk)?sk:'jeux');}
+  if(!pc.active){j5After(p,fell);const sk=ssCur();if(!j5On()||!j5Bad((ss.res||[])[ss.i]))ssDone(['prof','chant','defi'].includes(sk)?sk:'jeux');else ssDone(sk,true);}
   exmAfter();
   {const ps=pc.active&&pcStep(pc.active);if(ps&&bw.pts&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){ser.xp+=bw.pts;try{localStorage.setItem(SER_KEY,JSON.stringify(ser));}catch(e){}}
    if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
@@ -7574,18 +7575,18 @@ function pgOf(id,name,start,goal){
   return pgS[id];
 }
 const pgTxt=g=>g.bpm+' BPM'+(g.n?' · jusqu\'à '+g.n+' coups':'')+' · objectif '+g.goal+' · '+g.wins+'/'+PG_WINS+' réussites';
-function pgEnd(id,p,ts,src){
+function pgEnd(id,p,ts,src,need){
   const g=pgS[id];if(!g)return '';
   g.hist.push({d:Date.now(),bpm:g.bpm,p,...(ts&&ts.drift!=null?{dr:ts.drift}:{}),...(ts&&ts.ms!=null?{ms:ts.ms}:{}),...(ts&&ts.rel!=null?{rel:ts.rel}:{}),...(ts&&ts.one!=null?{one:ts.one}:{})});
   if(g.hist.length>80)g.hist.shift();
   let t;
-  if(p>=PG_OK){g.wins++;
+  const ok=need||PG_OK;if(p>=ok){g.wins++;
     if(g.wins>=PG_WINS){g.wins=0;
       if(g.bpm<g.goal){g.bpm=Math.min(g.goal,g.bpm+PG_STEP);t='3 réussites : niveau suivant, '+g.bpm+' BPM !';}
       else if(g.n&&g.n<6){g.n++;g.bpm=g.start;t='Objectif atteint : maintenant jusqu\'à '+g.n+' coups, on repart à '+g.bpm+' BPM.';}
       else t='Objectif de '+g.goal+' BPM atteint 🎉';
     }else t='Réussi à '+g.bpm+' BPM : '+g.wins+'/'+PG_WINS+' pour passer au niveau suivant.';
-  }else t=p+' % à '+g.bpm+' BPM : il faut '+PG_OK+' % ('+g.wins+'/'+PG_WINS+').';
+  }else t=p+' % à '+g.bpm+' BPM : il faut '+ok+' % ('+g.wins+'/'+PG_WINS+').';
   /* aussi dans les séances de Mes progrès (poumtchak.progres) : l'outil d'analyse de l'ordinateur les relit dans la
      sauvegarde ; « an » = l'exercice conseillé par l'analyse que ce passage travaille (même mesure visée) */
   try{const M={t1:'derive_moyenne',t4:'derive_moyenne',t5:'derive_moyenne',t2:'relance_moyenne',t3:'regularite_doux_ms'}[id],r=M&&anLast(),e=r&&(r.ex||[]).find(x=>x.mesure===M);
@@ -10731,14 +10732,16 @@ function ssReplay(j){
   ssGo(j);
 }
 /* une étape est faite : la barre passe au vert, et l'écran de fin ouvert propose la suite */
-function ssDone(k){
+function ssDone(k,bad){
   if(ssCur()!==k||ss.done[ss.i])return;
-  ss.done[ss.i]=true;ss.prev=null;ssSave();ssRender();pcChime('ok');
+  if(!bad){ss.done[ss.i]=true;ss.prev=null;}
+  ssSave();ssRender();if(!bad)pcChime('ok');
   setTimeout(()=>{
     const box=$('#mnRes');if(box.hidden||box.querySelector('#ssCont'))return;
     if(box.querySelector('.pc-end.ok:not(.pc-end-like)'))return; /* le « Continuer » du parcours mène déjà à la suite */
     const host=box.querySelector('.pr-btns')||box.querySelector('.pr-in');if(!host)return;
     if(ss.quick){j5Btns(host);return;}
+    if(bad)return;
     const b=document.createElement('button');b.type='button';b.className='btn ss-cont';b.id='ssCont';b.textContent='Continuer ma séance ›';
     b.addEventListener('click',()=>{sheetClose();ssNext();});host.prepend(b);
   },80);
@@ -10747,7 +10750,7 @@ function ssDone(k){
 function ssNext(skip){
   if(!ssCur())return false;
   if(skip===true){if(ss.prev&&ss.prev.j===ss.i){ss.done[ss.i]=ss.prev.v;ss.prev=null;}if(!ss.done[ss.i])ss.done[ss.i]='skip';}
-  else if(!ss.done[ss.i])return false;
+  else if(!ss.done[ss.i]){if(j5On()&&ss.res&&ss.res[ss.i])ss.done[ss.i]='skip';else return false;}
   let n=ss.done.findIndex((d,j)=>!d&&j>ss.i);
   if(n<0)n=ss.done.findIndex(d=>!d);
   if(n<0){ssFinish();return true;}
@@ -10864,7 +10867,7 @@ function j5After(p,fell){
   const prev=j5S.last[k]&&j5S.last[k].id===id?j5S.last[k]:null;
   const was=g?g.hist.filter(h=>h.p>=PG_OK).length:0;
   const bpm=k==='mains'?state.bpm:Math.round(gm.curBpm||gm.bpm);
-  const msg=id&&g&&!gm.vr?pgEnd(id,fell?0:p,null,'j5'):'';
+  const msg=id&&g&&!gm.vr?pgEnd(id,fell?0:p,null,'j5',id==='ss:defi'?J5_DEFI:null):'';
   const r={k,id,p:fell?0:p,fell:!!fell,bpm,prev:prev&&prev.p,first:!!(g&&p>=PG_OK&&!was&&g.hist.length>1),msg,t:j5StepT(k)};
   if(k==='chant'&&gm.j5){r.top=Math.round((gm.j5.top||1)*100);r.up=gm.j5.top>gm.j5.start+1e-3;r.laps=gm.j5.laps;}
   if(k==='defi')r.win=p>=J5_DEFI&&!fell;

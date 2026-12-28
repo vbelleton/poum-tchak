@@ -56,7 +56,7 @@ body[data-tab="rythme"] .stage,body[data-tab="pratique"] .stage,body[data-tab="e
 .wsub{font:500 11px/1.2 var(--f-mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ic:nth-child(even).on{transform:scale(1.12) rotate(5deg)}
 .gm-cheer{font:800 20px/1.2 var(--f-display);margin:6px 0 0}
-.gm-confetti{position:fixed;inset:0;z-index:40;overflow:hidden;pointer-events:none}
+.gm-confetti{position:fixed;inset:0;z-index:8;overflow:hidden;pointer-events:none}
 .gm-confetti span{position:absolute;top:-40px;font:800 var(--z,20px)/1 var(--f-display);color:var(--c);animation:gm-fall var(--d,1.6s) ease-in var(--w,0s) forwards}
 @keyframes gm-fall{to{transform:translateY(110vh) rotate(var(--r,180deg))}}
 @media (prefers-reduced-motion:reduce){.gm-confetti{display:none}}
