@@ -4655,6 +4655,15 @@ const GM_THIN_SENS={tot:{n:3,l:'Vite'},normal:{n:4,l:'Normal'},tard:{n:5,l:'Tard
 /* Ralentir : sur les w derniers coups, m ratés font perdre 10 % de vitesse ; ok justes sur w les rendent */
 const GM_SLOW_SENS={tot:{w:6,m:4,ok:8,l:'Vite'},normal:{w:8,m:5,ok:7,l:'Normal'},tard:{w:8,m:6,ok:6,l:'Tard'}};
 const GM_THIN_MAX={1:'Un peu',2:'Moyen',3:'Beaucoup'};
+/* Geste de 2 minutes : réglages du jeu gardés le temps de la partie, puis remis comme avant. */
+var gmMini=null;
+function gmMiniRestore(){
+  const p=gmMini;if(!p)return;
+  gmMini=null;gm.nBars=0;
+  ['game','rh','lvl','bpm','song','curBpm','pl','plSel','pgId','fixRate','j5','loop','slow'].forEach(k=>{gm[k]=p[k];});
+  try{gmSave();}catch(e){}
+  try{gmRender();}catch(e){}
+}
 const gm={on:false,mem:'voir',midi:false,lanesMode:'auto',words:'oui',kitMap:'cote',autoCal:'oui',exoView:'partition',exoNotes:'oui',popAt:'pads',ambi:'rien',thin:false,thinSens:'normal',slowSens:'normal',thinMax:2,thinVer:0,missSnd:'pad',mixOn:false,mix:1,cut:0,game:'couloirs',rh:'rock',lvl:'facile',bpm:90,ctl:'glisser',tol:'normal',click:'coupe',echoSong:'toujours',eLen:2,drop:null,hhOn:false,hh:[],hhNext:0,hhPtr:null,hhSc:null,slow:false,rate:1,slowRate:1,minRate:1,g0:0,c0:0,recent:[],ffOn:false,ffTo:0,ffUi:'',startCtx:0,srcGain:null,from:0,firstT:0,sched:[],clipI:0,clipSrcs:[],ckNext:0,ckFrom:null,loop:null,taps:[],sx:0,vx:0,tilt0:null,tiltSeen:false,tiltOk:false,two:false,sx2:0,vx2:0,tA:-9,tB:-9,
   songs:[],song:null,src:null,curBpm:90,count:[],busy:false,chart:null,t0:0,bi:0,cli:0,timer:0,raf:0,sc:null,gauge:1,flash:[],bursts:[],pops:[],nextMiss:0,ended:false,w:0,h:0,dpr:1,col:{}};
 try{const o=JSON.parse(localStorage.getItem(GM_KEY)||'null');if(o){
@@ -5415,7 +5424,7 @@ function gmBuild(song){
   }
   if(song)return gmSongChart(song,gm.game,gm.lvl);
   /* un exercice du prof se joue en entier : toutes ses notes, quel que soit le niveau */
-  const s=gmSource();return gmChart(s.bars,s.meter,gm.bpm,s.swing,gm.game,gm.game==='couloirs'&&gmIsExo()?'difficile':gm.lvl);
+  const s=gmSource();return gmChart(s.bars,s.meter,gm.bpm,s.swing,gm.game,gm.game==='couloirs'&&gmIsExo()?'difficile':gm.lvl,gm.nBars||undefined);
 }
 /* Rebonds avec le charley : une pulsation régulière pendant que la balle demande des déplacements
    variés, pour apprendre à dissocier les deux mains, comme dans Mains. */
@@ -5699,6 +5708,7 @@ function gmHalt(why){
   const P=gm.loop;
   if(P){gm.game=P.game;gm.loop=null;$('#gmGauge').hidden=false;}
   gmRender();
+  if(gmMini&&why!=='fin'&&why!=='jauge')gmMiniRestore();
   if(P)$('#lpMsg').textContent=P.pcts.length?P.pcts.length+(P.pcts.length>1?' tours':' tour')+', dernier à '+P.pcts[P.pcts.length-1]+' %, meilleur à '+Math.max(...P.pcts)+' %.':'Boucle arrêtée avant la fin du premier tour.';
 }
 /* Programme l'accompagnement et le clic un peu à l'avance. */
@@ -7213,7 +7223,7 @@ function gmFinish(fell){
   if(!pc.active){j5After(p,fell);const sk=ssCur();if(!j5On()||!j5Bad((ss.res||[])[ss.i]))ssDone(['prof','chant','defi'].includes(sk)?sk:'jeux');else ssDone(sk,true);}
   exmAfter();
   {const ps=pc.active&&pcStep(pc.active);if(ps&&bw.pts&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){ser.xp+=bw.pts;try{localStorage.setItem(SER_KEY,JSON.stringify(ser));}catch(e){}}
-   if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);return;}}
+   if(ps&&(gm.vr?pcVrSave&&(ps.type==='jeu'||(ps.type==='mains'&&vrMains)||(ps.type==='trad'&&vrExo)):ps.type==='jeu')){pcGameDone(ps,fell?0:pcStars(p),p,fell);gmMiniRestore();return;}}
   gmRender();
   const stars=fell?0:gmStars(p),offs=sc.offs.slice().sort((a,b)=>a-b),med=offs.length?offs[offs.length>>1]:0;
   const next=gm.song?gm.bpm:fell||p<60?Math.max(40,gm.bpm-5):p>=90?Math.min(220,gm.bpm+5):gm.bpm;
@@ -7257,6 +7267,7 @@ function gmFinish(fell){
   if(plP)$('#gmResPrev').addEventListener('click',()=>{sheetClose();if(plsBack())gmLaunch(null);});
   $('#gmResX').addEventListener('click',sheetClose);
   if(rjOk())$('#gmResEar').addEventListener('click',rjOpen);
+  gmMiniRestore();
 }
 /* Réécouter ma partie : pendant la partie, chaque coup est noté tel qu'il a été joué (moment dans le chant,
    fût, force). À la fin, on réentend le chant avec sa batterie dedans, et on peut l'envoyer en fichier son.
@@ -10994,6 +11005,32 @@ function ssRender(){
 $('#ssCardDur').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.dur=+b.dataset.d;ssSave();ssRender();});
 $('#ssCardGo').addEventListener('click',()=>{if(ss.fin){ss.fin=false;ss.keys=null;}ssStart();});
 /* Accueil : le gros bouton lance tout de suite un passage d'un chant (voir acPick) ; la séance du jour reste à côté */
+/* Un seul geste de 2 minutes par jour : un groove court, à 80 BPM, qui se lance en un appui. */
+const AC_MINI=[
+  {rh:'rock',t:'Le rock',d:'Grosse caisse, caisse claire, charley : le poum-tchak de base.'},
+  {rh:'disco',t:'Le disco',d:'Le charley ouvert sur les contretemps.'},
+  {rh:'shuffle',t:'Le shuffle',d:'Un balancement ternaire, pour le charley.'},
+  {rh:'bossa',t:'La bossa',d:'Des croches légères et une grosse caisse syncopée.'},
+  {rh:'funk',t:'Le funk',d:'Des accents et des notes fantômes, à petit tempo.'}
+];
+function acMiniToday(){const d=new Date();return AC_MINI[Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)%AC_MINI.length];}
+function acMiniShow(){
+  const b=$('#acMini');if(!b)return;
+  const m=acMiniToday();
+  $('#acMiniT').textContent='2 minutes : '+m.t.charAt(0).toLowerCase()+m.t.slice(1);
+  $('#acMiniS').textContent=m.d+' Un appui, c\'est parti.';
+  b.hidden=false;
+  b.setAttribute('aria-label','Geste de 2 minutes : '+m.t+'. '+m.d+' Lancer l\'exercice en un appui.');
+}
+function acMiniGo(){
+  if(gm.on)return;
+  const m=acMiniToday();
+  gmMini={game:gm.game,rh:gm.rh,lvl:gm.lvl,bpm:gm.bpm,song:gm.song,curBpm:gm.curBpm,pl:gm.pl,plSel:gm.plSel,pgId:gm.pgId,fixRate:gm.fixRate,j5:gm.j5,loop:gm.loop,slow:gm.slow};
+  gm.game='couloirs';gm.rh=m.rh;gm.lvl='facile';gm.bpm=80;gm.slow=false;
+  gm.pl=null;gm.plSel=null;gm.pgId=null;gm.fixRate=0;gm.j5=null;gm.loop=null;gm.nBars=40;
+  showTab('jeux');gmRender();gmLaunch(null);
+}
+$('#acMini').addEventListener('click',acMiniGo);
 $('#acPlay').addEventListener('click',()=>{if(ss.quick&&ss.fin){ss.keys=null;ss.fin=false;ss.quick=false;}j5Start();});
 $('#acSong').addEventListener('click',()=>{const h=acPick();if(h)dmGo(h.id);});
 $('#acSeance').addEventListener('click',()=>$('#ssCardGo').click());
@@ -11268,6 +11305,7 @@ function acHero(){
   /* jouer un chant en un appui reste à côté */
   const sg=$('#acSong');
   if(h&&h.song){const t=h.song.free?h.song.free.title:h.song.title;sg.textContent='Ou juste jouer « '+t+' » ›';sg.hidden=false;}else sg.hidden=true;
+  acMiniShow();
 }
 $('#dmPl').addEventListener('change',e=>{dm.pl=e.target.value||null;dmSave();dmRender();});
 dmOk=true;dmRender();
