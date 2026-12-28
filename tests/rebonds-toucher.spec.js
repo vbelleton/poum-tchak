@@ -45,56 +45,56 @@ test('séance : l\'échauffement dure 4 mesures, et pendant qu\'il tourne on peu
   await expect(page.locator('#ssBar')).toBeVisible();
   await expect(page.locator('#ssNx')).toHaveText('Passer ›');
   await page.locator('#ssNx').click();
-  await expect(page.locator('#mnRes .ss-k')).toHaveText('Étape 3 sur 5');
+  await expect(page.locator('#mnRes .ss-k')).toHaveText('Étape 3 sur 4');
   expect((await page.evaluate(() => window.__ss.state())).done.slice(0, 2)).toEqual([true, 'skip']);
 });
 
 test('séance : toucher une autre étape la fait jouer, et une étape faite peut se rejouer sans perdre son ✓', async ({ page }) => {
   await rubrique(page, 'Accueil');
-  await page.locator('#ssCardDur button[data-d="10"]').click();
+  await page.locator('#ssCardDur button[data-d="20"]').click();
   await page.locator('#ssCardGo').click();
   await page.locator('#ssIntroSkip').click(); // instrument : passé
-  await expect(page.locator('#mnRes .ss-k')).toHaveText('Étape 2 sur 7');
+  await expect(page.locator('#mnRes .ss-k')).toHaveText('Étape 2 sur 9');
   await page.locator('#ssIntroSkip').click();
-  // on saute directement à « Créer » (étape 5) en touchant sa pastille sur la carte de l'étape
-  await page.locator('#ssIntroDots [data-j="4"]').click();
-  await expect(page.locator('#mnRes .ss-k')).toHaveText('Étape 5 sur 7');
+  // on saute directement à « Créer » (étape 6) en touchant sa pastille sur la carte de l'étape
+  await page.locator('#ssIntroDots [data-j="5"]').click();
+  await expect(page.locator('#mnRes .ss-k')).toHaveText('Étape 6 sur 9');
   await page.locator('#ssIntroGo').click();
   await page.locator('#play').click();
   await expect(page.locator('#ssNx')).toHaveText('Continuer ›');
   await page.locator('#play').click();
   await expect(page.locator('#ssDots > .ok')).toHaveCount(1);
   // rejouer « Créer », puis repartir ailleurs sans le refaire : il reste fait
-  await page.locator('#ssDots [data-j="4"]').click();
-  await expect(page.locator('#mnRes .ss-k')).toHaveText('Étape 5 sur 7');
-  expect((await page.evaluate(() => window.__ss.state())).done[4]).toBe(false);
+  await page.locator('#ssDots [data-j="5"]').click();
+  await expect(page.locator('#mnRes .ss-k')).toHaveText('Étape 6 sur 9');
+  expect((await page.evaluate(() => window.__ss.state())).done[5]).toBe(false);
   await page.locator('#ssIntroSkip').click();
   const st = await page.evaluate(() => window.__ss.state());
-  expect(st.done[4]).toBe(true);
-  expect(st.i).toBe(5); // la suite : l'étape après « Créer » (les étapes sautées viendront après)
+  expect(st.done[5]).toBe(true);
+  expect(st.i).toBe(6); // la suite : l'étape après « Créer » (les étapes sautées viendront après)
   // depuis l'accueil, les pastilles de la carte mènent aussi à leur étape
   await page.locator('#ssIntroGo').click();
   await page.locator('#ssX').click();
-  await page.locator('#ssCardDots [data-j="6"]').click();
-  await expect(page.locator('#mnRes .ss-k')).toHaveText('Étape 7 sur 7');
+  await page.locator('#ssCardDots [data-j="8"]').click();
+  await expect(page.locator('#mnRes .ss-k')).toHaveText('Étape 9 sur 9');
   await expect(page.locator('#p-jeux')).toBeVisible();
 });
 
 test('séance : refaire une séance moins complète garde la meilleure du jour', async ({ page }) => {
   await rubrique(page, 'Accueil');
   await page.locator('#ssCardGo').click();
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 4; i++) {
     await page.evaluate(() => window.__ss.done(window.__ss.cur()));
     await page.locator('#ssCont').click();
   }
   await expect(page.locator('#mnRes')).toContainText('Séance terminée');
   await page.locator('#ssBye').click();
-  await expect(page.locator('#ssCardS')).toContainText('Meilleure séance du jour : 5/5');
+  await expect(page.locator('#ssCardS')).toContainText('Meilleure séance du jour : 4/4');
   // une deuxième séance, toute passée
   await page.locator('#ssCardGo').click();
-  for (let i = 0; i < 4; i++) await page.locator('#ssIntroSkip').click();
-  await expect(page.locator('#mnRes')).toContainText('reste gardée : 5/5');
+  for (let i = 0; i < 3; i++) await page.locator('#ssIntroSkip').click();
+  await expect(page.locator('#mnRes')).toContainText('reste gardée : 4/4');
   await page.locator('#ssBye').click();
-  await expect(page.locator('#ssCardS')).toContainText('Meilleure séance du jour : 5/5');
-  await expect(page.locator('#ssCardDots > .ok')).toHaveCount(5);
+  await expect(page.locator('#ssCardS')).toContainText('Meilleure séance du jour : 4/4');
+  await expect(page.locator('#ssCardDots > .ok')).toHaveCount(4);
 });
