@@ -1438,6 +1438,12 @@ html[data-noms] .ic .n{display:block;font:700 12px/1.1 var(--f-body);color:var(-
 .ac-alt{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;margin:8px 0 2px}
 .ac-link{appearance:none;background:none;border:0;padding:8px 4px;min-height:40px;color:var(--acc);font:700 15px/1.2 var(--f-body);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .ac-link[hidden]{display:none}
+.ac-mini{appearance:none;width:100%;display:flex;align-items:center;gap:12px;text-align:left;margin:6px 0 2px;padding:11px 14px;border-radius:16px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--sh);color:inherit;cursor:pointer;touch-action:manipulation}
+.ac-mini[hidden]{display:none}
+.ac-mini-i{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--cell-a);font-size:18px}
+.ac-mini b{display:block;font:800 16px/1.2 var(--f-display)}
+.ac-mini small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.ac-mini:active{transform:scale(.99)}
 .ac-doors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px}
 @media (max-width:460px){.ac-doors{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ac-door{appearance:none;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 6px;cursor:pointer;color:var(--ink);box-shadow:var(--sh);touch-action:manipulation}
