@@ -9419,6 +9419,38 @@ function pcGoal(st){
       :'Réussis '+MN_CONSEC+' mesures de suite. Si ça coince, ça ralentit tout seul.'+v);
 }
 /* ---------- Série, points et objectif du jour ---------- */
+/* Plus grand progrès de justesse sur les 7 derniers jours, à partir des résultats enregistrés. */
+function serRecLabel(x){
+  if(x.g==='pratique')return 'Jeu sur la batterie';
+  const info=GM_INFO[x.game],r=x.rh?gmRhLabel(x.rh):'',l=x.lvl?GM_LV_TXT[x.lvl]:'';
+  return [info?info.name:'Jeu',r,l].filter(Boolean).join(' · ');
+}
+function serWeekBest(){
+  const now=Date.now(),W=7*864e5,since=now-W,by={};
+  pr.s.forEach(x=>{
+    if(!x||typeof x.pct!=='number'||!isFinite(x.d))return;
+    if(x.g!=='jeux'&&x.g!=='pratique')return;
+    const key=x.g==='jeux'?(x.k||[x.game,x.rh,x.lvl].join(':')):'pratique';
+    (by[key]=by[key]||[]).push(x);
+  });
+  let best=null;
+  Object.keys(by).forEach(key=>{
+    const all=by[key].filter(x=>x.d<=now).sort((p,q)=>p.d-q.d),inW=all.filter(x=>x.d>=since);
+    if(!inW.length)return;
+    const before=all.filter(x=>x.d<since);let from,to,rec=false;
+    if(before.length){
+      from=Math.max.apply(null,before.map(x=>x.pct));to=Math.max.apply(null,inW.map(x=>x.pct));
+      if(to<=from)return;rec=true;
+    }else{
+      if(inW.length<2)return;
+      from=inW[0].pct;to=Math.max.apply(null,inW.map(x=>x.pct));
+      if(to<=from)return;
+    }
+    const d=to-from;
+    if(!best||d>best.d||(d===best.d&&to>best.to))best={d,from,to,rec,label:serRecLabel(inW[inW.length-1])};
+  });
+  return best;
+}
 const SER_KEY='poumtchak.serie';
 const ser={streak:0,last:'',xp:0,day:'',n:0,goal:2};
 try{Object.assign(ser,JSON.parse(localStorage.getItem(SER_KEY)||'{}'));}catch(e){}
@@ -9451,6 +9483,8 @@ function serRender(){
     b.setAttribute('aria-label','Série : '+st+' jour'+(st>1?'s':'')+'. '+ser.xp+' points. Objectif du jour : '+Math.min(n,g)+' sur '+g+'.');
     b.setAttribute('role','group');
     b.insertAdjacentHTML('beforeend',rwBarHtml());
+    const wk=serWeekBest();
+    if(wk)b.insertAdjacentHTML('beforeend','<p class="ser-week" role="status">📈 Ta plus belle progression cette semaine : '+wk.label+' — '+(wk.rec?'tu as battu ton record, '+wk.to+' % contre '+wk.from+' % avant (+'+wk.d+' points).':'de '+wk.from+' % à '+wk.to+' % de justesse (+'+wk.d+' points).')+'</p>');
   });
 }
 const PC_COL=['--c-poum','--c-doum','--c-toum','--c-tchak','--c-psch'];
