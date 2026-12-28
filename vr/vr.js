@@ -843,7 +843,7 @@ export async function enter(api,{preview=false,autostart=null}={}){
       const m=menuAt(ray.ray.origin,ray.ray.direction);
       if(m&&m.hit){menuDo(m.id);if(m.id&&REPEAT.test(m.id)){S.hold={st:'ptr',btn:0,id:m.id,last:performance.now(),n:0};S.ptrHeld=true;}return;}
       const hit=ray.intersectObjects(S.pads.map(p=>p.mesh),false)[0];
-      if(hit)strike(S.pads.find(p=>p.mesh===hit.object),api.atPerf(e.timeStamp||performance.now()),1);
+      if(hit)strike(S.pads.find(p=>p.mesh===hit.object),api.atPerf(e.timeStamp||performance.now()),null);
     };
     cv.addEventListener('pointerdown',S.ptrH);
     S.ptrUp=()=>{if(S)S.ptrHeld=false;};
@@ -1683,11 +1683,13 @@ function strike(p,at,force){
   p.hitT=performance.now();
   const {api}=S;
   if(!api.gm.on)check(p);
-  /* la ride : cloche au centre, bord sur le pourtour, corps entre les deux */
-  if(p.P.id==='ding'&&api.zone&&p._d!=null)api.zone('ding',p._d<0.3?'cloche':p._d>0.8?'bord':'corps');
+  /* la ride : cloche au centre, bord sur le pourtour, corps entre les deux ; la zone et la force voyagent avec le coup */
+  const z=p.P.id==='ding'&&p._d!=null?(p._d<0.3?'cloche':p._d>0.8?'bord':'corps'):null;
   p._d=null;
-  if(api.gm.on&&S.active.has(p.P.lane))api.hit(p.P.lane,at);
-  else api.play(p.P.id,Math.max(0.3,Math.min(1.2,force)));
+  /* force mesurée (baguette) : elle règle le son ; sans force (gâchette, clic), le son suit la note */
+  const k=force==null?null:Math.max(0.3,Math.min(1.2,force));
+  if(api.gm.on&&S.active.has(p.P.lane))api.hit(p.P.lane,at,k,z,p.P.id);
+  else api.play(p.P.id,k==null?1:k,z);
 }
 
 /* Vérification des pads (comme au début de Louange Drums) : hors partie, chaque pad touché,
@@ -1838,7 +1840,7 @@ function buttons(t){
     if(down(0)&&mode&&S.hover.get(st)){const hid=S.hover.get(st);pulse(st,0.3,15);menuDo(hid);if(!S)return;if(REPEAT.test(hid))S.hold={st,btn:0,id:hid,last:t,n:0};}
     if(down(3)&&st.drag){padTurn(st.drag.p,null);padPose(st.drag.p);const p=st.drag.p;p.g.updateMatrixWorld(true);st.drag.off=ctlOf(st).matrixWorld.clone().invert().multiply(p.g.matrixWorld);S.msg=S.api.word(p.P.id)+' remis à plat';}
     else if(down(3))recenter();
-    else if(down(0)){const p=S.api.opts().hhFoot&&st.hand==='left'?S.pads.find(x=>x.P.id==='tss'):S.pads[0];p.hitT=performance.now();strike(p,S.api.atPerf(Math.min(t,performance.now())),1);pulse(st,0.8,35);}
+    else if(down(0)){const p=S.api.opts().hhFoot&&st.hand==='left'?S.pads.find(x=>x.P.id==='tss'):S.pads[0];p.hitT=performance.now();strike(p,S.api.atPerf(Math.min(t,performance.now())),null);pulse(st,0.8,35);}
     if(!padGrab(st,now[1],down(1),t)&&st.hand==='right')menuGrab(st);
     if(st.drag)continue; /* le stick de cette manette règle la taille du pad tenu */
     if(down(4)){
@@ -1913,7 +1915,7 @@ function headKick(t,frame){
          un vrai coup de tête dépasse 0,15 m/s, se pencher pour regarder reste en dessous */
       if(drop>0.025&&drop/dur>0.15&&t-h.lastKick>180){
         h.lastKick=t;S.headKicks=(S.headKicks||0)+1;
-        const p=S.pads[0];p.hitT=performance.now();strike(p,S.api.atPerf(Math.min(h.botT,performance.now())),1);
+        const p=S.pads[0];p.hitT=performance.now();strike(p,S.api.atPerf(Math.min(h.botT,performance.now())),null);
       }
     }
     h.dir=1;
@@ -3033,7 +3035,7 @@ function padPt(p,x,y,z){const v=new THREE.Vector3(x,y,z).applyQuaternion(p.g.qua
 export function simStrike(lane){
   if(!S)return false;
   const p=S.pads[lane];if(!p)return false;
-  if(p.P.kick){strike(p,S.api.atPerf(performance.now()),1);return true;}
+  if(p.P.kick){strike(p,S.api.atPerf(performance.now()),null);return true;}
   const t=performance.now(),at=dy=>padPt(p,0,0.02+dy,0);
   /* la pointe descend à 3 m/s (le long de la normale du pad) et passe sa surface maintenant */
   S.simQueue.push([...at(0.03),t-10],[...at(-0.03),t+10],[...at(0.2),t+60]);

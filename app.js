@@ -1242,10 +1242,17 @@ function sampleVoice(id,t,k){
   const s=ctx.createBufferSource();s.buffer=b;
   s.playbackRate.value=(up?1.3:1)*(o.r||1);
   const g=ctx.createGain();g.gain.value=Math.min(1.5,k)*SGAIN[id]*(o.g||1);
-  s.connect(g);g.connect(master);
+  /* un coup doux sonne aussi plus sourd, pas seulement moins fort ; un coup normal ou fort garde l'échantillon tel quel */
+  if(k<0.9){
+    const f=ctx.createBiquadFilter();f.type='lowpass';f.Q.value=0.5;
+    f.frequency.value=BRIGHT_LO*Math.pow(BRIGHT_HI/BRIGHT_LO,Math.max(0,(k-0.15)/0.75));
+    s.connect(f);f.connect(g);
+  }else s.connect(g);
+  g.connect(master);
   s.start(t);
   return true;
 }
+const BRIGHT_LO=1800,BRIGHT_HI=16000;
 /* Des bruits doux, pour jouer sans bruit de batterie (mode Mains) : brefs, ronds, jamais agressifs. */
 const SOFT={
   tap:'Tap doux',bois:'Bois doux',pop:'Pop',bulle:'Bulle',brosse:'Brosse',cloche:'Clochette',souffle:'Souffle'
@@ -1265,20 +1272,14 @@ function softVoice(id,t,k){
 }
 /* ---------- Zones de frappe ----------
    Un pad sonne autrement selon l'endroit où tombe la baguette. Prototype : la ride (corps, cloche au centre, bord).
-   Seul le son change : le coup compte toujours pour le pad. La zone est donnée juste avant le son (setZone),
-   par la batterie électronique (une note par zone), l'écran (où le doigt touche) ou le casque (où la baguette tombe).
+   Seul le son change : le coup compte toujours pour le pad. La zone voyage avec le coup (voice(id,t,vel,zone)),
+   donnée par la batterie électronique (une note par zone), l'écran (où le doigt touche) ou le casque (où la baguette tombe).
    Sons : Unruly Drums (CC0), 3 forces × 2 prises par zone, chargés à la demande depuis sons/zones/. */
 const ZONES={ding:['corps','cloche','bord']};
 const ZONE_DIR={ding:'ride'};
 const ZGAIN={ding:0.45};
-let zoneNext=null,zoneBufs=null,zoneState='';
+let zoneBufs=null,zoneState='';
 const zoneTurn={};
-function setZone(id,zone){zoneNext=ZONES[id]&&ZONES[id].includes(zone)?{id,zone,t:performance.now()}:null;}
-function takeZone(id){
-  const z=zoneNext;
-  if(!z||z.id!==id||performance.now()-z.t>150)return null;
-  zoneNext=null;return z.zone;
-}
 function loadZones(){
   if(zoneState||!ctx||typeof fetch!=='function')return;
   zoneState='load';
@@ -1304,35 +1305,92 @@ function zoneVoice(id,zone,t,k){
   return true;
 }
 window.__zones={get state(){return zoneState;},get count(){return zoneBufs?Object.keys(zoneBufs).length:0;},last:null};
-function voice(id,t,vel){
+/* Un coup = un descripteur {pad, t, vel, zone, src} : tout ce qu'il faut pour choisir le son, sans état gardé entre deux coups.
+   voice(id,t,vel,zone) reste le raccourci de tous les appels. */
+function voice(id,t,vel,zone){playHit({pad:id,t,vel,zone});}
+function playHit(h){
   if(!ctx)return;
-  const k=vel==null?1:vel;
+  const id=h.pad,t=h.t==null?ctx.currentTime:h.t,k=h.vel==null?1:h.vel;
   if(SOFT[id]){softVoice(id,t,k);return;}
-  const zone=takeZone(id);
+  const zone=h.zone&&ZONES[id]&&ZONES[id].includes(h.zone)?h.zone:null;
   if(zone)window.__zones.last={id,zone,k};
-  if(SAMPLED[state.sound]&&kitBufs&&(kitBufs[id]||id==='tim'&&kitBufs.doum)){
-    /* les balais du jazz gardent leur son ; la cloche et le bord n'existent qu'en baguette */
-    if(zone&&state.sound!=='jazz'&&zoneVoice(id,zone,t,k))return;
-    sampleVoice(id,t,k);
-    return;
+  /* le charley : un coup fermé étouffe le charley ouvert qui sonne encore, comme le vrai */
+  if(id==='tss')hhChoke(t);
+  const m=master;
+  if(id==='tchaa'){const bus=ctx.createGain();bus.connect(m);master=bus;hhOpen.push({bus,t,c:ctx});}
+  try{
+    if(SAMPLED[state.sound]&&kitBufs&&(kitBufs[id]||id==='tim'&&kitBufs.doum)){
+      /* les balais du jazz gardent leur son ; la cloche et le bord n'existent qu'en baguette */
+      if(zone&&state.sound!=='jazz'&&zoneVoice(id,zone,t,k))return;
+      sampleVoice(id,t,k);
+      return;
+    }
+    synthVoice(id,t,k);
+  }finally{master=m;}
+}
+/* ---------- Pédale du charley ----------
+   Les charleys ouverts qui sonnent encore, chacun sur son propre volume, pour pouvoir les couper.
+   La pédale qui se ferme (note 44 de la batterie) ou un coup fermé les coupe en 20 ms environ. */
+let hhOpen=[];
+function hhChoke(t){
+  if(!hhOpen.length)return;
+  const keep=[];
+  for(const o of hhOpen){
+    if(o.c!==ctx)continue;
+    if(o.t>=t-0.001){keep.push(o);continue;}
+    if(t-o.t<4){o.bus.gain.setValueAtTime(1,t);o.bus.gain.setTargetAtTime(0,t,0.02);}
   }
-  synthVoice(id,t,k);
+  hhOpen=keep;
+}
+/* le « tchik » du pied qui ferme le charley : un son enregistré (Unruly Drums, CC0) chargé à la demande, sinon un souffle bref */
+let chickBuf=null,chickState='';
+function chickVoice(t,k){
+  if(!ctx)return;
+  hhChoke(t);
+  if(SAMPLED[state.sound]){
+    if(chickBuf){
+      const s=ctx.createBufferSource();s.buffer=chickBuf;
+      const g=ctx.createGain();g.gain.value=0.55*Math.min(1.3,k);
+      s.connect(g);g.connect(master);s.start(t);return;
+    }
+    if(!chickState&&typeof fetch==='function'){
+      chickState='load';const c=ctx;
+      fetch('sons/charley-pied.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject())
+        .then(a=>new Promise((ok,ko)=>c.decodeAudioData(a,ok,ko))).then(b=>{chickBuf=b;chickState='ok';}).catch(()=>{chickState='fail';});
+    }
+  }
+  noise(t,0.045,0.22*k,{bp:7500,q:1.4});
+}
+/* L'état de la pédale, lu sur la batterie : nombre de fermetures et dernière valeur du contrôleur 4 (0-127).
+   Le sens du contrôleur 4 change d'une batterie à l'autre : il est gardé pour le réglage à venir, il ne pilote encore rien. */
+window.__hh={close:0,cc4:null,get open(){return hhOpen.length;}};
+const HH_PEDAL=44;
+function hhPedalMsg(e){
+  const d=e.data;if(!d||d.length<3)return;
+  const st=d[0]&0xf0;
+  if(st===0xb0&&d[1]===4){window.__hh.cc4=d[2];return;}
+  if(st===0x90&&d[1]===HH_PEDAL&&d[2]){window.__hh.close++;if(ctx)hhChoke(ctx.currentTime);}
 }
 /* pour les tests : rend un son hors ligne (3 s) et donne sa crête et sa force par tranche de 0,25 s */
-window.__voiceRender=async(id,sound,zone)=>{
+window.__voiceRender=(id,sound,zone,vel)=>window.__hitsRender([{pad:id,t:0,vel:vel==null?1:vel,zone}],sound);
+/* plusieurs coups à la suite, rendus hors ligne : {pad,t,vel,zone}, ou {pad:'chick',t} pour la pédale du charley */
+window.__hitsRender=async(hits,sound)=>{
   if(!ensureAudio())return null;
   const keep=[ctx,master,noiseBuf,state.sound];
   const sr=44100,oc=new OfflineAudioContext(1,sr*3,sr);
   ctx=oc;master=oc.createGain();master.gain.value=0.7;master.connect(oc.destination);
   noiseBuf=oc.createBuffer(1,sr,sr);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   if(sound)state.sound=sound;
-  try{if(zone)setZone(id,zone);voice(id,0,1);}finally{}
+  const open=hhOpen;hhOpen=[];
+  try{for(const h of hits){if(h.pad==='chick')chickVoice(h.t,h.vel==null?1:h.vel);else playHit(h);}}finally{hhOpen=open;}
   const buf=await oc.startRendering();
   [ctx,master,noiseBuf,state.sound]=keep;
   const x=buf.getChannelData(0);let peak=0;const env=[];
   for(let i=0;i<x.length;i++)peak=Math.max(peak,Math.abs(x[i]));
   for(let i=0;i<12;i++){let q=0;for(let j=i*sr/4;j<(i+1)*sr/4;j++)q+=x[j]*x[j];env.push(Math.round(1000*Math.sqrt(q/(sr/4)))/1000);}
-  return {peak,env};
+  /* brillance : part des aigus sur la première demi-seconde (énergie de la différence d'un échantillon à l'autre) */
+  let e=0,dd=0;for(let i=1;i<sr/2;i++){e+=x[i]*x[i];const v=x[i]-x[i-1];dd+=v*v;}
+  return {peak,env,bright:e?dd/e:0};
 };
 /* Les kits de sons : la batterie enregistrée, et des batteries de synthèse de styles différents. */
 const SOUNDS={synth:'Synthé',kit:'Batterie',rock:'Rock',jazz:'Jazz',electro:'Électro'};
@@ -1595,8 +1653,8 @@ function backToTitle(){
 function flash(ids,lv){lightIcons(ids);showWord(ids,lv);}
 /* Plusieurs fûts touchés en même temps (moins de 60 ms d'écart) forment une seule frappe. */
 let pend=[],pendTimer=null;
-function hit(id){
-  if(ensureAudio())voice(id,ctx.currentTime);
+function hit(id,zone){
+  if(ensureAudio())voice(id,ctx.currentTime,1,zone);
   lightIcons([id]);
   if(!pend.includes(id))pend.push(id);
   clearTimeout(pendTimer);
@@ -2018,8 +2076,7 @@ PAD_ORDER.forEach(id=>{
     e.preventDefault();
     if(b.releasePointerCapture&&b.hasPointerCapture&&b.hasPointerCapture(e.pointerId))b.releasePointerCapture(e.pointerId);
     downPtr.add(e.pointerId);
-    if(ZONES[id]&&kvPads.classList.contains('l-kit'))setZone(id,padZone(b,e));
-    padHit(id);
+    padHit(id,ZONES[id]&&kvPads.classList.contains('l-kit')?padZone(b,e):null);
   });
   /* Un doigt qui glisse d'un pad à l'autre frappe le nouveau pad. Sur un écran tactile,
      pointerenter arrive juste avant pointerdown : seul un doigt déjà posé compte. */
@@ -2250,13 +2307,13 @@ function countBeat(e){
 }
 function endCount(){if(counting){counting=false;updateHint();}}
 
-function padHit(id){
+function padHit(id,zone){
   const tt=performance.now();
   if(tt-(lastHit[id]||0)<30)return;
   lastHit[id]=tt;
   const p=padEls[id];
   p.classList.add('on');clearTimeout(p._t);p._t=setTimeout(()=>p.classList.remove('on'),110);
-  hit(id);
+  hit(id,zone);
   judge(id);
 }
 
@@ -2504,12 +2561,14 @@ function micHits(ids,t,strength){
    Les trois toms de l'Alesis Nitro Max : tom 1 = 48 (bord 50), tom 2 = 45 (bord 47), tom 3 = 43 (bord 58).
    La ride : 51 (bord 59, cloche 53). La splash : 55. */
 const GM_DRUM={35:'poum',36:'poum',37:'tchak',38:'tchak',39:'tchak',40:'tchak',
-  42:'tss',44:'tss',22:'tss',51:'ding',59:'ding',53:'ding',46:'tchaa',26:'tchaa',
+  42:'tss',22:'tss',51:'ding',59:'ding',53:'ding',46:'tchaa',26:'tchaa',
   48:'tim',50:'tim',47:'doum',45:'doum',43:'toum',41:'toum',58:'toum',
   49:'psch',57:'psch',55:'pchi',52:'psch',27:'psch'};
 /* les zones que la batterie électronique distingue : ride 51 = corps, 53 = cloche, 59 = bord */
 const GM_ZONE={51:'corps',53:'cloche',59:'bord'};
-function midiZone(note){const id=GM_DRUM[note];if(id&&GM_ZONE[note])setZone(id,GM_ZONE[note]);}
+/* La pédale du charley (44) n'est pas un pad : elle ferme le charley (voir hhPedalMsg), et ne compte comme un coup
+   que dans le jeu « Avec le charley », où on peut tenir le temps au pied. */
+const midiVel=v=>Math.max(0.25,Math.min(1.3,v/100));
 const midiHitsT=[];
 function midiTempo(t){
   midiHitsT.push(t);while(midiHitsT.length>16)midiHitsT.shift();
@@ -2536,13 +2595,14 @@ function midiMsg(e){
   if(!state.playing)midiTempo(t);
   judge(id,t-midiLatency());
 }
-function midiRoute(e){if(bd.open&&!bd.go&&bdBusy())bdClose();if(bd.open&&bdPad(e))return;if(gm.on){const d=e.data;if(d&&(d[0]&0xf0)===0x90&&d[2])gm.midiN=(gm.midiN||0)+1;}if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);else padMidi(e);}
+function midiRoute(e){hhPedalMsg(e);if(bd.open&&!bd.go&&bdBusy())bdClose();if(bd.open&&bdPad(e))return;if(gm.on){const d=e.data;if(d&&(d[0]&0xf0)===0x90&&d[2])gm.midiN=(gm.midiN||0)+1;}if(state.tab==='accueil'&&!gm.on&&!cb.on){acMidiHit(e);return;}if(state.tab==='mots'&&!gm.on&&!cb.on&&!kvOpen){trMidi(e);return;}if(cb.on){cbMidi(e);return;}if(rt.on){rtMidi(e);return;}if(gm.vr&&vrMod&&vrMod.midiPad){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]&&vrMod.midiPad(GM_DRUM[nt],v))return;}if(gm.vr&&!gm.on&&vrMod){const [st,nt,v]=e.data;if((st&0xf0)===0x90&&v&&GM_DRUM[nt]){vrMod.midiIdle(GM_DRUM[nt]);recHit(GM_DRUM[nt],v/100);}return;}if(gm.on){if(gm.midi)gmMidi(e);return;}if(mn.midi&&state.tab==='mains'&&!kvOpen)mnMidi(e);else if(kvMidi)midiMsg(e);else padMidi(e);}
 /* Ailleurs (Réglages, Parcours, Rythme…) : un coup sur la batterie allume le pad du haut et fait son son. */
 function padMidi(e){
   const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
+  if(nt===HH_PEDAL){if(ensureAudio())chickVoice(ctx.currentTime,midiVel(v));return;}
   const id=GM_DRUM[nt];if(!id)return;
-  midiZone(nt);lightIcons([id]);
-  if(ensureAudio())voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
+  lightIcons([id]);
+  if(ensureAudio())voice(id,ctx.currentTime,midiVel(v),GM_ZONE[nt]);
 }
 /* le relais de la batterie (voir plus bas, « Relais de la batterie ») : déclaré ici, avant tout usage */
 const RL_SHARE='poumtchak.relais.partage',RL_CODE='poumtchak.relais.code',RL_PRE='poumtchak-relais-';
@@ -5167,7 +5227,7 @@ const acHitT={};
 function acMidiHit(e){
   const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
   const id=GM_DRUM[nt];if(!id)return;
-  ensureAudio();midiZone(nt);lightIcons([id]);voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
+  ensureAudio();lightIcons([id]);voice(id,ctx.currentTime,midiVel(v),GM_ZONE[nt]);
   const c=acPadsEl.querySelector('[data-id="'+id+'"]');
   if(c){c.classList.add('hit');clearTimeout(acHitT[id]);acHitT[id]=setTimeout(()=>c.classList.remove('hit'),180);}
   $('#acMidiVel').style.width=Math.round(100*v/127)+'%';
@@ -5440,10 +5500,11 @@ function gmHHChart(c){
   }
   return out;
 }
-function gmHHHit(at){
+/* snd : le son à jouer (tss au doigt ou au clavier) ; aucun avec la batterie électronique, qui fait déjà le sien */
+function gmHHHit(at,snd){
   const win=gmWin(),L=gm.hh;let best=null,bd=1e9;
   for(let i=gm.hhNext;i<L.length;i++){const n=L[i];if(n.t-at>win)break;if(n.done)continue;const d=at-n.t;if(Math.abs(d)<Math.abs(bd)){bd=d;best=n;}}
-  voice('tss',ctx.currentTime,0.8*(gm.song?0.75:1));
+  if(snd)voice(snd,ctx.currentTime,0.8*(gm.song?0.75:1));
   gm.hhFlash=gmNow();
   const sc=gm.sc,h=gm.hhSc;
   if(best&&Math.abs(bd)<=win){
@@ -6041,7 +6102,8 @@ function gmGaugeMove(kind){
   if(gm.gauge<=0&&!gm.ended){gm.ended=true;gm.fallAt=gmNow();setTimeout(()=>gmFinish(true),700);}
 }
 /* Une frappe : `lane` = colonne ou côté, `at` = l'instant sur l'horloge de la partie. */
-function gmHit(lane,at,withSound,pad){
+/* snd (casque) : la force et la zone du coup du joueur, pour le son ; sans snd, le son suit la force écrite dans la note */
+function gmHit(lane,at,withSound,pad,snd){
   if(!gm.on||gm.ended||gm.paused||gmSteers())return;
   if(gm.chart.nLanes===1)lane=0; /* une seule zone : tout pad, toute touche compte */
   gm.flash[lane]=gmNow();
@@ -6065,7 +6127,11 @@ function gmHit(lane,at,withSound,pad){
   const ms=ok||free?'pad':gm.missSnd;
   rjRec(at,pad?pad.id:ok?best.id:(GM_LANES[gm.game][lane]||{ids:[]}).ids[0]||'tss',pad?pad.v:best?VEL[best.vel]:0.8);
   if(withSound&&ms==='rate')gmMissSound(ctx.currentTime);
-  else if(withSound&&ms!=='muet')voice(ok&&!vari?best.id:GM_LANES[gm.game][lane].ids[0]||'tss',ctx.currentTime,(best?VEL[best.vel]:0.6)*(gm.song?0.75:1)*(ms==='doux'?0.3:1));
+  else if(withSound&&ms!=='muet'){
+    const sid=ok&&!vari?best.id:GM_LANES[gm.game][lane].ids[0]||'tss';
+    const k=snd&&snd.v!=null?Math.max(0.3,Math.min(1.2,snd.v)):best?VEL[best.vel]:0.6;
+    voice(sid,ctx.currentTime,k*(gm.song?0.75:1)*(ms==='doux'?0.3:1),snd&&snd.id===sid?snd.zone:null);
+  }
   if(ok){
     const v=gmVerdict(bd*1000,GM_TOL[gm.tol].win*(gm.chart.winK||1));
     best.done=true;best.res=v.k;best.at=at;if(vari){best.var=true;sc.vari=(sc.vari||0)+1;}
@@ -6186,7 +6252,7 @@ $('#gmCv').addEventListener('pointerdown',e=>{
   if(gm.hh.length){
     const r0=e.currentTarget.getBoundingClientRect(),P=gmHHPad();
     const onPad=Math.hypot(e.clientX-r0.left-P.x,e.clientY-r0.top-P.y)<=P.r*1.5||gm.ctl==='incliner';
-    if(onPad){gm.hhPtr=e.pointerId;gmHHHold(e);gmHHHit(gmEventAt(e));return;}
+    if(onPad){gm.hhPtr=e.pointerId;gmHHHold(e);gmHHHit(gmEventAt(e),'tss');return;}
   }
   if(gmSteers()){gmSteerTo(e,true);return;}
   const r=e.currentTarget.getBoundingClientRect();
@@ -6232,7 +6298,7 @@ document.addEventListener('keydown',e=>{
   if(e.repeat)return;
   if(e.key.toLowerCase()==='n'){gmSkipNow();return;}
   if(e.key.toLowerCase()==='v'&&gmIsExo()&&gm.game==='couloirs'){gmExoViewCycle();return;}
-  if(e.key===' '&&gm.hh.length){gmHHHit(gmEventAt(e));return;}
+  if(e.key===' '&&gm.hh.length){gmHHHit(gmEventAt(e),'tss');return;}
   const lane=GM_KEYS[gm.game][e.key.toLowerCase()];
   if(lane==null)return;
   if(gmSteers()){const v=lane?0.5:-0.5;if(gmTwo()&&e.key.startsWith('Arrow')){gm.sx2=v;gm.tB=gmNow();}else{gm.sx=v;gm.tA=gmNow();}return;}
@@ -6292,12 +6358,11 @@ function gmMicHit(at){
 function gmMidi(e){
   const [st,note,vel]=e.data;
   if((st&0xf0)!==0x90||!vel)return;
-  const id=GM_DRUM[note];if(!id)return;
-  /* la pédale du charley (44) envoie un « coup » à chaque mouvement du pied : en partie, il ne compte pas comme un coup en trop */
-  if(note===44&&!gm.hh.length)return;
+  /* la pédale du charley (44) envoie un « coup » à chaque fermeture : en partie, elle ne compte que dans « Avec le charley » */
+  const id=note===HH_PEDAL?(gm.hh.length?'tss':null):GM_DRUM[note];if(!id)return;
   let t=ctx.currentTime;
   try{const o=ctx.getOutputTimestamp&&ctx.getOutputTimestamp();if(o&&o.performanceTime)t=o.contextTime+(e.timeStamp-o.performanceTime)/1000;else t=ctx.currentTime-(performance.now()-e.timeStamp)/1000;}catch(err){}
-  if(gm.hh.length&&(id==='tss'||id==='tchaa')){const a=gmToGame(t-midiLatency());if(gm.on&&!gm.ended&&!gm.paused&&!gm.watch){rjRec(a,id,vel/127);if(gm.srcN){gm.srcN.all++;gm.srcN.bat++;}}gmHHHit(a);return;}
+  if(gm.hh.length&&(id==='tss'||id==='tchaa')){const a=gmToGame(t-midiLatency());if(gm.on&&!gm.ended&&!gm.paused&&!gm.watch){rjRec(a,id,vel/127);if(gm.srcN){gm.srcN.all++;gm.srcN.bat++;}}gmHHHit(a,null);return;}
   const lanes=GM_LANES[gm.game];let lane=lanes.findIndex(l=>l.ids.includes(id));
   if(lane<0)lane=lanes.length-1; /* Rebonds : tout ce qui n'est pas la grosse caisse va à droite */
   gmHit(lane,gmToGame(t-midiLatency()),false,{id,v:Math.max(0.15,vel/127),src:'midi'});
@@ -7891,10 +7956,9 @@ const vrApi={
   /* l'instant d'un geste, donné sur l'horloge de la page (ms), ramené sur l'horloge de la partie */
   /* même règle qu'une frappe sur l'écran (gmEventAt) : l'horloge du son moins le temps écoulé depuis le geste */
   atPerf(ms){return gmToGame(ctx.currentTime-Math.max(-0.05,Math.min(0.15,(performance.now()-ms)/1000))-latency());},
-  hit:(lane,at)=>gmHit(lane,at,true),
+  hit:(lane,at,v,z,id)=>gmHit(lane,at,true,undefined,v==null?undefined:{v,zone:z,id}),
   /* où la baguette est tombée sur le pad (la ride : corps, cloche, bord), juste avant le coup */
-  zone:(id,z)=>setZone(id,z),
-  play:(id,v)=>{if(ensureAudio())voice(id,ctx.currentTime,v||1);recHit(id,v);if(ec.vr&&!gm.on)ecHit(id);},
+  play:(id,v,z)=>{if(ensureAudio())voice(id,ctx.currentTime,v||1,z);recHit(id,v);if(ec.vr&&!gm.on)ecHit(id);},
   /* le mode Écrit : choisir une suite gardée, au tempo (les notes tombent) ou sans tempo (seul l'ordre compte) */
   ecOpts(){const L=ecVrList(),t=ec.text.trim(),i=Math.max(0,L.findIndex(x=>x.text.trim()===t)),x=L[i];
     const p=ecParse(x.text),lines=[];
@@ -9128,8 +9192,8 @@ function trGrid(){
 function trMidi(e){
   const [st,nt,v]=e.data;if((st&0xf0)!==0x90||!v)return;
   const id=GM_DRUM[nt];if(!id||!tr.me||!tr.me[id])return;
-  tr.me[id][tr.step]=1;tr.res=null;midiZone(nt);
-  if(ensureAudio())voice(id,ctx.currentTime,Math.max(0.25,Math.min(1.3,v/100)));
+  tr.me[id][tr.step]=1;tr.res=null;
+  if(ensureAudio())voice(id,ctx.currentTime,midiVel(v),GM_ZONE[nt]);
   trDraw();
 }
 function trToggle(id,i){
