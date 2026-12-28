@@ -11089,7 +11089,21 @@ function dmGo(id){
   dmLoop=st.a!=null?{i:st.a,j:st.z+1}:null;
   gmLaunch(dmLoop?{at:st.a,unit:'mesure',sc:{perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]}}:null);
 }
-function dmRow(x,reg){
+/* Objectif par chant du culte : savoir jouer un refrain en entier. Si le chant en a plusieurs, le meilleur compte. */
+function dmGoal(id){
+  const c=cmParts(id);if(!c||!c.parts||!c.parts.length)return null;
+  const names=cmLabels(c.parts),refs=[];
+  c.parts.forEach((p,i)=>{if(p.k==='refrain')refs.push({p,i});});
+  let text='savoir jouer le refrain en entier',cand=refs;
+  if(!cand.length){
+    let bi=-1,bl=0;c.parts.forEach((p,i)=>{const L=p.z-p.a;if(p.k!=='calme'&&L>bl){bl=L;bi=i;}});
+    if(bi<0)return null;cand=[{p:c.parts[bi],i:bi}];text='savoir jouer « '+names[bi]+' » en entier';
+  }
+  let best=null;
+  cand.forEach(o=>{const lv=cmLevel(id,o.p),sc=(lv.ready?1000:0)+lv.pct;if(!best||sc>best.sc)best={sc,pct:lv.pct,ready:lv.ready,played:lv.played};});
+  return {pct:best.pct,ready:best.ready,played:best.played,text};
+}
+function dmRow(x,reg,goal){
   const st=dmStat(x.id),li=el('li'),b=el('button','dm-row');b.type='button';
   b.innerHTML='<span class="dm-t"></span><span class="dm-p">'+st.pct+' %</span><span class="dm-bar"><i style="width:'+st.pct+'%"></i></span><small></small>';
   b.querySelector('.dm-t').textContent=x.title;
@@ -11101,6 +11115,17 @@ function dmRow(x,reg){
   s.setAttribute('aria-label',(reg?'Retirer de':'Ajouter à')+' mes chants réguliers : '+x.title);s.setAttribute('aria-pressed',reg?'true':'false');
   s.addEventListener('click',()=>{if(!dm.reg)dm.reg=dmRegular();const i=dm.reg.indexOf(x.id);if(i<0)dm.reg.push(x.id);else dm.reg.splice(i,1);dmSave();dmRender();});
   li.append(b,s);
+  if(goal){
+    const g=dmGoal(x.id);
+    if(g){
+      const d=el('div','dm-goal'+(g.ready?' ok':''));
+      d.innerHTML='<span class="dm-gt"></span><span class="dm-gp"></span><span class="dm-bar"><i style="width:'+g.pct+'%"></i></span><small></small>';
+      d.querySelector('.dm-gt').textContent='Objectif : '+g.text;
+      d.querySelector('.dm-gp').textContent=g.pct+' %';
+      d.querySelector('small').textContent=g.ready?'Objectif atteint ✓':g.played?'En cours':'Pas encore joué';
+      li.appendChild(d);
+    }
+  }
   const m=cmStrip(x.id);if(m)li.appendChild(m);
   return li;
 }
@@ -11119,7 +11144,7 @@ function dmRender(){
   $('#dmDateL').hidden=!showDate;if(showDate)$('#dmDate').value=dt;
   const L=$('#dmList');L.textContent='';
   const head=t=>{const h=el('li','dm-sec',t);L.appendChild(h);};
-  if(next.length){head('Au prochain culte : '+p.name);next.forEach(x=>L.appendChild(dmRow(x,regIds.includes(x.id))));}
+  if(next.length){head('Au prochain culte : '+p.name);next.forEach(x=>L.appendChild(dmRow(x,regIds.includes(x.id),true)));}
   if(reg.length){head('Mes chants réguliers');reg.forEach(x=>L.appendChild(dmRow(x,true)));}
   const all=next.concat(reg),mean=all.length?Math.round(all.reduce((t,x)=>t+dmStat(x.id).pct,0)/all.length):0;
   let msg;
