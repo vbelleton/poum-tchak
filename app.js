@@ -11329,6 +11329,68 @@ document.querySelectorAll('[data-help]').forEach(e=>{
   b.addEventListener('click',()=>{p.hidden=!p.hidden;b.setAttribute('aria-expanded',String(!p.hidden));});
 });
 $('#rgSound').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSound(b.dataset.v);});
+/* Bilan pour le professeur : un fichier HTML lisible, généré avec les résultats déjà enregistrés sur l'appareil. */
+const BILAN_ESC={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+const bilanEsc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>BILAN_ESC[c]);
+function bilanDate(d){const t=typeof d==='number'?d:Date.parse(d);if(!isFinite(t))return '';return new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});}
+function bilanToday(){return new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
+function bilanRec(x){
+  if(!x||typeof x!=='object')return '';
+  if(x.g==='jeux'){
+    const info=GM_INFO[x.game],rh=x.rh?gmRhLabel(x.rh):'',lv=x.lvl&&GM_LV_TXT[x.lvl]?GM_LV_TXT[x.lvl]:'';
+    const p=typeof x.pct==='number'&&isFinite(x.pct)?Math.round(x.pct):null;
+    return [info?info.name:'Jeu',rh,lv].filter(Boolean).join(' · ')+(p!=null?' — '+p+' %'+(x.bpm?' à '+Math.round(x.bpm)+' BPM':''):'');
+  }
+  if(x.g==='mains'){
+    const a=x.acc||{},hs=['l','r'].filter(h=>typeof a[h]==='number'&&isFinite(a[h]));
+    return 'Mains'+(hs.length?' — '+hs.map(h=>(h==='l'?'gauche ':'droite ')+Math.round(a[h])+' %').join(', '):'')+(x.bpm?' à '+Math.round(x.bpm)+' BPM':'');
+  }
+  if(x.g==='pratique')return 'Jeu sur la batterie — '+(typeof x.pct==='number'&&isFinite(x.pct)?Math.round(x.pct):0)+' %'+(x.bpm?' à '+Math.round(x.bpm)+' BPM':'')+(x.n?' ('+Math.round(x.n)+' frappes)':'');
+  return '';
+}
+function bilanHtml(){
+  const rows=pr.s.filter(x=>x&&typeof x.d==='number'&&isFinite(x.d));
+  const dayKey=d=>serDay(new Date(d));
+  const days=new Set(rows.map(x=>dayKey(x.d)));
+  const now=Date.now(),d30=new Set(rows.filter(x=>x.d>=now-30*864e5).map(x=>dayKey(x.d)));
+  const t=new Date(),mon=new Date(t.getFullYear(),t.getMonth(),t.getDate()-((t.getDay()+6)%7)).getTime();
+  const week=new Set(rows.filter(x=>x.d>=mon).map(x=>dayKey(x.d)));
+  const last=rows.length?Math.max.apply(null,rows.map(x=>x.d)):null;
+  const streak=typeof serStreak==='function'?serStreak():0;
+  const skills=prSkills().filter(s=>s.v>0);
+  const df=defiAll();
+  const prof=exoSaved().map(e=>{const me=(df[e.name]||{}).me;return {name:e.name,s:me&&typeof me.s==='number'?Math.round(me.s):null,b:me&&typeof me.b==='number'?Math.round(me.b):null};});
+  const recs=rows.slice().sort((x,y)=>y.d-x.d).slice(0,8).map(x=>({d:x.d,t:bilanRec(x)})).filter(r=>r.t);
+  const esc=bilanEsc;
+  let h='<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bilan de batterie — Poum Tchak</title><style>';
+  h+='body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#20263a;background:#f4f2fb;margin:0;padding:24px;line-height:1.5}';
+  h+='main{max-width:720px;margin:0 auto;background:#fff;border-radius:18px;padding:28px 30px;box-shadow:0 8px 30px rgba(40,30,90,.08)}';
+  h+='header{border-bottom:3px solid #6C4CF1;padding-bottom:12px;margin-bottom:8px}.k{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#5B3DF5;margin:0 0 2px}';
+  h+='h1{font-size:30px;line-height:1.1;margin:0 0 6px}h2{font-size:17px;margin:22px 0 8px;color:#35256f}.date{margin:0;color:#687086;font-size:14px}';
+  h+='p{margin:6px 0}.kpis{display:flex;gap:10px;list-style:none;padding:0;margin:8px 0 0;flex-wrap:wrap}.kpis li{flex:1 1 150px;background:#f4f2fb;border-radius:12px;padding:10px 12px}.kpis b{display:block;font-size:26px;line-height:1.1;color:#5B3DF5}.kpis span{font-size:13px;color:#535b70}';
+  h+='ul.plain{list-style:none;padding:0;margin:6px 0}ul.plain li{padding:6px 0;border-bottom:1px solid #eceaf5}ul.plain li:last-child{border-bottom:0}.lvl{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:999px;background:#ece8ff;color:#4530a3;font-size:12px;font-weight:700}';
+  h+='.rec .d{display:inline-block;min-width:122px;color:#687086;font-size:13px}.empty{color:#687086;font-style:italic}footer{margin-top:24px;padding-top:12px;border-top:1px solid #eceaf5;color:#687086;font-size:12px}';
+  h+='@media print{body{background:#fff;padding:0}main{box-shadow:none;padding:0;max-width:none}section{break-inside:avoid}}'; 
+  h+='</style></head><body><main>';
+  h+='<header><p class="k">Poum Tchak</p><h1>Bilan de batterie</h1><p class="date">Édité le '+esc(bilanToday())+'</p></header>';
+  h+='<section><h2>En bref</h2><ul class="kpis"><li><b>'+rows.length+'</b><span>résultat'+(rows.length>1?'s':'')+' enregistré'+(rows.length>1?'s':'')+'</span></li><li><b>'+days.size+'</b><span>jour'+(days.size>1?'s':'')+' de pratique</span></li><li><b>'+streak+'</b><span>jour'+(streak>1?'s':'')+' de suite</span></li></ul></section>';
+  h+='<section><h2>Régularité</h2><p>'+week.size+' '+(week.size>1?'jours joués':'jour joué')+' cette semaine, '+d30.size+' sur les 30 derniers jours.'+(last?' Dernier résultat le '+esc(bilanDate(last))+'.':'')+'</p></section>';
+  h+='<section><h2>Points travaillés</h2>';
+  h+=skills.length?'<ul class="plain">'+skills.map(s=>'<li><b>'+esc(s.name)+'</b> : '+esc(prUnit(s,s.v))+' <span class="lvl">'+(s.lv?esc(PR_LV[s.lv]):'en cours')+'</span></li>').join('')+'</ul>':'<p class="empty">Aucun point travaillé enregistré pour l\'instant.</p>';
+  h+='</section>';
+  if(prof.length)h+='<section><h2>Exercices de mon prof</h2><ul class="plain">'+prof.map(e=>'<li><b>'+esc(e.name)+'</b> : '+(e.s!=null?e.s+' % à '+e.b+' BPM':'pas encore de score enregistré')+'</li>').join('')+'</ul></section>';
+  h+='<section><h2>Derniers résultats</h2>';
+  h+=recs.length?'<ul class="plain">'+recs.map(r=>'<li class="rec"><span class="d">'+esc(bilanDate(r.d))+'</span> '+esc(r.t)+'</li>').join('')+'</ul>':'<p class="empty">Aucun résultat enregistré pour l\'instant : joue une première fois et reviens générer ce bilan.</p>';
+  h+='</section><footer>Bilan généré sur cet appareil par Poum Tchak, le '+esc(bilanToday())+'.</footer></main></body></html>';
+  return h;
+}
+function bilanExport(){
+  const blob=new Blob([bilanHtml()],{type:'text/html;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='poum-tchak-bilan-'+serDay()+'.html';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  try{prToastTxt('Bilan prêt : ouvre le fichier pour le montrer à ton prof.');}catch(e){}
+}
+$('#acBilan').addEventListener('click',bilanExport);
 /* Sauvegarde : toutes les clés poumtchak.* dans un fichier JSON, pour les retrouver après un effacement ou sur un autre appareil. */
 const bk={pending:null};
 function bkCollect(){const d={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.indexOf('poumtchak.')===0)d[k]=localStorage.getItem(k);}}catch(e){}return d;}
