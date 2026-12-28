@@ -1667,3 +1667,16 @@ body.mn-live #p-mains{padding-bottom:12px}
 .j5-soft{color:var(--muted,#97A1B2)}
 .j5-top{display:grid;gap:8px;margin:10px 0 6px}
 .j5-top .btn{width:100%}
+/* Poum, mon assistante */
+.pm-card h3{margin:0 0 6px}
+.pm-say{font-size:1.05em;margin:0 0 8px}
+.pm-steps{margin:0 0 8px;padding-left:1.4em}
+.pm-steps li{margin:4px 0}
+.pm-steps li b{display:block}
+.pm-steps li small{color:var(--muted,#888)}
+.pm-steps li.done b::after{content:" ✓";color:var(--ok,#2a8)}
+.pm-steps li.cur b{color:var(--accent,#7c5cff)}
+.pm-steps li.miss{opacity:.7}
+.pm-steps li.miss small{color:var(--warn,#c80)}
+.pm-q{align-items:center;justify-content:space-between}
+.pm-pre{max-height:45vh;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:.78em;background:color-mix(in srgb,currentColor 6%,transparent);padding:8px;border-radius:8px;user-select:text}

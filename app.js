@@ -1,5 +1,5 @@
 /* Version de l'appli : la même que le cache hors ligne (sw.js, V = 'poum-tchak-vNN'), à changer ensemble. */
-const APP_V=88,APP_DATE='26/12/2026';
+const APP_V=89,APP_DATE='26/12/2026';
 (function(){
 'use strict';
 
@@ -4389,6 +4389,7 @@ function prFrac(s){if(s.lv>=4)return 1;const a=s.lv?s.th[s.lv-1]:0,b=s.th[s.lv];
 function prAdd(x){
   const before=prSkills();
   pr.s.push(x);if(pr.s.length>400)pr.s.shift();prSave();
+  try{pmLast=pmLog(x);}catch(e){pmLast=null;}
   const after=prSkills(),up=after.map((s,i)=>Object.assign({},s,{from:before[i].lv})).filter(s=>s.lv>s.from);
   prRender();
   return {x,up};
@@ -5373,6 +5374,7 @@ function gmHowOpen(then){
 }
 $('#gmHow').addEventListener('click',()=>gmHowOpen());
 async function gmLaunch(ck){
+  pmLaunchHook();
   /* tests automatiques : pas d'explication imposée, sauf demande */
   if(!gmSeen[gm.game]&&(!navigator.webdriver||window.__howForce)){gmHowOpen(()=>gmLaunch(ck));return;}
   if(gm.game==='ecoute'&&!gmEP&&(!navigator.webdriver||window.__howForce)){gmEPAsk(()=>gmLaunch(ck));return;}
@@ -7253,6 +7255,7 @@ function gmFinish(fell){
   const fixMs=offs.length>=8&&Math.abs(med)>=30&&Math.abs(med)<=200?Math.round(med/5)*5:0;
   if(fixMs)h=h.replace('<div class="row pr-btns">','<div class="row pr-btns"><button type="button" class="btn" id="gmResFix">Corriger le décalage ('+(fixMs<0?'−':'+')+Math.abs(fixMs)+' ms)</button>');
   sheetOpen(h);
+  pmAfterGame(pmLast);
   if(gmIsExo())defiAfter(gm.rh.slice(4),fell?0:p,slowed);
   if(fixMs)$('#gmResFix').addEventListener('click',()=>{gmOffSet(gmOffCur()+fixMs);$('#gmResFix').textContent='Décalage corrigé : rejoue pour voir';$('#gmResFix').disabled=true;});
   if(!fell)gmConfetti(before&&sc.pts>before?Math.max(stars,2):stars);
@@ -8697,6 +8700,7 @@ $('#grooveLink').addEventListener('click',()=>{
 function readHash(){
   const h=location.hash||'';
   if(h.indexOf('#x=')===0){history.replaceState(null,'',location.pathname+location.search);return exoReceive(h.slice(3));}
+  if(h.indexOf('#poum=')===0){const raw=h;history.replaceState(null,'',location.pathname+location.search);return pmReceive(raw);}
   if(h.indexOf('#r=')===0){history.replaceState(null,'',location.pathname+location.search);return defiReply(h.slice(3));}
   if(h.indexOf('#g=')!==0)return false;
   let gr=null;
@@ -11851,6 +11855,221 @@ acRender();
 fillDrumSelect();renderPick();renderDict();renderGrooves();updateWork();renderCal();
 setBpm(state.bpm);
 if(restored)renderAll();else applyPattern(PATTERNS[0]);
+/* ---------- Poum, mon assistante ----------
+   Pont explicite et privé avec Poum (assistante Muse de Victor), sans serveur ni clé :
+   - chaque partie notée (prAdd) va dans un journal local ; « Envoyer à Poum » montre le texte exact (JSON poumtchak.journal v1) puis le partage ou le copie ;
+     ce qui n'a pas été envoyé attend et part avec l'envoi suivant ;
+   - Poum répond par un lien #poum=<JSON en base64url> ou un JSON collé (poumtchak.seance v1) : la séance du jour, prête en un bouton.
+   Le même JSON pourra passer plus tard par un dépôt privé ou une petite API sans rien changer. Rien d'autre ne sort : ni nom, ni appareil, ni son, ni chant. */
+const PM_KEY='poumtchak.poum',PM_GAP=30*60000;
+let pm={j:[],env:0,plan:null,run:null};
+try{const v=JSON.parse(localStorage.getItem(PM_KEY)||'null');if(v&&Array.isArray(v.j))pm={j:v.j,env:+v.env||0,plan:v.plan||null,run:v.run||null};}catch(e){}
+let pmT0=0,pmArm=null,pmLast=null;
+function pmSave(){try{localStorage.setItem(PM_KEY,JSON.stringify(pm));}catch(e){}}
+const pmNorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+function pmIso(t){const d=new Date(t),z=-d.getTimezoneOffset(),p=n=>String(Math.floor(Math.abs(n))).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())+':00'+(z<0?'-':'+')+p(z/60)+':'+p(z%60);}
+const pmMode=()=>gm.vr?'vr':matchMedia('(pointer:coarse)').matches?'telephone':'ordinateur';
+/* une partie notée -> une activité du journal */
+function pmLog(x){
+  const now=x.d||Date.now(),a={};
+  if(x.g==='jeux'){
+    const sc=gm.sc||{},offs=sc.offs||[],song=gm.song;
+    if(song){a.type='chant';a.titre=song.title;
+      if(dmLoop&&dmLoop.i!=null){try{a.passage=cmPassage(song.id,dmLoop.i,Math.max(dmLoop.i,dmLoop.j-1));}catch(e){}}
+      a.tempo={original:Math.round(song.bpm||0)||undefined,joue:x.bpm};
+      try{const st=dmStat(song.id);if(st.a!=null)a.rates=[cmPassage(song.id,st.a,st.z)];}catch(e){}
+      if(x.pct>=80)a.reussis=[a.passage||'chant entier'];
+      try{if(dmNext().includes(song.id))a.dimanche='prochain culte';}catch(e){}
+    }else{const ex=gmExo(gm.rh);a.type='exercice';a.source=ex?'alexis':'rythme';a.titre=ex?ex.name:(gmRhLabel(gm.rh)||'Mon rythme');a.tempo={joue:x.bpm};}
+    a.jeu=x.game;a.precision_pct=x.pct;
+    if(offs.length>=8)a.regularite_pct=Math.round(100*offs.filter(o=>Math.abs(o)<=50).length/offs.length);
+    a.batterie=x.src==='batterie'?'electronique':'ecran';
+  }else if(x.g==='mains'){a.type='exercice';a.source='mains';a.titre='Mains '+(x.k||'');a.tempo={joue:x.bpm};
+    const v=Object.values(x.acc||{});if(v.length)a.precision_pct=Math.round(v.reduce((s,n)=>s+n,0)/v.length);}
+  else if(x.g==='pratique'){a.type='exercice';a.source='pratique';a.titre=gmRhLabel&&gmRhLabel(state.pattern)||'Rythme';a.tempo={joue:x.bpm};a.precision_pct=x.pct;}
+  else return;
+  const r=pm.run&&pmPlanOk()&&pm.run.live;
+  if(r){a.seance_poum=pm.plan.id;const st=pm.plan.etapes[pm.run.i];if(st&&st.type==='defi'){a.type='defi';a.defi=st.titre;a.reussi=pmCrit(st,a);}}
+  else if(a.type==='exercice'&&a.precision_pct!=null)a.reussi=a.precision_pct>=80;
+  const start=pmT0&&now-pmT0<3*3600000?pmT0:now;pmT0=0;
+  let s=pm.j[pm.j.length-1];
+  if(!s||now-s.fin>PM_GAP){s={id:'s-'+pmIso(start).slice(0,16).replace(/\D/g,''),debut:start,fin:now,mode:pmMode(),activites:[]};pm.j.push(s);if(pm.j.length>120)pm.j.shift();}
+  s.fin=now;if(gm.vr)s.mode='vr';s.activites.push(a);if(s.activites.length>40)s.activites.shift();
+  pmSave();setTimeout(pmRender,0);
+  return a;
+}
+function pmCrit(st,a){const c=st.critere||{};return (c.precision_pct==null||(a.precision_pct||0)>=c.precision_pct)&&(c.regularite_pct==null||(a.regularite_pct||0)>=c.regularite_pct);}
+const pmPending=()=>pm.j.filter(s=>s.fin>pm.env);
+/* le texte exact qui part chez Poum */
+function pmText(all){
+  const L=all?pm.j.filter(s=>s.fin>Date.now()-7*864e5):pmPending();
+  const o={type:'poumtchak.journal',v:1,exporte:pmIso(Date.now()),depuis:pm.env?pmIso(pm.env):undefined,
+    seances:L.map(s=>({id:s.id,debut:pmIso(s.debut),duree_min:Math.max(1,Math.round((s.fin-s.debut)/60000)),mode:s.mode,activites:s.activites}))};
+  return {n:L.length,txt:'Poum Tchak → Poum : mes séances '+(all?'des 7 derniers jours':'depuis le dernier envoi')+'.\n'+JSON.stringify(o,null,1)};
+}
+function pmSend(all){
+  const {n,txt}=pmText(all);
+  const h='<button type="button" class="ib pr-x" id="pmX" aria-label="Fermer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>'+
+    '<div class="pr-sec"><h3>Envoyer à Poum</h3>'+(n?'<p class="hint">Voici exactement ce qui part : '+n+' séance'+(n>1?'s':'')+'. Ni ton nom, ni ton appareil, ni le son, ni les chants : seulement les titres et les mesures.</p><pre class="pm-pre" id="pmPre"></pre>'+
+    '<div class="row pr-btns">'+(navigator.share?'<button type="button" class="btn" id="pmShare">Partager avec Poum</button>':'')+'<button type="button" class="btn'+(navigator.share?' ghost':'')+'" id="pmCopy">Copier le texte</button></div>':
+    '<p class="hint">Rien de nouveau depuis le dernier envoi.</p><div class="row pr-btns"><button type="button" class="btn ghost" id="pmAll">Renvoyer les 7 derniers jours</button></div>')+
+    '<p class="hint" id="pmSent" role="status" aria-live="polite"></p></div>';
+  sheetOpen(h);
+  const pre=$('#pmPre');if(pre)pre.textContent=txt;
+  $('#pmX').addEventListener('click',sheetClose);
+  const done=m=>{pm.env=Date.now();pmSave();pmRender();$('#pmSent').textContent=m;};
+  const b=$('#pmShare');if(b)b.addEventListener('click',()=>navigator.share({title:'Poum Tchak',text:txt}).then(()=>done('Envoyé. Les prochaines séances attendront le prochain envoi.'),()=>{}));
+  const c=$('#pmCopy');if(c)c.addEventListener('click',()=>{const ok=()=>done('Copié : colle-le dans ta conversation avec Poum.');
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(ok,()=>{pmSel(pre);});else pmSel(pre);});
+  const a=$('#pmAll');if(a)a.addEventListener('click',()=>pmSend(true));
+  window.__pmLast=txt;
+}
+function pmSel(pre){const r=document.createRange();r.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(r);$('#pmSent').textContent='Texte sélectionné : copie-le.';}
+/* ---- réception ---- */
+const pmStr=(v,n)=>typeof v==='string'&&v.trim()?v.trim().slice(0,n):undefined;
+const pmNum=(v,a,b)=>typeof v==='number'&&isFinite(v)?Math.max(a,Math.min(b,Math.round(v))):undefined;
+function pmClean(o){
+  if(!o||o.type!=='poumtchak.seance'||!Array.isArray(o.etapes))return null;
+  const T={chant:1,exercice:1,defi:1};
+  const et=o.etapes.slice(0,6).filter(s=>s&&T[s.type]).map(s=>{
+    const t=s.tempo,c=s.critere||{};
+    return {type:s.type,titre:pmStr(s.titre,80),chant:pmStr(s.chant,80),exercice:pmStr(s.exercice,80),source:pmStr(s.source,20),passage:pmStr(s.passage,60),
+      boucle:s.boucle===true||undefined,min:pmNum(s.min,1,30),
+      tempo:typeof t==='number'?pmNum(t,30,240):t&&typeof t==='object'?{depart:pmNum(t.depart,30,240),cible:pmNum(t.cible,30,240),pas:pmNum(t.pas,1,20)}:undefined,
+      critere:s.type==='defi'?{precision_pct:pmNum(c.precision_pct,0,100),regularite_pct:pmNum(c.regularite_pct,0,100),fois:pmNum(c.fois,1,5)}:undefined};
+  }).filter(s=>s.titre||s.chant||s.exercice);
+  if(!et.length)return null;
+  const w=o.exercice_semaine;
+  return {id:pmStr(o.id,40)||'p-'+Date.now(),pour:pmStr(o.pour,10),expire:pmStr(o.expire,10),message:pmStr(o.message,280),duree_min:pmNum(o.duree_min,1,30)||5,
+    mode:o.mode==='vr'?'vr':'ecran',etapes:et,exercice_semaine:w&&pmStr(w.titre,80)?{titre:pmStr(w.titre,80),source:pmStr(w.source,60)}:undefined,prochain_pas:pmStr(o.prochain_pas,200),recu:Date.now()};
+}
+function pmParse(raw){
+  raw=String(raw||'').trim();
+  const m=raw.match(/#poum=([A-Za-z0-9_-]+)/);
+  try{if(m)return pmClean(JSON.parse(unb64(m[1])));}catch(e){return null;}
+  const a=raw.indexOf('{'),b=raw.lastIndexOf('}');if(a<0||b<a)return null;
+  try{return pmClean(JSON.parse(raw.slice(a,b+1)));}catch(e){return null;}
+}
+function pmReceive(raw){
+  const p=pmParse(raw);
+  if(!p){showTab('accueil');pmFlash('Ce message de Poum n\'est pas lisible. Demande-lui de renvoyer la séance au format poumtchak.seance.');return false;}
+  pm.plan=p;pm.run={i:0,res:[],live:false,n:0};pmSave();showTab('accueil');pmRender();
+  const c=$('#pmCard');if(c)c.scrollIntoView({block:'nearest'});
+  return true;
+}
+function pmFlash(t){const e=$('#pmMsg');if(e){e.textContent=t;e.hidden=false;}}
+const pmToday=()=>pmIso(Date.now()).slice(0,10);
+function pmPlanOk(){const p=pm.plan;return !!(p&&(!p.expire||p.expire>=pmToday()));}
+/* trouver sur l'appareil */
+function pmSong(t){const n=pmNorm(t);if(!n)return null;const L=dmSongs();return L.find(s=>pmNorm(s.title)===n)||L.find(s=>{const m=pmNorm(s.title);return m.includes(n)||n.includes(m);})||null;}
+function pmExo(t){const n=pmNorm(t);if(!n)return null;const L=exoSaved();return L.find(e=>pmNorm(e.name)===n)||L.find(e=>{const m=pmNorm(e.name);return m.includes(n)||n.includes(m);})||null;}
+function pmPart(song,pas){
+  const n=pmNorm(pas);if(!n)return null;
+  const mm=n.match(/(\d+)\D+(\d+)/)||n.match(/(\d+)/);
+  const cp=cmParts(song.id);
+  if(cp){const lab=cmLabels(cp.parts);const i=cp.parts.findIndex((p,j)=>pmNorm(lab[j])===n||pmNorm(CM_NAME[p.k])===n);
+    if(i<0){const k=cp.parts.findIndex((p,j)=>pmNorm(lab[j]).includes(n)||n.includes(pmNorm(CM_NAME[p.k])));if(k>=0&&!mm)return cp.parts[k];}
+    else return cp.parts[i];}
+  if(mm){const a=Math.max(0,+mm[1]-1),z=+(mm[2]||mm[1]);return {a,z:Math.max(a+1,z)};}
+  return null;
+}
+/* chaque étape : ce qu'on joue vraiment, ou pourquoi on ne peut pas */
+function pmResolve(st){
+  const ct=st.type==='chant'?st.titre:st.chant,et=st.type==='exercice'?st.titre:st.exercice;
+  if(ct){const s=pmSong(ct);if(!s)return {miss:'« '+ct+' » n\'est pas sur cet appareil : importe-le (Mes chants) ou relie tes appareils dans Réglages.'};
+    const p=st.passage?pmPart(s,st.passage):null;return {song:s,part:p,missPart:st.passage&&!p?'passage « '+st.passage+' » introuvable, chant entier':''};}
+  if(et){const e=pmExo(et);if(!e)return {miss:'L\'exercice « '+et+' » n\'est pas sur cet appareil : garde-le depuis Mots ou relie tes appareils.'};return {exo:e};}
+  /* défi sans cible : il porte sur l'étape d'avant */
+  const i=pm.plan.etapes.indexOf(st);for(let j=i-1;j>=0;j--){const r=pmResolve(pm.plan.etapes[j]);if(!r.miss)return r;}
+  return {miss:'Ce défi n\'a rien à jouer sur cet appareil.'};
+}
+function pmTempo(st){const t=st.tempo;if(!t)return 0;if(typeof t==='number')return t;const r=pm.run&&pm.run.t&&pm.run.t[pm.plan.etapes.indexOf(st)];return r||t.depart||0;}
+function pmNextIdx(from){const E=pm.plan.etapes;for(let i=from;i<E.length;i++)if(!pmResolve(E[i]).miss)return i;return -1;}
+/* lance l'étape en cours ; vr=true : dans le casque */
+async function pmGo(vr){
+  if(!pmPlanOk())return;
+  const i=pmNextIdx(pm.run.i);if(i<0){pmRender();return;}
+  pm.run.i=i;pm.run.live=true;pmSave();
+  const st=pm.plan.etapes[i],r=pmResolve(st),bpm=pmTempo(st);
+  sheetClose();
+  if(gm.game==='ecoute'||gm.game==='vr')gm.game='couloirs';
+  gm.pl=null;dmLoop=null;
+  if(r.song){gm.rh='chant:'+r.song.id;pmArm={rate:bpm&&r.song.bpm?Math.min(1,bpm/r.song.bpm):0};if(r.part)dmLoop={i:r.part.a,j:r.part.z};}
+  else{gm.rh='exo:'+r.exo.name;pmArm={rate:0};if(bpm&&typeof gmSetBpm==='function')gmSetBpm(bpm);}
+  gmSave();
+  if(vr){ensureAudio();gm.fixRate=pmArm.rate;pmArm=null;try{const m=vrMod||await vrLoad();await m.enter(vrApi,{preview:vrPreview,autostart:'jeu'});}catch(e){pmFlash('Impossible d\'entrer en VR'+(e&&e.message?' : '+e.message:'')+'.');}return;}
+  gmLaunch(dmLoop?{at:dmLoop.i,unit:'mesure',sc:{perfect:0,good:0,approx:0,miss:0,extra:0,streak:0,best:0,pts:0,offs:[]}}:null);
+}
+/* appelé au début de chaque partie */
+function pmLaunchHook(){pmT0=Date.now();if(pmArm){gm.fixRate=pmArm.rate;pmArm=null;}else if(pm.run&&pm.run.live&&!gm.vr){pm.run.live=false;pmSave();}}
+/* fin d'une partie de la séance de Poum : on avance, et le bilan propose la suite */
+function pmAfterGame(a){
+  if(!pm.run||!pm.run.live||!pmPlanOk()||!a)return;
+  gm.fixRate=0;pm.run.live=false;
+  const E=pm.plan.etapes,i=pm.run.i,st=E[i];
+  const ok=st.type==='defi'?pmCrit(st,a):(a.precision_pct||0)>=60;
+  pm.run.res[i]=pm.run.res[i]||{n:0,ok:0,p:[]};const R=pm.run.res[i];R.n++;if(ok)R.ok++;R.p.push(a.precision_pct||0);
+  let again='';
+  const t=st.tempo;
+  if(ok&&t&&typeof t==='object'&&t.cible&&pmTempo(st)<t.cible){pm.run.t=pm.run.t||{};pm.run.t[i]=Math.min(t.cible,pmTempo(st)+(t.pas||5));again='Remonter à '+pm.run.t[i]+' BPM';}
+  else if(!ok&&st.type!=='defi'&&a.tempo&&a.tempo.joue){pm.run.t=pm.run.t||{};pm.run.t[i]=Math.max(40,(pmTempo(st)||a.tempo.joue)-5);again='Encore, un peu plus lent ('+pm.run.t[i]+' BPM)';}
+  else if(st.type==='defi'&&st.critere&&st.critere.fois>1&&R.ok<st.critere.fois)again='Encore une fois ('+R.ok+'/'+st.critere.fois+')';
+  else if(st.type==='defi'&&!ok)again='Retenter le défi';
+  const nx=again?i:pmNextIdx(i+1);
+  if(!again)pm.run.i=nx<0?E.length:nx;
+  pmSave();pmRender();
+  setTimeout(()=>{
+    const box=$('#mnRes');if(box.hidden||box.querySelector('#pmNext'))return;
+    const host=box.querySelector('.pr-btns')||box.querySelector('.pr-in');if(!host)return;
+    const sec=document.createElement('div');sec.className='pr-sec pm-end';
+    const k=E.length,fin=!again&&nx<0;
+    let h='<p class="pr-k">Séance de Poum · étape '+(i+1)+' sur '+k+'</p>';
+    if(st.type==='defi')h+='<p>'+(ok?'Défi réussi ✓':'Pas encore : le défi reste là, sans pression.')+'</p>';
+    const prev=pmPrev(a);if(prev!=null)h+='<p>'+esc(a.titre)+' : '+prev+' % la dernière fois, '+a.precision_pct+' % aujourd\'hui'+(a.precision_pct>prev?' ↑':'')+'.</p>';
+    if(fin){h+='<p><b>Séance finie ✓</b> Merci d\'avoir pris ce moment.</p>'+(pm.plan.prochain_pas?'<p>Prochain petit pas : '+esc(pm.plan.prochain_pas)+'</p>':'');}
+    sec.innerHTML=h;host.parentNode.insertBefore(sec,host);
+    const b=document.createElement('button');b.type='button';b.className='btn';b.id='pmNext';
+    b.textContent=fin?'Envoyer le bilan à Poum':again||('Étape suivante : '+pmStepName(E[nx])+' ›');
+    b.addEventListener('click',()=>{if(fin){sheetClose();pmSend();}else pmGo(false);});host.prepend(b);
+  },120);
+}
+function pmPrev(a){for(let j=pm.j.length-1;j>=0;j--){const L=pm.j[j].activites;for(let k=L.length-1;k>=0;k--){const b=L[k];if(b!==a&&b.titre===a.titre&&b.precision_pct!=null&&b.passage==a.passage)return b.precision_pct;}}return null;}
+function pmStepName(st){const r=pmResolve(st);const n=r.song?r.song.title:r.exo?r.exo.name:(st.titre||st.chant||st.exercice);return st.type==='defi'?'défi':n;}
+/* carte de l'Accueil */
+function pmRender(){
+  const c=$('#pmCard');if(!c)return;
+  const n=pmPending().length,ok=pmPlanOk(),p=pm.plan;
+  $('#pmQ').textContent=n?n+' séance'+(n>1?'s':'')+' à envoyer à Poum':'Tout est envoyé à Poum.';
+  $('#rgPmQ').textContent=$('#pmQ').textContent;
+  $('#pmSendA').hidden=!n;
+  c.hidden=!ok&&!n;
+  const box=$('#pmPlan');box.hidden=!ok;if(!ok)return;
+  const E=p.etapes,R=E.map(pmResolve),i=pmNextIdx(pm.run.i),fin=i<0;
+  $('#pmSay').textContent=p.message||'Ta séance du jour est prête.';
+  const ul=$('#pmSteps');ul.textContent='';
+  E.forEach((st,j)=>{const li=el('li',R[j].miss?'miss':j<pm.run.i||(fin&&!R[j].miss)?'done':j===i?'cur':'');
+    const nm=st.type==='defi'?'Défi : '+(st.titre||''):(R[j].song?R[j].song.title:R[j].exo?R[j].exo.name:st.titre);
+    const t=pmTempo(st);
+    li.appendChild(el('b',null,nm));
+    li.appendChild(el('small',null,R[j].miss||[st.passage&&R[j].part?st.passage:'',R[j].missPart,st.boucle?'en boucle':'',t?t+' BPM':'',st.min?st.min+' min':''].filter(Boolean).join(' · ')));
+    ul.appendChild(li);});
+  const w=$('#pmWeek');w.hidden=!p.exercice_semaine;if(p.exercice_semaine)w.textContent='Exercice de la semaine : '+p.exercice_semaine.titre+(p.exercice_semaine.source?' ('+p.exercice_semaine.source+')':'');
+  const go=$('#pmGo'),vr=$('#pmGoVR'),canVR=!$('#gmVR').hidden;
+  go.hidden=fin;vr.hidden=fin||!canVR;
+  const lbl=(pm.run.i>0||pm.run.res.length?'Continuer':'Jouer')+' '+p.duree_min+' min';
+  if(canVR&&p.mode==='vr'){vr.className='btn';go.className='btn ghost';vr.textContent='🥽 '+lbl+' dans le casque';go.textContent='Sur l\'écran';}
+  else{go.className='btn';vr.className='btn ghost';go.textContent='▶ '+lbl;vr.textContent='🥽 Dans le casque';}
+  $('#pmDone').hidden=!fin;
+  $('#pmDone').textContent=fin?(R.every(r=>r.miss)?'Rien de cette séance n\'est sur cet appareil.':'Séance finie ✓'+(p.prochain_pas?' Prochain petit pas : '+p.prochain_pas:'')):'';
+}
+$('#pmGo').addEventListener('click',()=>pmGo(false));
+$('#pmGoVR').addEventListener('click',()=>pmGo(true));
+$('#pmSendA').addEventListener('click',()=>pmSend());
+$('#rgPmSend').addEventListener('click',()=>pmSend());
+$('#rgPmOpen').addEventListener('click',()=>{const v=$('#rgPmIn').value;if(pmReceive(v))$('#rgPmIn').value='';else $('#rgPmMsg').textContent='Je ne trouve pas de séance dans ce texte.';});
+pmRender();
+if(navigator.webdriver)window.__pm={get s(){return pm;},log:pmLog,text:pmText,parse:pmParse,receive:pmReceive,render:pmRender};
 readHash();
 window.addEventListener('hashchange',readHash);
 updateLiveButton();
