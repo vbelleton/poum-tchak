@@ -43,5 +43,8 @@ test('le prochain culte : rien d\'office, puis la playlist choisie passe en têt
   await expect(card.locator('.dm-row')).toHaveCount(0);
   await card.locator('#dmPl').selectOption('p1');
   await expect(card.locator('.dm-sec').first()).toHaveText('Au prochain culte : Culte 28 décembre');
-  await expect(card).toContainText('Prêt à 0 % sur 1 chant');
+  await expect(card).toContainText('Prochain culte : ');
+  await expect(card).toContainText('En préparation : 0 chant prêt sur 1.');
+  await expect(card.locator('#dmDate')).toBeVisible();
+  await expect(card.locator('.dm-duo')).toHaveCount(1);
 });
