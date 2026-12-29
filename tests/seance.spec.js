@@ -4,12 +4,12 @@ const { test, expect, rubrique } = require('./outils/base');
 const passer = (page) => page.locator('#ssIntroSkip').click();
 const etape = (page, n, total) => expect(page.locator('#mnRes .ss-k')).toHaveText(`Étape ${n} sur ${total}`);
 
-test('la séance de 10 minutes passe par tous les écrans, puis le bilan donne un bonus', async ({ page }) => {
+test('la séance de 20 minutes passe par tous les écrans, puis le bilan donne un bonus', async ({ page }) => {
   await rubrique(page, 'Accueil');
-  await page.locator('#ssCardDur button[data-d="10"]').click();
-  await expect(page.locator('#ssCardDots span')).toHaveCount(7); // la 1re fois : ton instrument en plus
+  await page.locator('#ssCardDur button[data-d="20"]').click();
+  await expect(page.locator('#ssCardDots span')).toHaveCount(9); // la 1re fois : ton instrument en plus
   await page.locator('#ssCardGo').click();
-  await etape(page, 1, 7);
+  await etape(page, 1, 9);
   await expect(page.locator('#ssBar')).toBeVisible();
   await expect(page.locator('.navbar .phead')).toBeHidden(); // la séance remplace les onglets
   // étape 1 : Réglages, validée à la main
@@ -18,9 +18,9 @@ test('la séance de 10 minutes passe par tous les écrans, puis le bilan donne u
   await expect(page.locator('#ssNx')).toHaveText("C'est bon ✓");
   await page.locator('#ssNx').click();
   // puis chaque étape ouvre son écran
-  const ecrans = ['mains', 'parcours', 'mots', 'rythme', 'pratique', 'jeux'];
+  const ecrans = ['mains', 'jeux', 'parcours', 'mots', 'rythme', 'pratique', 'ecoute', 'jeux'];
   for (let i = 0; i < ecrans.length; i++) {
-    await etape(page, i + 2, 7);
+    await etape(page, i + 2, 9);
     await expect(page.locator('#p-' + ecrans[i])).toBeVisible();
     await passer(page);
   }
@@ -35,10 +35,10 @@ test('la séance de 10 minutes passe par tous les écrans, puis le bilan donne u
 
 test('créer : le rythme du jour est déjà là, l\'écouter valide l\'étape, et la suite le fait rejouer', async ({ page }) => {
   await rubrique(page, 'Accueil');
-  await page.locator('#ssCardDur button[data-d="10"]').click();
+  await page.locator('#ssCardDur button[data-d="20"]').click();
   await page.locator('#ssCardGo').click();
-  for (let i = 0; i < 4; i++) await passer(page); // instrument, échauffement, leçon, comprendre
-  await etape(page, 5, 7);
+  for (let i = 0; i < 5; i++) await passer(page); // instrument, échauffement, prof, leçon, comprendre
+  await etape(page, 6, 9);
   await page.locator('#ssIntroGo').click();
   await expect(page.locator('#grid .cell[aria-pressed="true"]').first()).toBeAttached(); // le rythme du jour est chargé
   await expect(page.locator('#ssNx')).toHaveText('Passer ›');
@@ -47,15 +47,16 @@ test('créer : le rythme du jour est déjà là, l\'écouter valide l\'étape, e
   await expect(page.locator('#ssDots > .ok')).toHaveCount(1);
   await page.locator('#play').click();
   await page.locator('#ssNx').click();
-  await etape(page, 6, 7);
+  await etape(page, 7, 9);
   await expect(page.locator('#mnRes h3')).toContainText('Rejouer ton rythme');
 });
 
 test('la leçon du jour se joue, et son « Continuer » mène à l\'étape suivante de la séance', async ({ page }) => {
   test.setTimeout(90_000);
   await rubrique(page, 'Accueil');
-  await page.locator('#ssCardGo').click(); // 5 minutes : instrument, échauffement, leçon, découverte, jeu
-  await passer(page); await passer(page);
+  await page.locator('#ssCardDur button[data-d="10"]').click();
+  await page.locator('#ssCardGo').click(); // 10 minutes : instrument, échauffement, prof, leçon, jeu
+  await passer(page); await passer(page); await passer(page);
   await expect(page.locator('#mnRes h3')).toContainText('La leçon du jour');
   await expect(page.locator('#ssIntroTxt')).toContainText('Main droite seule');
   await page.locator('#ssIntroGo').click();
@@ -74,15 +75,15 @@ test('la leçon du jour se joue, et son « Continuer » mène à l\'étape suiva
   });
   await expect(page.locator('#mnRes')).toContainText('Leçon réussie');
   await page.locator('#mnRes').getByRole('button', { name: 'Continuer' }).click();
-  await etape(page, 4, 5);
-  expect((await page.evaluate(() => window.__ss.state())).done).toEqual(['skip', 'skip', true, false, false]);
+  await etape(page, 5, 5);
+  expect((await page.evaluate(() => window.__ss.state())).done).toEqual(['skip', 'skip', 'skip', true, false]);
 });
 
 test('un écran de fin ouvert propose « Continuer ma séance », et le jeu reprend le rythme du jour', async ({ page }) => {
   await rubrique(page, 'Accueil');
   await page.locator('#ssCardGo').click();
-  for (let i = 0; i < 4; i++) await passer(page);
-  await etape(page, 5, 5);
+  for (let i = 0; i < 3; i++) await passer(page);
+  await etape(page, 4, 4);
   await page.locator('#ssIntroGo').click();
   await expect(page.locator('#p-jeux')).toBeVisible();
   expect(await page.evaluate(() => window.__ss.rh())).toBe('rock');
@@ -102,9 +103,9 @@ test('la croix met la séance de côté : l\'accueil propose de la reprendre au 
   await expect(page.locator('#p-accueil')).toBeVisible();
   await expect(page.locator('.navbar .phead')).toBeVisible();
   await expect(page.locator('#ssCardT')).toHaveText('Continuer ma séance');
-  await expect(page.locator('#ssCardS')).toContainText('Étape 2 sur 5');
+  await expect(page.locator('#ssCardS')).toContainText('Étape 2 sur 4');
   await page.locator('#ssCardGo').click();
-  await etape(page, 2, 5);
+  await etape(page, 2, 4);
 });
 
 test('tout partage la même enveloppe : un jeu a sa croix, sa barre et ses 3 cœurs, et son bilan finit par un gros bouton', async ({ page }) => {

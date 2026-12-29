@@ -10037,8 +10037,8 @@ function pcTradDone(st){
 const SS_VR_D=[5,10,15],SS_ROT=['indep','duos','mains14','lire','rebond','ecoute'];
 function ssVrPlan(d){
   const day=Math.floor(Date.now()/864e5),r=k=>SS_ROT[(day+k)%SS_ROT.length];
-  /* 5 minutes : échauffement, un exercice (celui du prof un jour sur deux, sinon celui du culte), un chant, le défi */
-  const ex=exoSaved().length>0,mid=ex&&day%2?'prof':'tempo';
+  /* 5 minutes : échauffement, l'exercice du prof s'il y en a un (sinon tempo stable), un chant, le défi */
+  const ex=exoSaved().length>0,mid=ex?'prof':'tempo';
   return d===5?['mains',mid,'chant','defi']:d===10?['mains','tempo','parcours',ex?'prof':r(0),'chant','defi']:['mains','tempo','parcours',r(0),...(ex?['prof']:[r(1)]),'chant','defi','spin'];
 }
 const SS_VR={};SS_VR_D.forEach(d=>{Object.defineProperty(SS_VR,d,{enumerable:true,get:()=>ssVrPlan(d)});});
@@ -10799,28 +10799,29 @@ $('#solfWhat').addEventListener('click',()=>{showTab('mots');$('#h-solf').scroll
   $('#rgHello').addEventListener('click',()=>{try{localStorage.removeItem('poumtchak.bienvenue');}catch(e){}$('#welcome').hidden=false;showTab('accueil');});
 }
 /* ===== La séance du jour : un fil rouge qui passe par tous les écrans ======================
-   Accueil → (la 1re fois : Réglages) → Mains (échauffement) → Parcours (la leçon) → Mots (comprendre)
-   → Rythme (créer à partir du rythme du jour) → Pratique (le rejouer) → Écoute (le taper au micro)
-   → Jeux (pour finir) → bilan. 5, 10 ou 20 minutes : plus c'est court, moins il y a d'étapes ;
-   en 5 minutes, une étape « découverte » tourne chaque jour pour que tout l'appli y passe.
+   Accueil → (la 1re fois : Réglages) → Mains (échauffement) → Exercice du prof (ou rythme du jour)
+   → Parcours (la leçon) → Mots (comprendre) → Rythme (créer) → Pratique (le rejouer)
+   → Écoute (le taper au micro) → Jeux (pour finir) → bilan. 5, 10, 15 ou 20 minutes :
+   plus c'est court, moins il y a d'étapes. Les cinq minutes vont à l'essentiel : échauffement,
+   exercice conseillé par le prof, puis un jeu.
    Chaque étape s'annonce (une carte), se valide toute seule quand c'est fait, et chaque écran de fin
    propose « Continuer ma séance ». */
 var ssReady=false;
 const SS_KEY='poumtchak.seance';
 const SS={
   setup:{tab:'reglages',ico:'🔊',t:'Ton instrument',d:'Choisis le son qui te plaît. Tu as une batterie électronique ? Branche-la ici. Sinon, ton téléphone suffit. Puis « C\'est bon ».',manual:true},
-  mains:{tab:'mains',ico:'🖐',t:'Échauffement',d:'4 mesures pour réveiller les mains : gauche et droite ensemble, un coup sur chaque clic. Pas envie ? « Passer » en haut à droite.'},
+  mains:{tab:'mains',ico:'🖐',t:'Échauffement',d:'4 mesures pour réveiller les mains : gauche et droite ensemble, un coup sur chaque temps. Pas envie ? « Passer » en haut à droite.'},
   parcours:{tab:'parcours',ico:'🚩',t:'La leçon du jour'},
   mots:{tab:'mots',ico:'Aa',t:'Comprendre',d:'L\'appli te dit un rythme en « poum » et « tchak » : coche ce que tu jouerais, puis Vérifier. 2 justes et c\'est bon.'},
   rythme:{tab:'rythme',ico:'✏️',t:'Créer',d:'Voici le rythme du jour. Touche une ou deux cases pour le rendre à toi, puis écoute-le avec ▶.'},
   pratique:{tab:'pratique',ico:'🎯',t:'Rejouer ton rythme',d:'L\'appli joue ton rythme une fois, puis c\'est à toi : tape-le sur les pads. Appuie sur ▶ pour commencer.'},
   ecoute:{tab:'ecoute',ico:'👂',t:'Écouter',d:'Le micro s\'allume : tape le rythme du jour sur une table ou un coussin, l\'appli trouve ton tempo.'},
   jeux:{tab:'jeux',ico:'🎮',t:'Jouer',d:'Pour finir, un jeu sur le rythme du jour. Tu peux choisir une autre musique, puis Jouer.'},
-  prof:{tab:'jeux',ico:'👨‍🏫',get t(){return exoSaved().length?'Exercice du prof':'Le rythme du jour';}},
+  prof:{tab:'jeux',ico:'👨‍🏫',get t(){return exoSaved().length?'Exercice du prof':'Le rythme du jour';},get d(){const e=j5Exo();return e?'Ton exercice « '+e.name+' » en boucle. Commence doucement, puis répète-le jusqu\'à ce qu\'il reste régulier.':'Pas encore d\'exercice enregistré : voici le rythme du jour à jouer en boucle.';}},
   chant:{tab:'jeux',ico:'🎵',t:'Un chant en boucle'},
   defi:{tab:'jeux',ico:'🏁',t:'Défi du jour'}
 };
-const SS_PLANS={5:['mains','parcours','*','jeux'],10:['mains','parcours','mots','rythme','pratique','jeux'],20:['mains','parcours','mots','rythme','pratique','ecoute','jeux']};
+const SS_PLANS={5:['mains','prof','jeux'],10:['mains','prof','parcours','jeux'],15:['mains','prof','parcours','pratique','jeux'],20:['mains','prof','parcours','mots','rythme','pratique','ecoute','jeux']};
 const SS_DISCOVER=['mots','rythme','ecoute'];
 let ss={day:'',dur:5,keys:null,done:[],i:0,on:false,fin:false,setup:false};
 try{Object.assign(ss,JSON.parse(localStorage.getItem(SS_KEY)||'{}'));}catch(e){}
@@ -10868,6 +10869,7 @@ function ssAct(k){
   else if(k==='rythme'){const p=PATTERNS.find(x=>x.id===ssRh());if(p)applyPattern(p);}
   else if(k==='pratique')$('#chalBtn').click();
   else if(k==='ecoute'){if(!state.live)$('#liveBtn').click();}
+  else if(k==='prof'){const e=j5Exo();gm.game='couloirs';gm.rh=e?'exo:'+e.name:ssRh();gm.pl=null;gmRender();}
   else if(k==='jeux'){gm.game='couloirs';gm.rh=ssRh();gm.pl=null;gmRender();}
 }
 /* Rejouer une étape déjà faite (ou passée) : on la touche dans la barre ou sur la carte de l'accueil.
@@ -11140,7 +11142,7 @@ function ssRender(){
   $('#ssCardT').textContent=ss.fin?'Séance du jour terminée ✓':started?'Continuer ma séance':'Ta séance du jour';
   $('#ssCardS').textContent=ss.fin?(B?'Meilleure séance du jour : '+B.n+'/'+B.of+' étapes. ':'')+'Reviens demain pour la suite, ou refais une séance.':started?(B?'Meilleure du jour : '+B.n+'/'+B.of+' étapes, elle reste gardée. ':'')+'Étape '+(ss.i+1)+' sur '+ss.keys.length+' : '+SS[ss.keys[ss.i]].t:keys.length+' étapes, environ '+ss.dur+' minutes : '+keys.map(x=>SS[x].t.toLowerCase()).join(', ')+'.';
   $('#ssCardGo').textContent=ss.fin?'Refaire une séance':started?'Continuer ›':'Commencer la séance';
-  {const a=$('#acSeance');if(a)a.textContent=ss.quick?'Ou une séance plus longue, 10 ou 20 min ›':ss.fin?'Séance du jour faite ✓ · en refaire une ›':started?'Ou continuer ma séance du jour ('+(ss.i+1)+'/'+ss.keys.length+') ›':'Ou ma séance du jour, '+ss.dur+' min ›';}
+  {const a=$('#acSeance');if(a)a.textContent=ss.quick?'Ou une séance plus longue, 10, 15 ou 20 min ›':ss.fin?'Séance du jour faite ✓ · en refaire une ›':started?'Ou continuer ma séance du jour ('+(ss.i+1)+'/'+ss.keys.length+') ›':'Ou ma séance du jour, '+ss.dur+' min ›';}
   if(typeof acHero==='function')acHero();
 }
 $('#ssCardDur').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ss.dur=+b.dataset.d;ssSave();ssRender();});
@@ -11198,7 +11200,7 @@ $('#ssDots').addEventListener('click',e=>{
 });
 $('#ssCardDots').addEventListener('click',e=>{const b=e.target.closest('[data-j]');if(b)ssReplay(+b.dataset.j);});
 $('#ssX').addEventListener('click',()=>{ssStop();showTab('accueil');});
-if(navigator.webdriver)window.__ss={state:()=>JSON.parse(JSON.stringify(ss)),done:k=>ssDone(k),cur:()=>ssCur(),rh:()=>ssRh()};
+if(navigator.webdriver)window.__ss={state:()=>JSON.parse(JSON.stringify(ss)),done:k=>ssDone(k),cur:()=>ssCur(),rh:()=>ssRh(),plan:d=>ssPlan(d).slice(),exo:()=>{const e=j5Exo();return e?e.name:null;},game:()=>({rh:gm.rh,game:gm.game})};
 ssReady=true;ssRender();
 /* Accueil : la leçon à reprendre et quatre grandes portes. */
 /* ---------- Prêt pour dimanche ----------
@@ -12183,7 +12185,7 @@ const FS_LIST=[
   {t:'Mes chants sur mes autres appareils',k:'synchroniser transferer envoyer recevoir code 6 chiffres telephone ordinateur casque quest chants progression appareil changer de telephone',go:'#syShow'},
   {t:'Sauvegarder ma progression',k:'sauvegarde restaurer exporter fichier changer de telephone backup',go:'#bkSave'},
   {t:'Message de bienvenue',k:'accueil tuto revoir aide debut',go:'#rgHello'},
-  {t:'Séance du jour',k:'seance programme entrainement quotidien 5 10 20 minutes',go:'#ssCard'},
+  {t:'Séance du jour',k:'seance programme entrainement quotidien 5 10 15 20 minutes',go:'#ssCard'},
   {t:'Test de niveau',k:'niveau evaluer je sais deja jouer',go:'#acLevel'},
   {t:'Parcours : leçons pas à pas',k:'lecons apprendre etapes chapitres etoiles debutant',go:'tab:parcours'},
   {t:'Mains : gauche et droite',k:'main gauche droite rudiments coups doigts baguettes',go:'tab:mains'},
