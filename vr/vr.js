@@ -1238,8 +1238,8 @@ function menuDefault(){
   const d=menuMode()==='pause'?2.0:2.4,m=S.menu.mesh,yaw=Math.atan2(-_mf.x,-_mf.z);
   /* au-delà de la grosse caisse (à 1,9 m) : le menu ne chevauche plus les pads ; plus grand pour rester lisible */
   const sc=S.preview?d/1.45:d/1.25,dy=S.preview?0.42:0.5;
-  const rx=-_mf.z,rz=_mf.x;
-  m.position.set(_mh.x+_mf.x*d+rx*S.frameX,_mh.y+dy+S.frameY,_mh.z+_mf.z*d+rz*S.frameX);m.scale.setScalar(sc);
+  const rx=-_mf.z,rz=_mf.x,fx=S.frameX+(S.sub==='fen'?1.3:0); /* réglage de l'horizon : le menu s'écarte pour laisser voir le point de fuite */
+  m.position.set(_mh.x+_mf.x*d+rx*fx,_mh.y+dy+S.frameY,_mh.z+_mf.z*d+rz*fx);m.scale.setScalar(sc);
   m.rotation.set(0.1,yaw,0,'YXZ');
   S.menuT=performance.now();
 }
@@ -2076,7 +2076,7 @@ function draw(t){
     const used=!on||S.lanes==='tous'||S.active.has(p.P.lane);
     const nr=near[p.P.lane],pre=nr!=null&&nr<0.9?0.7*(1-Math.max(0,nr)/0.9):0;
     p.padMat.emissiveIntensity=(used?0.14:0.04)+(a<0.15?0.9*(1-a/0.15):0)+pre;
-    p.lane.visible=!!on&&used;
+    p.lane.visible=(!!on||S.sub==='fen')&&used; /* au réglage de l'horizon, on voit les couloirs */
     p.lab.mesh.material.opacity=used?1:0.35;
     if(p.rimMat)p.rimMat.opacity=used?1:0.3;
   }
@@ -2244,7 +2244,7 @@ const qFold=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]
 const KICKS={gachette:'Gâchette',auto:'Automatique',tete:'Hoche la tête'};
 const KICK_HINT={gachette:'Gâchette d\'une main (ou la pédale MIDI)',auto:'La grosse caisse joue toute seule : tu la vois arriver, sans pénalité si tu ne la joues pas',tete:'Un petit coup de tête vers le bas = grosse caisse'};
 function menuMode(){const gm=S.api.gm;return gm.on?(S.paused?'pause':null):S.mini?'mini':S.sub||'main';}
-function subBack(){if(S.sub==='seance'){S.sub=false;S.result=null;S.api.ssLeave&&S.api.ssLeave();S.focus='ssmenu';return;}if(S.sub==='parcours'||S.sub==='pcend'){S.sub=false;S.pcE=null;S.result=null;S.api.pcLeave&&S.api.pcLeave();S.focus='pcmenu';return;}if(S.sub==='vraie'){const cal=S.cal2;S.cal2=null;const fr=S.vraieFrom;S.vraieFrom=null;S.sub=fr||'kit';S.focus=fr?'kitgo':'vraiemenu';if(fr)ssData();S.msg='';if(cal&&Object.keys(cal).length){applyLayout();replace();}return;}if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}if(S.sub==='fen'){S.sub='aff';S.focus='fenmenu';S.msg='';return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='ecrit'?'ecritmenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
+function subBack(){if(S.sub==='seance'){S.sub=false;S.result=null;S.api.ssLeave&&S.api.ssLeave();S.focus='ssmenu';return;}if(S.sub==='parcours'||S.sub==='pcend'){S.sub=false;S.pcE=null;S.result=null;S.api.pcLeave&&S.api.pcLeave();S.focus='pcmenu';return;}if(S.sub==='vraie'){const cal=S.cal2;S.cal2=null;const fr=S.vraieFrom;S.vraieFrom=null;S.sub=fr||'kit';S.focus=fr?'kitgo':'vraiemenu';if(fr)ssData();S.msg='';if(cal&&Object.keys(cal).length){applyLayout();replace();}return;}if(S.sub==='decor'){S.sub='kit';S.focus='decormenu';return;}if(S.sub==='place'){for(const st of S.sticks)dropPad(st,false);S.lift=null;S.sub='kit';S.focus='placemenu';S.msg='';return;}if(S.sub==='fen'){S.sub='aff';S.focus='fenmenu';S.msg='';S.menuMoved=false;menuDefault();return;}S.focus=S.sub==='chants'?'chantsmenu':S.sub==='mains'?'mainsmenu':S.sub==='exo'?'exomenu':S.sub==='ecrit'?'ecritmenu':S.sub==='spin'?'spinmenu':S.sub==='aff'?'affmenu':'kitmenu';S.sub=false;}
 function menuItems(mode){
   const {api}=S,it=[];
   if(mode==='mini'){it.push({id:'open',x:MW/2-16,y:MH-14,w:32,h:10,txt:'☰ Menu',big:true});return it;}
@@ -2907,7 +2907,7 @@ function menuDo0(id){
   if(id==='vuse:oui'||id==='vuse:non'){setReal(id==='vuse:oui');S.msg=realOn()?'Les notes tombent sur ta vraie batterie':'Retour à la batterie virtuelle';return;}
   if(id==='ar:oui'||id==='ar:non'){try{localStorage.setItem(AR_KEY,id.slice(3));}catch(e){}S.msg=id==='ar:oui'?(S.ar?'Tu vois déjà ta pièce':'Au prochain passage dans le casque, tu verras ta pièce'):'Au prochain passage : la salle virtuelle';return;}
   if(id==='placemenu'){S.sub='place';S.focus='back';S.menuMoved=true;return;}
-  if(id==='fenmenu'){S.sub='fen';S.focus='back';S.msg='';return;}
+  if(id==='fenmenu'){S.sub='fen';S.focus='back';S.msg='';S.menuMoved=false;menuDefault();return;}
   if(id==='resetpads'){resetPlace('pads');S.msg='Pads remis en disposition Standard';return;}
   if(id==='resetkit'){resetPlace('kit');S.msg='Batterie remise devant toi';return;}
   if(id==='mainsmenu'){S.sub='mains';S.focus='mplay';return;}
