@@ -32,11 +32,25 @@ test('aperçu VR : fenêtres et horizon se règlent avant le jeu, puis restent v
   expect(b.laneLen[1]).not.toBeCloseTo(len0, 2);
   expect(await page.evaluate(() => localStorage.getItem('poumtchak.vr.horizon.haut'))).toBe('0.2');
 
+  // Point de fuite libre : plus loin et moins haut au-delà des anciennes limites, et à la main (poignée).
+  for (let i = 0; i < 12; i++) await page.evaluate(() => window.__gm.vr().menuPress('hzfar+'));
+  for (let i = 0; i < 14; i++) await page.evaluate(() => window.__gm.vr().menuPress('hzup-'));
+  b = await vr();
+  expect(b.horizon[2]).toBeCloseTo(3.6, 1);
+  expect(b.horizon[0]).toBeCloseTo(-2.6, 1);
+  expect(b.hzMark).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem('poumtchak.vr.horizon.loin'))).toBe('3.6');
+  const len1 = b.laneLen[1];
+  expect(await page.evaluate(() => window.__gm.vr().simHzGrab(0.1, 0.1, -0.1))).toBe(true);
+  b = await vr();
+  expect(b.horizon).not.toEqual([-2.6, 0, 3.6]);
+  expect(b.laneLen[1]).not.toBeCloseTo(len1, 2);
+
   // Remise d'origine, puis on refait un petit réglage avant de lancer une partie.
   await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('resetfen'); v.menuPress('resethor'); });
   b = await vr();
   expect(b.frame).toEqual([0, 0]);
-  expect(b.horizon).toEqual([0, 0]);
+  expect(b.horizon).toEqual([0, 0, 0]);
   await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('fx+'); v.menuPress('hzup+'); });
   await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('back'); v.menuPress('back'); v.menuPress('play'); });
   await expect.poll(() => page.evaluate(() => window.__gm.on())).toBe(true);
