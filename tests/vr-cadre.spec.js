@@ -13,6 +13,9 @@ test('aperçu VR : fenêtres et horizon se règlent avant le jeu, puis restent v
   await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('affmenu'); v.menuPress('fenmenu'); });
   expect((await page.evaluate(() => window.__gm.vr().state())).mode).toBe('fen');
   expect(await page.evaluate(() => window.__gm.vr().menuIds())).toEqual(expect.arrayContaining(['fx+', 'fy+', 'hzup+', 'back']));
+  // Les couloirs sont visibles pendant le réglage, pour voir où part le point de fuite.
+  expect(a.lanes).toBe(0);
+  expect((await vr()).lanes).toBeGreaterThan(0);
 
   // Fenêtres : +5 cm sur le côté, le panneau et ses panneaux annexes se déplacent, et c'est gardé.
   await page.evaluate(() => window.__gm.vr().menuPress('fx+'));
@@ -38,6 +41,7 @@ test('aperçu VR : fenêtres et horizon se règlent avant le jeu, puis restent v
   await page.evaluate(() => { const v = window.__gm.vr(); v.menuPress('back'); v.menuPress('back'); v.menuPress('play'); });
   await expect.poll(() => page.evaluate(() => window.__gm.on())).toBe(true);
   const before = await vr();
+  expect(before.lanes).toBeGreaterThan(0);
   expect(before.uiLocked).toBe(true);
 
   // Pendant la partie : ni déplacement direct, ni réglage, même en pause.
